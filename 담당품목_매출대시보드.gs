@@ -415,8 +415,14 @@ function doPost(e) {
       var lr = readJsonProp_('LOGIN_REQUESTS') || {};
       var logins = Object.keys(lr).filter(function (c) { return lr[c].status === 'requested'; })
         .map(function (c) { return { country: c, id: lr[c].id, by: lr[c].by, mode: lr[c].mode || 'window' }; });
-      return json_({ ok: true, days: NEW_PRODUCT_DAYS, update: offer, logins: logins, pending: allProducts_().filter(function (p) { return p.status === STATUS.PENDING; })
+      var thumbWant = (readJsonProp_('THUMB_WANT') || []).slice(0, 60);
+      return json_({ ok: true, days: NEW_PRODUCT_DAYS, update: offer, logins: logins, thumbs: thumbWant, pending: allProducts_().filter(function (p) { return p.status === STATUS.PENDING; })
         .map(function (p) { return { pid: p.pid, country: p.country, name: p.name }; }) });
+    }
+    if (body.action === 'thumbs') {
+      var lockT = LockService.getScriptLock();
+      if (!lockT.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, error: '다른 작업이 진행 중입니다.' });
+      try { return json_({ ok: true, saved: saveThumbs_(body.thumbs, body.failed) }); } finally { lockT.releaseLock(); }
     }
     if (body.action === 'loginStatus') {
       var lockL = LockService.getScriptLock();
@@ -1333,7 +1339,7 @@ function adminSetAdmins(list) {
 // 대시보드 시트(항상 맨 앞, 연결 해제 불가) + 관리자가 연결한 다른 시트들 (예: 초대장 시트).
 // 연결 목록은 Script Properties 'LINKED_SHEETS' = [{ id, name, by, at }]. 연결을 끊어도 시트 파일은 그대로 둠.
 // 사이트는 시트 주인 권한으로 실행되므로, 시트 주인 계정이 그 시트를 열 수 있어야 연결됨.
-var SYSTEM_TABS = [RAW_SHEET, LIST_SHEET, DASH_SHEET, SUMMARY_SHEET, LOG_SHEET, VIDEO_SHEET];
+var SYSTEM_TABS = [RAW_SHEET, LIST_SHEET, DASH_SHEET, SUMMARY_SHEET, LOG_SHEET, VIDEO_SHEET, '썸네일'];
 var MAX_LINKED_SHEETS = 20;
 
 // 탭 하나의 종류: 시스템(대시보드가 씀, 삭제 불가) / 제품(사용·수집 대기 중이면 삭제 불가) / 기타
@@ -1685,52 +1691,97 @@ function finishContentTab_(tab, known) {
 }
 
 // ===== 콘텐츠 영상 썸네일 =====
-// 틱톡 영상 페이지에 들어 있는 커버 이미지 주소를 읽음 (주소는 하루쯤 지나면 만료 → 6시간 캐시).
-// 못 읽은 영상은 1시간 동안 다시 시도하지 않음. 한 번에 60개까지
-var THUMB_CACHE_SEC = 21600;
-function getVideoThumbs(urls) {
-  requireCompany_();
+// 틱톡은 구글 서버에는 영상 커버를 주지 않아서, 수집 PC가 대신 가져옴:
+//  1. 사이트가 썸네일을 물으면(getVideoThumbs) 없는 영상은 '받을 목록'(THUMB_WANT)에 넣음
+//  2. 수집 PC가 2분마다 확인할 때(pending) 그 목록을 받아 틱톡 영상 페이지에서 커버 주소를 읽고 보냄(thumbs)
+//  3. 커버 주소는 숨긴 '썸네일' 탭에 저장. 주소가 이틀쯤 뒤 만료되므로 30시간 지나면 다시 받음
+var THUMB_SHEET = '썸네일';
+var THUMB_FRESH_MS = 30 * 3600 * 1000;
+var THUMB_FAIL_MS = 6 * 3600 * 1000;   // 못 받은 영상은 6시간 동안 다시 묻지 않음
+var THUMB_WANT_MAX = 200;
+
+var videoIdFrom_ = function (u) {
+  var m = String(u || '').match(/^https:\/\/(?:www\.|m\.)?tiktok\.com\/@[\w.\-]+\/video\/(\d{8,})/);
+  return m ? m[1] : '';
+};
+
+// { id: { url, at(ms) } } — 시트를 읽되 5분 캐시
+function thumbStore_() {
   var cache = CacheService.getScriptCache();
-  var list = (Array.isArray(urls) ? urls : []).slice(0, 60).map(function (u) {
-    u = String(u || '');
-    var m = u.match(/^https:\/\/(?:www\.|m\.)?tiktok\.com\/@([\w.\-]+)\/video\/(\d{8,})/);
-    return m ? { id: m[2], url: 'https://www.tiktok.com/@' + m[1] + '/video/' + m[2] } : null;
-  }).filter(Boolean);
+  var hit = cache.get('THUMBS_ALL');
+  if (hit) { try { return JSON.parse(hit); } catch (e) {} }
   var out = {};
-  if (!list.length) return out;
-  var hit = cache.getAll(list.map(function (x) { return 'TH_' + x.id; }));
-  var need = list.filter(function (x) {
-    var v = hit['TH_' + x.id];
-    if (v != null) { out[x.id] = v === '-' ? '' : v; return false; }
-    return true;
-  });
-  if (!need.length) return out;
-  var res = UrlFetchApp.fetchAll(need.map(function (x) {
-    return { url: x.url, muteHttpExceptions: true, followRedirects: true,
-             headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-                        'Accept-Language': 'en-US,en;q=0.9' } };
-  }));
-  var put = {}, miss = {};
-  need.forEach(function (x, i) {
-    var src = '';
-    try {
-      if (res[i].getResponseCode() === 200) src = coverFromPage_(res[i].getContentText(), x.id);
-    } catch (e) { src = ''; }
-    out[x.id] = src;
-    if (src) put['TH_' + x.id] = src; else miss['TH_' + x.id] = '-';
-  });
-  try { if (Object.keys(put).length) cache.putAll(put, THUMB_CACHE_SEC); if (Object.keys(miss).length) cache.putAll(miss, 3600); } catch (e) {}
+  var sh = ss_().getSheetByName(THUMB_SHEET);
+  if (sh && sh.getLastRow() > 1) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
+      var at = r[2] instanceof Date ? r[2].getTime() : Date.parse(r[2]) || 0;
+      if (r[0]) out[String(r[0])] = { url: String(r[1] || ''), at: at };
+    });
+  }
+  var s = JSON.stringify(out);
+  if (s.length < 95000) { try { cache.put('THUMBS_ALL', s, 300); } catch (e) {} }
   return out;
 }
-// 영상 페이지 HTML → 커버 이미지 주소 (그 영상 ID 근처의 "cover", 없으면 og:image)
-function coverFromPage_(html, id) {
-  var BS = String.fromCharCode(92); // 역슬래시: 페이지 JSON 안의 u002F 같은 이스케이프를 풀기 위함
-  var unesc = function (s) { return s.split(BS + 'u002F').join('/').split(BS + 'u002f').join('/').split(BS + 'u0026').join('&').split(BS + '/').join('/'); };
-  var at = html.indexOf('"id":"' + id + '"');
-  var part = at >= 0 ? html.slice(at, at + 20000) : html;
-  var m = part.match(/"(?:originCover|cover)":"(https:[^"]+)"/) || html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/);
-  var src = m ? unesc(m[1]).replace(/&amp;/g, '&') : '';
-  return isImageUrl_(src) ? src : '';
+
+function getVideoThumbs(urls) {
+  requireCompany_();
+  var now = Date.now(), store = thumbStore_(), out = {}, want = [];
+  (Array.isArray(urls) ? urls : []).slice(0, 300).forEach(function (u) {
+    var id = videoIdFrom_(u);
+    if (!id) return;
+    var x = store[id];
+    if (x && x.url && now - x.at < THUMB_FRESH_MS) out[id] = x.url;
+    else if (!(x && !x.url && now - x.at < THUMB_FAIL_MS)) want.push(String(u).split('?')[0]);
+  });
+  if (want.length) {
+    var lock = LockService.getScriptLock();
+    if (lock.tryLock(5000)) {
+      try {
+        var list = readJsonProp_('THUMB_WANT') || [];
+        want.forEach(function (u) { if (list.indexOf(u) < 0) list.push(u); });
+        writeJsonProp_('THUMB_WANT', list.slice(-THUMB_WANT_MAX));
+      } finally { lock.releaseLock(); }
+    }
+  }
+  return { thumbs: out, waiting: want.length };
+}
+
+// 수집 PC가 보낸 커버 주소 저장: thumbs = { id: 주소 }, failed = [id]
+function saveThumbs_(thumbs, failed) {
+  var sh = getOrCreateSheet_(THUMB_SHEET, ['영상 ID', '커버 이미지 주소', '받은 시각']);
+  if (!sh.isSheetHidden()) { try { sh.hideSheet(); } catch (e) {} }
+  var rows = {}, n = 0;
+  Object.keys(thumbs || {}).forEach(function (id) {
+    if (/^\d{8,}$/.test(id) && isImageUrl_(thumbs[id]) && /^https:\/\/[\w.\-]+\.(tiktokcdn|tiktokcdn-us|ibyteimg|byteimg)\.com\//.test(thumbs[id])) rows[id] = thumbs[id];
+  });
+  (failed || []).forEach(function (id) { if (/^\d{8,}$/.test(String(id)) && !rows[id]) rows[String(id)] = ''; });
+  var last = sh.getLastRow();
+  var ids = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(function (r) { return String(r[0]); }) : [];
+  var now = new Date(), add = [];
+  Object.keys(rows).forEach(function (id) {
+    var i = ids.indexOf(id);
+    if (i >= 0) sh.getRange(i + 2, 2, 1, 2).setValues([[rows[id], now]]);
+    else add.push([id, rows[id], now]);
+    n++;
+  });
+  if (add.length) {
+    var r0 = sh.getLastRow() + 1;
+    sh.getRange(r0, 1, add.length, 1).setNumberFormat('@');
+    sh.getRange(r0, 1, add.length, 3).setValues(add);
+  }
+  // 오래된 줄 정리 (1,000줄 넘으면 받은 시각이 오래된 것부터)
+  if (sh.getLastRow() > 1001) {
+    var all = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues();
+    all.sort(function (a, b) { return (b[2] instanceof Date ? b[2].getTime() : 0) - (a[2] instanceof Date ? a[2].getTime() : 0); });
+    sh.getRange(2, 1, all.length, 3).clearContent();
+    sh.getRange(2, 1, 800, 3).setValues(all.slice(0, 800));
+  }
+  var done = {};
+  Object.keys(rows).forEach(function (id) { done[id] = 1; });
+  var list = (readJsonProp_('THUMB_WANT') || []).filter(function (u) { return !done[videoIdFrom_(u)]; });
+  writeJsonProp_('THUMB_WANT', list);
+  CacheService.getScriptCache().remove('THUMBS_ALL');
+  return n;
 }
 
 // ===== 초대장 연동 (제품별) =======================================

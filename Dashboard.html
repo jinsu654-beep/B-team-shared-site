@@ -1781,26 +1781,28 @@ function drawContent() {
   loadThumbs(rows);
 }
 
-// 영상 썸네일: 서버가 틱톡 영상 페이지에서 커버 이미지를 읽어 옴 (6시간 캐시). 화면은 먼저 그리고 도착하면 채움
+// 영상 썸네일: 수집 PC가 틱톡 영상 페이지에서 커버를 가져와 시트에 저장해 둠.
+// 없는 것은 서버가 수집 PC에 부탁하고(2분마다 확인), 화면은 1분 뒤 한 번 더, 최대 4번 다시 물어봄
 const videoIdOf = (url) => (String(url || '').match(/\/video\/(\d{8,})/) || [])[1] || '';
 function thumbFor(r) {
   const id = videoIdOf(r.url);
   const src = id && state.thumbs[id];
-  return el('img', { class: 'vthumb', 'data-vid': id || null, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', src: src || null });
+  return el('img', { class: 'vthumb', 'data-vid': id || null, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', src: src || null,
+    onerror: (e) => { e.target.removeAttribute('src'); } });
 }
-function loadThumbs(rows) {
-  const want = [...new Set(rows.map((r) => videoIdOf(r.url)).filter((id) => id && !(id in state.thumbs)))];
-  const urls = rows.filter((r) => want.includes(videoIdOf(r.url))).map((r) => r.url);
-  const uniq = [...new Map(urls.map((u) => [videoIdOf(u), u])).values()].slice(0, 60);
-  if (!uniq.length || state.thumbBusy) return;
+function loadThumbs(rows, round = 0) {
+  const urls = [...new Map(rows.map((r) => [videoIdOf(r.url), r.url])).entries()].filter(([id]) => id && !state.thumbs[id]).map(([, u]) => u);
+  if (!urls.length || state.thumbBusy) return;
   state.thumbBusy = true;
-  call('getVideoThumbs', uniq)
-    .then((m) => {
-      for (const u of uniq) { const id = videoIdOf(u); state.thumbs[id] = m[id] || ''; }
-      document.querySelectorAll('img.vthumb[data-vid]').forEach((img) => { const s = state.thumbs[img.dataset.vid]; if (s && !img.src) img.src = s; });
+  clearTimeout(state.thumbTimer);
+  call('getVideoThumbs', urls)
+    .then((res) => {
+      Object.assign(state.thumbs, res.thumbs || {});
+      document.querySelectorAll('img.vthumb[data-vid]').forEach((img) => { const s = state.thumbs[img.dataset.vid]; if (s && !img.getAttribute('src')) img.src = s; });
+      if (res.waiting && round < 4) state.thumbTimer = setTimeout(() => { if (state.view === 'content') loadThumbs(rows, round + 1); }, 60000);
     })
-    .catch(() => { for (const u of uniq) state.thumbs[videoIdOf(u)] = ''; })
-    .finally(() => { state.thumbBusy = false; if (state.view === 'content' && want.length > uniq.length) loadThumbs(rows); });
+    .catch(() => {})
+    .finally(() => { state.thumbBusy = false; });
 }
 
 // ===== 시작 =====

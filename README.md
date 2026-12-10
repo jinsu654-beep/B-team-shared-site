@@ -28,7 +28,7 @@
 - 위쪽 탭: **매출 대시보드** · **콘텐츠 대시보드** (콘텐츠 탭 주소는 끝에 `?view=content`)
 - 매출 대시보드: 기간(당일 / 7일 / 30일 / 월별), 달 이동(‹ ›), 제품 카드 → 제품 페이지(주소 공유 가능)
 - 초대·수락(초대장이 연동된 제품만): 카드에 총 초대 수·수락 수(수락률), 제품 페이지에 총 초대 수·수락 수·신규 초대·신규 수락 4칸과 **초대장 추이** 표(캠페인별 전송 날짜 정렬, on going/complete, 수락율, 메모)
-- 콘텐츠 대시보드: [B-주간 콘텐츠 모음 시트](https://docs.google.com/spreadsheets/d/1ND3IRYdvMS7kxF13zA4Vo38eXNcbFQsnRWgihzhZc5Y/edit)의 탭(제품·나라)별 영상 — 합계(영상 수·조회수·GMV·판매 수)와 영상 표(썸네일·GMV·조회수·판매·최신순). 썸네일은 틱톡 영상 페이지에서, 제품 이미지·이름은 셀러센터에서 가져옵니다.
+- 콘텐츠 대시보드: [B-주간 콘텐츠 모음 시트](https://docs.google.com/spreadsheets/d/1ND3IRYdvMS7kxF13zA4Vo38eXNcbFQsnRWgihzhZc5Y/edit)의 탭(제품·나라)별 영상 — 합계(영상 수·조회수·GMV·판매 수)와 영상 표(썸네일·GMV·조회수·판매·최신순). 썸네일은 수집 PC가 틱톡 영상 페이지에서, 제품 이미지·이름은 셀러센터에서 가져옵니다.
 - 오른쪽 위 **지금 업데이트**: 수집 PC가 켜져 있으면 2분 안에 다시 수집합니다.
 - 제품 추가·제외, 수집 PC 로그인 상태(계정·연결/끊김, 사이트에서 로그인), 연동 시트·탭 관리는 **관리자** 버튼(관리자에게만 보임).
 - 자세한 화면 설명: [설치가이드.md](설치가이드.md)의 "대시보드 사이트".
@@ -170,7 +170,7 @@ Affiliate Center의 All videos에서 제품 ID로 검색하고, 게시일을 최
 
 **적용 방법** (코드 수정 후 한 번):
 1. **시트 주인**이 Apps Script 편집기에 `담당품목_매출대시보드.gs`와 `Dashboard.html`을 붙여넣고 저장한 뒤, **배포 관리**에서 대시보드 배포와 「매출 수집」 배포를 둘 다 새 버전으로 수정합니다 (주소는 그대로).
-2. **수집 PC**의 이 폴더에 `collector\login.mjs`, `requests.mjs`, `regions.mjs`, `common.mjs`, `daily.mjs`, `push-to-sheet.mjs`를 덮어씁니다 (push-to-sheet·requests: 셀러센터 제품 이미지도 보냄). 작업 스케줄러는 그대로 둡니다.
+2. **수집 PC**의 이 폴더에 `collector\login.mjs`, `requests.mjs`, `regions.mjs`, `common.mjs`, `daily.mjs`, `push-to-sheet.mjs`를 덮어씁니다 (push-to-sheet·requests: 셀러센터 제품 이미지도 보냄 · requests: 콘텐츠 영상 썸네일도 가져와 보냄). 작업 스케줄러는 그대로 둡니다.
 
 ---
 
