@@ -15,6 +15,7 @@
     "login:de": "node --no-deprecation collector/login.mjs DE",
     "test-alert": "node --no-deprecation collector/daily.mjs --test-alert",
     "invitations": "node --no-deprecation collector/invitations.mjs",
+    "videos": "node --no-deprecation collector/videos.mjs",
     "login:google": "node --no-deprecation collector/login-google.mjs"
   },
   "dependencies": {

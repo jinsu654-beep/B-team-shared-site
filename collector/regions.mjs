@@ -146,12 +146,16 @@ export function rememberAccountId(key, email) {
   fs.mkdirSync(path.dirname(ACCOUNTS_FILE), { recursive: true });
   fs.writeFileSync(ACCOUNTS_FILE, JSON.stringify(all, null, 1));
 }
-// masked "j****" fits the saved "jinsu654" when the visible letters match
+// masked "j****" / "j***4" fits the saved "jinsu654" when the letters before and after the stars match.
+// TikTok's star count is not the real length, so a short mask (only the first letter) can still match
+// another account starting with the same letter; the saved id is refreshed at every sign-in.
 const fitsMasked = (full, masked) => {
   if (!full || !masked) return false;
-  if (!masked.includes("*")) return full === masked;
-  const shown = masked.replace(/\*+$/, "").replace(/\*/g, "");
-  return full.toLowerCase().startsWith(shown.toLowerCase());
+  const m = masked.match(/^([^*]*)\*+([^*]*)$/);
+  if (!m) return full === masked;
+  const [, head, tail] = m;
+  const f = full.toLowerCase();
+  return f.length >= head.length + tail.length && f.startsWith(head.toLowerCase()) && f.endsWith(tail.toLowerCase());
 };
 export async function readAccount(context, r, key) {
   const page = await context.newPage();

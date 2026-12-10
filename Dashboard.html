@@ -144,10 +144,25 @@
   .ptable .mini-thumb { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; background: var(--surface-2); display: block; }
   .ptable .actions { display: flex; gap: 6px; justify-content: flex-end; }
   .mover { display: inline-flex; gap: 4px; }
-  .login-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-  .login-row:last-child { border-bottom: 0; }
-  .login-row .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
-  .login-row .sub.bad { color: var(--down); font-weight: 600; }
+  .login-item { padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .login-item:last-child { border-bottom: 0; }
+  .login-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .login-row .who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .login-row .sub, .login-panel .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .login-row .sub.bad, .login-panel .sub.bad { color: var(--down); font-weight: 600; }
+  .login-row .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .login-row .acts .primary { min-height: 36px; font-size: 13px; padding: 0 14px; border-radius: 10px; }
+  .acct { font-weight: 700; color: var(--ink); }
+  .login-panel { margin-top: 12px; padding: 14px 16px; border-radius: 14px; background: var(--blue-soft); color: var(--blue-strong); font-size: 14px; }
+  .login-panel.warn { background: #fff4e5; color: #8a4b00; }
+  .login-panel form { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .login-panel input { min-height: 40px; width: 160px; padding: 0 12px; border: 1px solid #d2d2d7; border-radius: 10px; font: inherit; font-size: 18px; letter-spacing: 4px; background: #fff; color: var(--ink); }
+  .login-panel .primary { min-height: 40px; }
+  .login-shot { display: block; max-width: 100%; margin-top: 10px; border-radius: 10px; border: 1px solid var(--line); }
+  .tab-kind { font-size: 12px; font-weight: 700; border-radius: 6px; padding: 2px 8px; background: #f0f0f3; color: var(--muted); }
+  .tab-kind.k-시스템 { background: var(--blue-soft); color: var(--blue-strong); }
+  .tab-kind.k-제품 { background: #e8f6ec; color: var(--up); }
+  .ptable a { color: var(--blue); text-decoration: none; font-weight: 600; } .ptable a:hover { text-decoration: underline; }
   .grip { width: 36px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 10px; background: transparent;
           color: #a1a1a6; cursor: grab; touch-action: none; transition: background-color .15s, color .15s; }
   .grip:hover, .grip:focus-visible { background: var(--blue-soft); color: var(--blue); }
@@ -639,6 +654,8 @@ function drawAdmin(a, flash, keepInputs) {
     el('section', { class: 'card', 'aria-labelledby': 'h-add' }, el('h3', { id: 'h-add', class: 'toolbar', style: 'margin:0 0 16px;font-size:18px', text: '제품 추가' }), form, msg, pcNote),
     el('h2', { text: '수집 PC 로그인' }),
     el('section', { class: 'card', id: 'login-card' }),
+    el('h2', { text: '연동 시트 · 탭' }),
+    el('section', { class: 'card', id: 'sheet-card' }, el('div', { class: 'loading', style: 'padding:20px 0', text: '탭 목록 불러오는 중…' })),
     el('h2', { text: '제품 목록' + (pending.length ? ' · 수집 대기 ' + pending.length + '개' : '') }),
     el('section', { class: 'card' }, el('p', { class: 'meta', style: 'margin:0 0 8px', text: '왼쪽 ⠿ 를 끌어서 놓으면 순서가 바로 저장됩니다. (키보드: ⠿ 에서 ↑ ↓)' }),
       el('div', { class: 'msg', id: 'order-msg', 'aria-live': 'polite' }), table),
@@ -647,6 +664,11 @@ function drawAdmin(a, flash, keepInputs) {
   for (const [id, v] of prev) { const f = document.getElementById(id); if (f && v) f.value = v; }
   enableReorder(document.getElementById('prow-body'));
   drawLoginCard();
+  // 탭 목록은 따로 불러옴 (관리자 화면을 다시 그릴 때마다 읽으면 느려서, 이미 읽은 게 있으면 그대로 씀)
+  // 이미 읽은 목록을 먼저 보이고, 제품 추가·제외로 잠금이 바뀌었을 수 있으니 새로 읽어 바꿈
+  if (state.sheets) drawSheetCard(state.sheets);
+  call('getSheetTabs').then((d) => { state.sheets = d; drawSheetCard(d); })
+    .catch((x) => { const b = document.getElementById('sheet-card'); if (b) b.replaceChildren(el('div', { class: 'error', text: '탭 목록을 불러오지 못했습니다: ' + (x && x.message ? x.message : x) })); });
 
   // 수집 대기 중이면 15초마다 상태 새로고침, 끝나면 사이트 데이터도 다시 읽음
   clearTimeout(state.adminTimer);
@@ -728,29 +750,154 @@ function enableReorder(tbody) {
   });
 }
 
-// 관리자 페이지: 나라별 수집 상태와 '로그인 창 열기' (실패하기 전에도 미리 다시 로그인할 수 있게)
+// 관리자 페이지: 나라별 로그인 계정 · 연동 상태 · 로그인 (실패하기 전에도 미리 다시 로그인할 수 있게)
+//   사이트에서 로그인 = 수집 PC가 브라우저에 저장된 비밀번호로 로그인 → 인증번호가 필요하면 여기 입력칸이 뜸
+//   PC에 창 열기   = 수집 PC에 로그인 창만 띄움 (PC 앞에서 직접 로그인)
+// '로그인 창이 열려 있어 건너뜀'은 끊긴 게 아니라 로그인하는 중
+const LINK_STATE = (s) => !s ? ['기록 없음', 's-제외'] : s.ok ? ['연동됨', 's-사용']
+  : /로그인 창이 수집 PC에 열려/.test(s.error || '') ? ['로그인 중', 's-수집']
+  : /로그인/.test(s.error || '') ? ['끊김', 's-실패'] : ['수집 오류', 's-실패'];
 function drawLoginCard() {
   const box = document.getElementById('login-card');
   if (!box) return;
+  // 10초마다 다시 그리므로, 입력 중인 인증번호와 커서를 지켜 둠
+  const kept = {};
+  box.querySelectorAll('input').forEach((i) => { kept[i.id] = i.value; });
+  const focusId = box.contains(document.activeElement) ? document.activeElement.id : null;
   const u = state.update || {};
-  const collect = u.collect || {};
-  const logins = u.login || {};
-  const STEP = { requested: 'PC가 곧 창을 엶', opened: '창 열림 — PC에서 로그인', updating: '로그인 완료 · 업데이트 중' };
+  const collect = u.collect || {}, logins = u.login || {}, accounts = u.accounts || {};
+  const STEP = { requested: 'PC가 곧 시작', opened: '창 열림 — PC에서 로그인', signing: '자동 로그인 중', needCode: '인증번호 필요', codeSent: '인증번호 전달함', needPc: 'PC 확인 필요', updating: '로그인 완료 · 업데이트 중' };
+  state.shots = state.shots || {};
   box.replaceChildren(
-    el('p', { class: 'meta', style: 'margin:0 0 4px', text: '「로그인 창 열기」를 누르면 수집 PC에 그 나라 로그인 창이 2분 안에 뜹니다. 비밀번호·인증번호는 PC 앞에서 직접 입력하고, 브라우저가 비밀번호 저장을 물으면 「저장」을 누르면 다음부터 자동 입력됩니다. 로그인하면 창이 저절로 닫히고 바로 업데이트됩니다.' }),
+    el('p', { class: 'meta', style: 'margin:0 0 4px', text: '「사이트에서 로그인」은 수집 PC 브라우저에 저장된 비밀번호로 로그인하고, 인증번호가 필요하면 이 화면에 입력칸이 뜹니다 (비밀번호는 사이트를 거치지 않음). 처음 한 번은 「PC에 창 열기」로 PC 앞에서 로그인하고 비밀번호 저장을 눌러 두세요. 보안 퍼즐이 뜨면 PC 앞에서 풀어야 합니다.' }),
     el('div', {}, ['US', 'UK', 'DE'].map((c) => {
-      const s = collect[c];
-      const lr = logins[c];
+      const s = collect[c], lr = logins[c], acc = accounts[c];
       const active = loginActive(lr);
-      const stateText = s ? (s.ok ? '정상 · 마지막 수집 ' + when(s.at) + (s.through ? ' · ' + s.through + '까지' : '')
-                                  : (/로그인/.test(s.error || '') ? '로그인 필요' : '수집 실패') + ' · ' + when(s.at)) : '아직 기록 없음';
-      return el('div', { class: 'login-row' },
-        el('div', {}, el('b', { text: COUNTRY_NAME[c] }),
-          el('div', { class: 'sub' + (s && !s.ok ? ' bad' : ''), text: stateText }),
-          lr && lr.status === 'failed' && !active ? el('div', { class: 'sub bad', text: '지난 로그인 시도: ' + (lr.error || '실패') }) : null),
-        active ? el('span', { class: 'status s-수집', text: STEP[lr.status] })
-               : el('button', { class: 'ghost', type: 'button', text: '로그인 창 열기', onclick: (e) => requestLogin(c, e.currentTarget) }));
+      const [linkText, linkCls] = LINK_STATE(s);
+      const broken = s && !s.ok;
+      const who = acc && (acc.id || acc.name) ? [el('span', { class: 'acct', text: acc.id || acc.name }), acc.id && acc.name ? ' (' + acc.name + ')' : '']
+                                              : ['확인 전 — 다음 수집·로그인 때 표시'];
+      const detail = !s ? '아직 수집 기록 없음'
+        : s.ok ? '마지막 수집 ' + when(s.at) + (s.through ? ' · ' + s.through + '까지' : '')
+               : '마지막 시도 ' + when(s.at) + ' · 마지막 성공 ' + when(s.lastOkAt) + (s.through ? ' · 데이터 ' + s.through + '까지' : '');
+      const acts = el('div', { class: 'acts' });
+      if (active) {
+        acts.append(el('span', { class: 'status s-수집', text: STEP[lr.status] || lr.status }));
+      } else {
+        acts.append(
+          el('button', { class: broken ? 'primary' : 'ghost', type: 'button', text: '사이트에서 로그인', onclick: (e) => requestLogin(c, e.currentTarget, 'auto') }),
+          el('button', { class: 'ghost', type: 'button', text: 'PC에 창 열기', onclick: (e) => requestLogin(c, e.currentTarget, 'window') }));
+      }
+      return el('div', { class: 'login-item' },
+        el('div', { class: 'login-row' },
+          el('div', {},
+            el('div', { class: 'who' }, el('b', { text: COUNTRY_NAME[c] }), el('span', { class: 'status ' + linkCls, text: linkText })),
+            el('div', { class: 'sub' }, '로그인 계정: ', ...who),
+            el('div', { class: 'sub' + (broken ? ' bad' : ''), text: detail }),
+            lr && lr.status === 'failed' && !active ? el('div', { class: 'sub bad', text: '지난 로그인 시도: ' + (lr.error || '실패') }) : null),
+          acts),
+        active ? loginPanel(c, lr) : null);
     })));
+  for (const [id, v] of Object.entries(kept)) { const f = document.getElementById(id); if (f && v) f.value = v; }
+  if (focusId) document.getElementById(focusId)?.focus();
+}
+
+// 진행 중인 로그인 안내 (인증번호 입력칸 · PC 화면 보기)
+function loginPanel(c, lr) {
+  const warn = lr.status === 'needPc';
+  const panel = el('div', { class: 'login-panel' + (warn ? ' warn' : ''), 'aria-live': 'polite' });
+  panel.append(el('div', { text: LOGIN_STEP[lr.status] ? LOGIN_STEP[lr.status](c) : lr.status }));
+  if (lr.hint && lr.status !== 'updating') panel.append(el('div', { class: 'sub', text: lr.hint }));
+  if (lr.error) panel.append(el('div', { class: 'sub bad', text: lr.error }));
+  if (lr.status === 'needCode') {
+    const input = el('input', { id: 'code-' + c, inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '8', placeholder: '인증번호', 'aria-label': COUNTRY_NAME[c] + ' 인증번호' });
+    const err = el('div', { class: 'sub bad', 'aria-live': 'polite', text: (state.codeErr || {})[c] || '' });
+    if (state.codeErr) delete state.codeErr[c];
+    // 보내는 중에 화면이 다시 그려져도 버튼이 다시 눌리지 않게 나라별로 기억
+    state.codeBusy = state.codeBusy || {};
+    const busy = state.codeBusy[c] === lr.id;
+    const btn = el('button', { class: 'primary', type: 'submit', text: busy ? '보내는 중…' : '보내기', disabled: busy });
+    panel.append(el('form', { novalidate: true, onsubmit: (e) => {
+      e.preventDefault(); err.textContent = '';
+      if (state.codeBusy[c] === lr.id) return;
+      const v = input.value.replace(/\s/g, '');
+      if (!/^[0-9A-Za-z]{4,8}$/.test(v)) { err.textContent = '인증번호 4~8자리를 입력해 주세요.'; return; }
+      state.codeBusy[c] = lr.id; btn.disabled = true; btn.textContent = '보내는 중…';
+      call('submitLoginCode', c, lr.id, v).then((u) => { delete state.codeBusy[c]; const f = document.getElementById('code-' + c); if (f) f.value = ''; renderStatus(u); })
+        .catch((x) => { delete state.codeBusy[c]; state.codeErr = state.codeErr || {}; state.codeErr[c] = x && x.message ? x.message : String(x); drawLoginCard(); });
+    } }, input, btn), err);
+  }
+  // 수집 PC 화면: 열어 두면 PC가 새 화면을 보낼 때마다 바뀜
+  if (lr.shotAt) {
+    const sh = state.shots[c];
+    const open = sh && sh.open;
+    panel.append(el('div', { style: 'margin-top:10px' }, el('button', { class: 'ghost', type: 'button', text: open ? 'PC 화면 닫기' : 'PC 화면 보기', onclick: () => {
+      state.shots[c] = { open: !open }; drawLoginCard();
+    } })));
+    if (open) {
+      if (sh.src) panel.append(el('img', { class: 'login-shot', src: sh.src, alt: COUNTRY_NAME[c] + ' 수집 PC 로그인 화면' }), el('div', { class: 'sub', text: '캡처 시각 ' + when(sh.at) }));
+      if (sh.loadedFor !== lr.shotAt && !sh.loading) {
+        sh.loading = true;
+        call('getLoginShot', c).then((r) => { state.shots[c] = { open: true, src: r && r.src, at: r && r.at, loadedFor: lr.shotAt }; drawLoginCard(); })
+          .catch(() => { sh.loading = false; });
+      }
+    }
+  }
+  return panel;
+}
+
+// ===== 연동 시트 · 탭 (관리자) =====
+// 지금은 대시보드 시트 하나. 나중에 다른 시트가 연결되면 같은 표가 시트마다 생김
+function drawSheetCard(sheets, flash) {
+  state.sheets = sheets;
+  const box = document.getElementById('sheet-card');
+  if (!box) return;
+  const msg = el('div', { class: 'msg', id: 'tab-msg', 'aria-live': 'polite' });
+  if (flash) { msg.className = 'msg ' + flash[0]; msg.textContent = flash[1]; }
+  const fail = (x) => { msg.className = 'msg bad'; msg.textContent = x && x.message ? x.message : String(x); };
+  box.replaceChildren(...sheets.map((sh) => {
+    const rows = sh.tabs.map((t) => {
+      const del = t.locked ? el('span', { class: 'sub', text: t.why }) : (() => {
+        const b = el('button', { class: 'ghost danger', type: 'button', text: '삭제' });
+        let timer = null;
+        b.onclick = () => {
+          if (!b.classList.contains('confirm')) {
+            b.classList.add('confirm'); b.textContent = '정말 삭제';
+            timer = setTimeout(() => { b.classList.remove('confirm'); b.textContent = '삭제'; }, 4000);
+            return;
+          }
+          clearTimeout(timer);
+          b.disabled = true; b.textContent = '삭제하는 중…';
+          call('adminDeleteTab', t.gid, t.name).then((d) => drawSheetCard(d, ['ok', '「' + t.name + '」 탭을 삭제했습니다. (되돌리려면 시트의 버전 기록)']))
+            .catch((x) => { b.disabled = false; b.classList.remove('confirm'); b.textContent = '삭제'; fail(x); });
+        };
+        return b;
+      })();
+      return el('tr', {},
+        el('td', {}, el('a', { href: sh.url + '#gid=' + t.gid, target: '_blank', rel: 'noopener', text: t.name }), t.hidden ? el('span', { class: 'sub', text: ' · 숨김' }) : null),
+        el('td', {}, el('span', { class: 'tab-kind k-' + t.kind, text: t.kind }), t.product ? el('div', { class: 'sub', text: t.product }) : null),
+        el('td', { class: 'sub', text: t.rows.toLocaleString('ko-KR') + '줄' }),
+        el('td', {}, el('div', { class: 'actions' }, del)));
+    });
+    const name = el('input', { id: 'f-tab', autocomplete: 'off', maxlength: '90', placeholder: '새 탭 이름' });
+    const add = el('button', { class: 'primary', type: 'submit', text: '탭 추가' });
+    return el('div', {},
+      el('p', { class: 'meta', style: 'margin:0 0 8px' }, '연동된 시트: ', el('a', { href: sh.url, target: '_blank', rel: 'noopener', text: sh.name }),
+        ' · 탭 ' + sh.tabs.length + '개 · 시스템 탭과 사용 중인 제품 탭은 지울 수 없습니다.'),
+      el('div', { class: 'table-wrap' }, el('table', { class: 'ptable' },
+        el('thead', {}, el('tr', {}, ['탭', '종류', '데이터', ''].map((h) => el('th', { scope: 'col', text: h })))),
+        el('tbody', {}, rows))),
+      el('form', { class: 'inline-form', style: 'margin-top:14px', novalidate: true, onsubmit: (e) => {
+          e.preventDefault();
+          const v = name.value.trim();
+          if (!v) { fail('탭 이름을 입력해 주세요.'); return; }
+          add.disabled = true;
+          call('adminAddTab', v).then((d) => drawSheetCard(d, ['ok', '「' + v + '」 탭을 추가했습니다.'])).catch((x) => { add.disabled = false; fail(x); });
+        } },
+        el('div', { class: 'field' }, el('label', { for: 'f-tab', text: '탭 추가' }), name),
+        el('div', { class: 'field submit', style: 'flex:0 0 auto' }, add)),
+      msg);
+  }));
 }
 
 // 사이트 데이터 다시 읽기 (제품 추가·제외 후)
@@ -774,17 +921,24 @@ const ICON_WARN = ['M12 9v4', 'M12 17h.01', 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17
 const ICON_SYNC = ['M21 12a9 9 0 1 1-2.64-6.36', 'M21 3v6h-6'];
 const ICON_OK = ['M20 6 9 17l-5-5'];
 // 로그인 창 요청 상태: requested(PC가 곧 엶) → opened(PC에 창 열림) → updating(로그인 후 업데이트 중) → done / failed
-const loginActive = (s) => s && /^(requested|opened|updating)$/.test(s.status) && Date.now() - new Date(s.at).getTime() < 25 * 60000;
+// 사이트에서 로그인: requested → signing(저장된 비밀번호로 로그인) → needCode(사이트에서 인증번호 입력) → codeSent → updating → done
+//                   중간에 보안 퍼즐 등으로 막히면 needPc (PC 앞에서 처리하면 이어서 진행)
+const loginActive = (s) => s && /^(requested|opened|signing|needCode|codeSent|needPc|updating)$/.test(s.status) && Date.now() - new Date(s.at).getTime() < 25 * 60000;
 const LOGIN_STEP = {
-  requested: (c) => '수집 PC가 2분 안에 ' + COUNTRY_NAME[c] + ' 로그인 창을 엽니다.',
+  requested: (c) => '수집 PC가 2분 안에 ' + COUNTRY_NAME[c] + ' 로그인을 시작합니다.',
+  signing: (c) => '수집 PC가 저장된 비밀번호로 ' + COUNTRY_NAME[c].split(' ')[0] + ' 로그인을 진행하고 있습니다…',
+  needCode: (c) => 'TikTok이 보낸 ' + COUNTRY_NAME[c].split(' ')[0] + ' 계정 인증번호를 입력해 주세요 (관리자 페이지).',
+  codeSent: (c) => '인증번호를 수집 PC로 보냈습니다. 곧 입력합니다…',
+  needPc: (c) => '자동 로그인이 멈췄습니다 — 수집 PC 앞에서 ' + COUNTRY_NAME[c].split(' ')[0] + ' 로그인 창을 확인해 주세요.',
   opened: (c) => '수집 PC에 ' + COUNTRY_NAME[c] + ' 로그인 창이 열렸습니다. PC 앞에서 로그인해 주세요 (20분 동안 기다림). 로그인하면 창이 저절로 닫히고 바로 업데이트됩니다.',
   updating: (c) => '로그인 확인 완료 — ' + COUNTRY_NAME[c].split(' ')[0] + ' 데이터를 업데이트하는 중입니다 (약 1분).',
 };
-function requestLogin(c, btn) {
+function requestLogin(c, btn, mode) {
+  const label = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = '요청하는 중…'; }
   state.loginWatch = state.loginWatch || {};
-  call('requestLogin', c).then((u) => { state.loginWatch[c] = u.login && u.login[c] && u.login[c].id; renderStatus(u); if (state.view === 'admin') drawLoginCard(); })
-    .catch((err) => { if (btn) { btn.disabled = false; btn.textContent = '로그인 창 열기'; } state.flash = el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body', text: '로그인 창을 요청하지 못했습니다: ' + (err && err.message ? err.message : err) })); renderStatus(); });
+  call('requestLogin', c, mode || 'window').then((u) => { state.loginWatch[c] = u.login && u.login[c] && u.login[c].id; renderStatus(u); if (state.view === 'admin') drawLoginCard(); })
+    .catch((err) => { if (btn) { btn.disabled = false; btn.textContent = label; } state.flash = el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body', text: '로그인 창을 요청하지 못했습니다: ' + (err && err.message ? err.message : err) })); renderStatus(); });
 }
 const updateBusy = (req) => req && req.status !== 'done' && Date.now() - new Date(req.startedAt || req.at).getTime() < 30 * 60000;
 
@@ -825,12 +979,16 @@ function renderStatus(u) {
     items.push(el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body' },
       el('b', { text: COUNTRY_NAME[c] + ' 데이터가 업데이트되지 않았습니다' + (login ? ' — 로그인 필요' : '') }),
       el('div', { text: login
-        ? '틱톡샵 로그인이 풀렸습니다. 「로그인 창 열기」를 누르면 수집 PC에 로그인 창이 뜹니다. PC 앞에서 로그인하면 자동으로 업데이트돼요. (또는 수집 PC에서 ' + LOGIN_FILE[c] + ')'
+        ? (state.data.isAdmin
+            ? '틱톡샵 로그인이 풀렸습니다. 「사이트에서 로그인」을 누르면 수집 PC가 저장된 비밀번호로 로그인하고, 인증번호는 관리자 페이지에서 입력합니다.'
+            : '틱톡샵 로그인이 풀렸습니다. 「로그인 창 열기」를 누르면 수집 PC에 로그인 창이 뜹니다. PC 앞에서 로그인하면 자동으로 업데이트돼요. (또는 수집 PC에서 ' + LOGIN_FILE[c] + ')')
         : (s.error || '알 수 없는 오류') }),
       lr && lr.status === 'failed' ? el('div', { class: 'sub', text: '지난 로그인 시도: ' + (lr.error || '실패') }) : null,
       el('div', { class: 'sub', text: '마지막 시도 ' + when(s.at) + ' · 마지막 성공 ' + when(s.lastOkAt) + (s.through ? ' · 데이터 ' + s.through + '까지' : '') })),
       el('div', { class: 'act' }, login
-        ? el('button', { type: 'button', text: '로그인 창 열기', onclick: (e) => requestLogin(c, e.currentTarget) })
+        ? (state.data.isAdmin
+            ? el('button', { type: 'button', text: '사이트에서 로그인', onclick: (e) => { const b = e.currentTarget; if (state.view !== 'admin') goAdmin(); requestLogin(c, b, 'auto'); } })
+            : el('button', { type: 'button', text: '로그인 창 열기', onclick: (e) => requestLogin(c, e.currentTarget) }))
         : busy ? null : el('button', { type: 'button', text: '지금 업데이트', onclick: startUpdate }))));
   }
   // 실패 알림이 없어도(관리자 페이지에서 미리 요청 등) 진행 중인 로그인은 보여 줌
@@ -849,7 +1007,8 @@ function renderStatus(u) {
   clearTimeout(state.updateTimer);
   const anyLogin = Object.values(logins).some(loginActive);
   if (state.view === 'admin') drawLoginCard();
-  if (busy || anyLogin) state.updateTimer = setTimeout(pollUpdate, 10000);
+  // 로그인 진행 중이면 5초마다 (인증번호 입력칸이 늦게 뜨지 않게), 업데이트 중이면 10초마다
+  if (busy || anyLogin) state.updateTimer = setTimeout(pollUpdate, anyLogin ? 5000 : 10000);
 }
 
 function startUpdate() {
