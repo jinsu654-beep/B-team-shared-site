@@ -8,7 +8,7 @@
 //    Post date = the page's own data period ("Last 7 days", e.g. 12/02–12/08, GMT-8 for US),
 //    product = the given product ID, sorted by Creator video-attributed GMV (high → low).
 // 2. Keeps videos with views ≥ --min-views and items sold ≥ --min-sold. One row per video:
-//    제품이미지(blank) | 날짜(post date) | VIEW | GMV | iteam sold | URL | 특이사항(blank)
+//    제품 PID | 날짜(post date) | VIEW | GMV | iteam sold | URL | 특이사항(blank)
 //    Saved to data\videos\<product>-<time>.json / .tsv.
 // 3. Pastes at A2 of the sheet tab with the Google sign-in profile (로그인_구글시트.cmd), then reads
 //    the tab back and checks every cell. The tab must be empty below the header, unless --append
@@ -34,7 +34,8 @@ const MIN_SOLD = Number(opt("min-sold", "5"));
 const PUSH = !flag("no-push");
 const APPEND = flag("append");
 const REPLACE = flag("replace");
-const HEADER = ["제품이미지", "날짜", "VIEW", "GMV", "iteam sold", "URL", "특이사항"];
+const HEADER = ["제품 PID", "날짜", "VIEW", "GMV", "iteam sold", "URL", "특이사항"];
+const OLD_A1 = "제품이미지"; // earlier template: A1 is renamed to 제품 PID when the script writes
 const W = HEADER.length;
 const r = REGIONS[KEY];
 if (!r || !/^\d{15,22}$/.test(PID) || (PUSH && (!SHEET || !GID)) || (APPEND && REPLACE)) {
@@ -124,7 +125,7 @@ function buildRows({ all, tz }) {
   const day = (ms) => new Date(ms + tz * 1000).toISOString().slice(0, 10); // post date in the page's time zone
   return all.filter((v) => v.views >= MIN_VIEWS && v.sold >= MIN_SOLD)
     .sort((a, b) => b.gmv - a.gmv || b.views - a.views)
-    .map((v) => ["", day(v.create), String(v.views), v.gmv.toFixed(2), String(v.sold), `https://www.tiktok.com/@${v.handle}/video/${v.id}`, ""]);
+    .map((v) => [PID, day(v.create), String(v.views), v.gmv.toFixed(2), String(v.sold), `https://www.tiktok.com/@${v.handle}/video/${v.id}`, ""]);
 }
 
 // ---- 3. Google Sheet ----
@@ -162,7 +163,17 @@ async function pushToSheet(rows) {
     await page.waitForTimeout(3000);
     const tabName = await page.evaluate(() => document.querySelector(".docs-sheet-active-tab .docs-sheet-tab-name")?.textContent);
     const before = nonEmpty(await readTab2D(page));
-    if (before[0]?.slice(0, W).join("|") !== HEADER.join("|")) throw new Error(`'${tabName}' 탭 머리글이 양식과 다릅니다: ${before[0]?.join(", ")}`);
+    const head = before[0] || [];
+    if (![HEADER[0], OLD_A1].includes(head[0]) || head.slice(1, W).join("|") !== HEADER.slice(1).join("|")) {
+      throw new Error(`'${tabName}' 탭 머리글이 양식과 다릅니다: ${head.join(", ")}`);
+    }
+    if (head[0] === OLD_A1) {
+      log(`'${tabName}' 탭 A1 머리글을 '${OLD_A1}' → '${HEADER[0]}'(으)로 바꿈`);
+      await goCell(page, "A1");
+      await page.keyboard.type(HEADER[0]);
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(1000);
+    }
     const existing = before.length - 1;
     let startRow = 2;
     if (existing && APPEND) startRow = before.length + 1;
@@ -182,7 +193,8 @@ async function pushToSheet(rows) {
     if (!rows.length) { log(`조건에 맞는 영상이 없어 '${tabName}' 탭에 쓴 줄이 없습니다.`); return { tabName, startRow, rows: 0 }; }
     log(`'${tabName}' 탭 A${startRow}부터 ${rows.length}행 붙여넣기`);
     await goCell(page, `A${startRow}`);
-    await page.evaluate((t) => navigator.clipboard.writeText(t), rows.map((x) => x.join("\t")).join("\n"));
+    // PID (19 digits) is pasted as text ('…) so the sheet doesn't round it to 1.72972E+18
+    await page.evaluate((t) => navigator.clipboard.writeText(t), rows.map((x) => ["'" + x[0], ...x.slice(1)].join("\t")).join("\n"));
     await page.keyboard.press("Control+V");
     let after = [];
     for (let i = 0; i < 30; i++) {

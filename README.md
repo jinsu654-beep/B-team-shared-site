@@ -147,7 +147,7 @@ Affiliate Center의 All videos에서 제품 ID로 검색하고, 게시일을 최
 2. `영상_시트기입.cmd`를 더블클릭하고 제품 ID, 시트 ID, 탭 gid를 입력합니다.
    - 명령으로 실행할 때: `node collector/videos.mjs --product 1729718097057910811 --sheet <시트ID> --gid <gid> --replace`
 3. 넣는 줄은 VIEW 2,000 이상이고 iteam sold 5개 이상인 영상입니다. 기준은 `--min-views`, `--min-sold`로 바꿀 수 있습니다.
-   - 열: 제품이미지(비움) · 날짜(게시일) · VIEW · GMV · iteam sold · URL · 특이사항(비움)
+   - 열: 제품 PID · 날짜(게시일) · VIEW · GMV · iteam sold · URL · 특이사항(비움). 예전 양식의 A1 `제품이미지`는 쓸 때 `제품 PID`로 바뀝니다.
 4. 탭이 비어 있으면 A2부터 씁니다.
    - `--replace`: 예전에 넣은 영상 줄(URL 열이 TikTok 영상 링크)만 있을 때 지우고 다시 씁니다. 다른 내용이 섞여 있으면 멈춥니다.
    - `--append`: 아래에 이어서 씁니다.
