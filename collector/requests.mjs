@@ -61,7 +61,7 @@ if (pending.length) {
           log(`${key}: ${found.length} found · ${sent.rows} rows → sheet: new ${sent.inserted}, updated ${sent.updated}`);
         }
         for (const pid of found) {
-          await callWebApp({ action: "done", pid, ok: true, title: out.products[pid].title ?? "" });
+          await callWebApp({ action: "done", pid, ok: true, title: out.products[pid].title ?? "", cover: out.products[pid].cover ?? "" });
           log(`${key} ${pid}: done (${out.products[pid].title ?? ""})`);
         }
         for (const pid of missing) {
