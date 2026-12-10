@@ -1575,6 +1575,94 @@ function log_(level, target, message) {
   }
 }
 
+// ===== 콘텐츠 대시보드 =======================================
+// 'B-주간 콘텐츠 모음 시트'의 탭(제품·나라별)마다 영상 목록을 읽어 사이트의 콘텐츠 탭에 보여 줌.
+// 열은 머리글 이름으로 찾음 (탭마다 첫 열 이름이 달라도 됨): PID · 날짜 · VIEW · GMV · iteam sold · URL · 특이사항
+// 다른 시트로 바꾸려면 스크립트 속성 CONTENT_SHEET_ID 에 시트 ID를 넣으면 됨
+var CONTENT_SHEET_DEFAULT = '1ND3IRYdvMS7kxF13zA4Vo38eXNcbFQsnRWgihzhZc5Y';
+var CONTENT_CACHE_SEC = 300;
+
+function contentSheetId_() {
+  return PropertiesService.getScriptProperties().getProperty('CONTENT_SHEET_ID') || CONTENT_SHEET_DEFAULT;
+}
+
+// fresh=true 면 캐시를 건너뛰고 시트를 다시 읽음 (사이트의 '새로 고침')
+function getContentData(fresh) {
+  requireCompany_();
+  var id = contentSheetId_();
+  var cache = CacheService.getScriptCache();
+  var key = 'CONTENT_' + id;
+  if (!fresh) {
+    var hit = cache.get(key);
+    if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  }
+  var ss;
+  try { ss = SpreadsheetApp.openById(id); }
+  catch (e) { throw new Error('콘텐츠 시트를 열 수 없습니다. 시트 주인(' + ownerEmail_() + ') 계정이 그 시트를 볼 수 있게 공유돼 있는지 확인해 주세요.'); }
+  var tz = ss.getSpreadsheetTimeZone();
+  var known = {};
+  allProducts_().forEach(function (p) { known[String(p.pid)] = p; });
+
+  var tabs = ss.getSheets().filter(function (sh) { return !sh.isSheetHidden(); }).map(function (sh) {
+    return contentTab_(sh, tz, known);
+  });
+  var out = {
+    sheet: { id: id, name: ss.getName(), url: ss.getUrl() },
+    tabs: tabs,
+    generatedAt: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm')
+  };
+  var s = JSON.stringify(out);
+  if (s.length < 95000) { try { cache.put(key, s, CONTENT_CACHE_SEC); } catch (e) {} }
+  return out;
+}
+
+function contentTab_(sh, tz, known) {
+  var name = sh.getName();
+  var m = name.match(/^(US|UK|DE)/i);
+  var tab = { name: name, gid: sh.getSheetId(), country: m ? m[1].toUpperCase() : '', videos: [] };
+  var lastRow = sh.getLastRow(), lastCol = Math.min(sh.getLastColumn(), 26);
+  if (lastRow < 1 || lastCol < 1) return finishContentTab_(tab, known);
+  var vals = sh.getRange(1, 1, lastRow, lastCol).getValues();
+  var head = vals[0].map(function (h) { return String(h).replace(/\s/g, '').toLowerCase(); });
+  var col = function (re) { for (var i = 0; i < head.length; i++) if (re.test(head[i])) return i; return -1; };
+  var c = { pid: col(/pid/), date: col(/날짜|date|게시/), view: col(/^view|조회/), gmv: col(/gmv/),
+            sold: col(/sold|판매/), url: col(/url|링크/), memo: col(/특이|메모|note/) };
+  if (c.url < 0) { tab.error = 'URL 열을 찾지 못했습니다 (1행 머리글 확인)'; return finishContentTab_(tab, known); }
+  var num = function (v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    var t = String(v || '').replace(/[^0-9.\-]/g, '');
+    return t ? Number(t) : null;
+  };
+  for (var r = 1; r < vals.length; r++) {
+    var row = vals[r];
+    var url = String(row[c.url] || '').trim();
+    if (!/^https?:\/\//.test(url)) continue;
+    var d = c.date >= 0 ? row[c.date] : '';
+    tab.videos.push({
+      pid: c.pid >= 0 ? String(row[c.pid] || '').trim() : '',
+      date: d instanceof Date ? Utilities.formatDate(d, tz, 'yyyy-MM-dd') : String(d || '').trim(),
+      views: c.view >= 0 ? num(row[c.view]) : null,
+      gmv: c.gmv >= 0 ? num(row[c.gmv]) : null,
+      sold: c.sold >= 0 ? num(row[c.sold]) : null,
+      url: url,
+      creator: (url.match(/tiktok\.com\/@([^\/?#]+)/) || [])[1] || '',
+      memo: c.memo >= 0 ? String(row[c.memo] || '').trim().slice(0, 300) : ''
+    });
+  }
+  return finishContentTab_(tab, known);
+}
+
+// 탭의 제품: 가장 많이 나온 PID. 대시보드에 있는 제품이면 이름·나라·통화를 가져옴
+function finishContentTab_(tab, known) {
+  var count = {}, best = '', n = 0;
+  tab.videos.forEach(function (v) { if (v.pid) { count[v.pid] = (count[v.pid] || 0) + 1; if (count[v.pid] > n) { n = count[v.pid]; best = v.pid; } } });
+  var p = best && known[best];
+  tab.pid = best;
+  if (p) { tab.product = label_(p); if (!tab.country) tab.country = p.country; }
+  tab.currency = CURRENCY[tab.country] || 'USD';
+  return tab;
+}
+
 // ===== 작은 도우미 함수들 =======================================
 
 // 메뉴에서는 지금 열린 시트, 웹 앱에서는 최초 설정 때 저장한 시트

@@ -34,6 +34,22 @@
   .back:hover { background: var(--blue-soft); }
   .back[hidden] { display: none; }
   #view:focus { outline: none; }
+  /* 매출 / 콘텐츠 대시보드 탭 */
+  .dash-tabs { max-width: 1320px; margin: 0 auto; padding: 0 28px; display: flex; gap: 4px; }
+  .dtab { min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 15px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .2s, border-color .2s; }
+  .dtab:hover { color: var(--ink); }
+  .dtab[aria-current="page"] { color: var(--ink); border-bottom-color: var(--blue); }
+  .seg.wrap { flex-wrap: wrap; max-width: 100%; }
+  .seg label .n { margin-left: 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .ctable td, .ctable th { white-space: nowrap; }
+  .ctable td.memo { white-space: normal; min-width: 160px; max-width: 320px; text-align: left; color: var(--ink-2); font-size: 14px; }
+  .ctable th.memo { text-align: left; }
+  .ctable .rank { color: var(--muted); font-weight: 600; width: 36px; }
+  .ctable a { color: var(--blue); text-decoration: none; font-weight: 600; } .ctable a:hover { text-decoration: underline; }
+  .ctable .l { text-align: left; }
+  .ctable .tabname { text-align: left; color: var(--ink-2); font-size: 14px; }
+  .title-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  a.ghost { display: inline-flex; align-items: center; text-decoration: none; }
   .back svg { width: 22px; height: 22px; }
 
   /* 세그먼트 컨트롤 (애플식 회색 트랙 + 흰색 선택) */
@@ -279,7 +295,7 @@
         전체 제품
       </button>
       <div>
-        <h1>담당품목 매출 대시보드</h1>
+        <h1>담당품목 대시보드</h1>
         <p id="asof">데이터를 불러오는 중…</p>
       </div>
     </div>
@@ -300,6 +316,10 @@
       </button>
     </div>
   </div>
+  <nav class="dash-tabs" aria-label="대시보드 선택">
+    <button class="dtab" id="tab-sales" type="button" aria-current="page">매출 대시보드</button>
+    <button class="dtab" id="tab-content" type="button">콘텐츠 대시보드</button>
+  </nav>
 </header>
 
 <main>
@@ -528,20 +548,30 @@ function goBack() {
   google.script.history.replace({ pid: null }, {});
   show(null);
 }
+function goContent() {
+  google.script.history.push({ view: 'content' }, { view: 'content' });
+  show(null, 'content');
+}
 function routeOf(loc) {
   const q = (loc && loc.parameter) || {};
-  return { pid: q.product || null, view: q.view === 'admin' ? 'admin' : null };
+  return { pid: q.product || null, view: q.view === 'admin' || q.view === 'content' ? q.view : null };
 }
 function show(pid, view) {
-  state.view = view === 'admin' ? 'admin' : null;
+  state.view = view === 'admin' || view === 'content' ? view : null;
   state.pid = !state.view && pid && product(pid) ? pid : null;
-  const sub = Boolean(state.pid || state.view);
+  const sub = Boolean(state.pid || state.view === 'admin');
   document.getElementById('back').hidden = !sub;
-  document.getElementById('period-seg').hidden = state.view === 'admin';
+  document.getElementById('period-seg').hidden = Boolean(state.view);
+  // 위쪽 탭: 콘텐츠 화면이면 콘텐츠, 관리자 화면이면 둘 다 아님, 나머지(목록·제품)는 매출
+  const tabOf = state.view === 'content' ? 'content' : state.view === 'admin' ? null : 'sales';
+  for (const k of ['sales', 'content']) {
+    const b = document.getElementById('tab-' + k);
+    if (tabOf === k) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  }
   document.getElementById('admin-btn').hidden = !state.data.isAdmin || state.view === 'admin';
   clearTimeout(state.adminTimer);
   destroyCharts();
-  if (state.view === 'admin') renderAdmin(); else if (state.pid) renderProduct(); else renderList();
+  if (state.view === 'admin') renderAdmin(); else if (state.view === 'content') renderContent(); else if (state.pid) renderProduct(); else renderList();
   window.scrollTo({ top: 0 });
   document.getElementById('view').focus({ preventScroll: true });
 }
@@ -1322,6 +1352,89 @@ function videoList(list, emptyText) {
   return sorted.length ? el('div', { class: 'videos' }, sorted.map(videoCard)) : el('div', { class: 'empty', text: emptyText });
 }
 
+// ===== 콘텐츠 대시보드 (B-주간 콘텐츠 모음 시트) =====
+// 시트의 탭(제품·나라)별 영상: 위에서 탭을 고르고, 합계와 영상 표를 보여 줌. 서버는 5분 동안 캐시, '새로 고침'은 바로 다시 읽음
+const CONTENT_SORT = [['gmv', 'GMV'], ['views', '조회수'], ['sold', '판매 수'], ['date', '최신']];
+function renderContent(fresh) {
+  if (state.content && !fresh) { drawContent(); return; }
+  if (!state.content) document.getElementById('view').replaceChildren(el('div', { class: 'loading', text: '콘텐츠 시트를 불러오는 중…' }));
+  state.contentBusy = true;
+  if (state.content) drawContent();
+  call('getContentData', Boolean(fresh))
+    .then((d) => { state.content = d; state.contentErr = null; })
+    .catch((x) => { state.contentErr = errText(x); })
+    .finally(() => { state.contentBusy = false; if (state.view === 'content') drawContent(); });
+}
+function drawContent() {
+  const view = document.getElementById('view');
+  const d = state.content;
+  if (!d) {
+    view.replaceChildren(el('div', { class: 'error', text: '콘텐츠 시트를 불러오지 못했습니다: ' + (state.contentErr || '알 수 없는 오류') }),
+      el('button', { class: 'ghost', type: 'button', text: '다시 시도', onclick: () => renderContent(true) }));
+    return;
+  }
+  const tabs = d.tabs;
+  const sel = tabs.some((t) => t.name === state.contentTab) ? state.contentTab : '';
+  const shown = sel ? tabs.filter((t) => t.name === sel) : tabs;
+  const sortKey = state.contentSort || 'gmv';
+  const rows = shown.flatMap((t) => t.videos.map((v) => Object.assign({ tab: t }, v)));
+  rows.sort((a, b) => sortKey === 'date' ? (b.date || '').localeCompare(a.date || '') || (b.gmv || 0) - (a.gmv || 0)
+                                         : (b[sortKey] || 0) - (a[sortKey] || 0));
+  const all = tabs.reduce((n, t) => n + t.videos.length, 0);
+  const dates = rows.map((r) => r.date).filter(Boolean).sort();
+  const byCur = {};
+  let views = 0, sold = 0;
+  for (const r of rows) { views += r.views || 0; sold += r.sold || 0; byCur[r.tab.currency] = (byCur[r.tab.currency] || 0) + (r.gmv || 0); }
+
+  const radio = (name, value, checked, label, n, onpick) => el('label', {},
+    el('input', { type: 'radio', name, value, checked: checked || null, onchange: onpick }), label, n == null ? null : el('span', { class: 'n', text: String(n) }));
+  const tabSeg = el('div', { class: 'seg wrap', role: 'radiogroup', 'aria-label': '콘텐츠 시트 탭' },
+    radio('ctab', '', !sel, '전체', all, () => { state.contentTab = ''; drawContent(); }),
+    tabs.map((t) => radio('ctab', t.name, sel === t.name, t.name, t.videos.length, () => { state.contentTab = t.name; drawContent(); })));
+  const sortSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' },
+    CONTENT_SORT.map(([k, label]) => radio('csort', k, sortKey === k, label, null, () => { state.contentSort = k; drawContent(); })));
+
+  const kpi = (label, value) => el('div', { class: 'card kpi' }, el('div', { class: 'label', text: label }), el('div', { class: 'value', text: value }));
+  const curs = ['USD', 'GBP', 'EUR'].filter((c) => byCur[c] != null);
+  const gmvTile = el('div', { class: 'card kpi' }, el('div', { class: 'label', text: 'GMV · 나라별 통화' }),
+    curs.length ? curs.map((c) => el('div', { class: 'money-row' }, el('span', { class: 'amt', text: money(byCur[c], c) }), el('span', { class: 'cur', text: c })))
+                : el('div', { class: 'value', text: '—' }));
+
+  const showTab = !sel && tabs.length > 1;
+  const head = ['#', '크리에이터'].concat(showTab ? ['탭'] : [], ['게시일', 'VIEW', 'GMV', '판매', '특이사항']);
+  const table = rows.length
+    ? el('section', { class: 'card' }, el('div', { class: 'table-wrap' }, el('table', { class: 'ctable' },
+        el('thead', {}, el('tr', {}, head.map((h) => el('th', { scope: 'col', class: h === '특이사항' ? 'memo' : h === '크리에이터' || h === '탭' ? 'l' : null, text: h })))),
+        el('tbody', {}, rows.map((r, i) => el('tr', {},
+          el('td', { class: 'rank', text: String(i + 1) }),
+          el('td', { class: 'l' }, el('a', { href: r.url, target: '_blank', rel: 'noopener', text: r.creator ? '@' + r.creator : '영상 열기', 'aria-label': (r.creator ? '@' + r.creator + ' ' : '') + '영상 새 창에서 열기' })),
+          showTab ? el('td', { class: 'tabname', text: r.tab.name }) : null,
+          el('td', { text: r.date ? md(r.date) : '—' }),
+          el('td', { text: r.views == null ? '—' : fmtInt.format(r.views) }),
+          el('td', { text: r.gmv == null ? '—' : money2(r.gmv, r.tab.currency) }),
+          el('td', { text: r.sold == null ? '—' : fmtInt.format(r.sold) }),
+          el('td', { class: 'memo', text: r.memo || '' }))))))) 
+    : el('div', { class: 'empty', text: sel ? '「' + sel + '」 탭에는 아직 영상이 없습니다.' : '콘텐츠 시트에 아직 영상이 없습니다.' });
+
+  const errs = shown.filter((t) => t.error).map((t) => el('div', { class: 'notice', text: t.name + ': ' + t.error }));
+  const selTab = sel && tabs.find((t) => t.name === sel);
+  const sheetLink = d.sheet.url + (selTab ? '#gid=' + selTab.gid : '');
+  view.replaceChildren(...[
+    el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: '콘텐츠 대시보드' }),
+      el('div', { class: 'title-actions' },
+        el('a', { class: 'ghost', href: sheetLink, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }),
+        el('button', { class: 'ghost', type: 'button', text: state.contentBusy ? '불러오는 중…' : '새로 고침', disabled: state.contentBusy || null, onclick: () => renderContent(true) }))),
+    el('p', { class: 'page-sub', text: d.sheet.name + ' · 탭 ' + tabs.length + '개 · 영상 ' + all + '개' +
+      (dates.length ? ' · 게시일 ' + dates[0] + ' ~ ' + dates.at(-1) : '') + ' · 불러온 시각 ' + d.generatedAt }),
+    state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
+    tabSeg,
+    selTab && selTab.product ? el('p', { class: 'meta', style: 'margin:10px 0 0', text: '대시보드 제품: ' + selTab.product }) : null,
+    el('div', { class: 'kpis', style: 'margin-top:20px' }, kpi('영상 수', fmtInt.format(rows.length)), kpi('조회수 (VIEW)', fmtInt.format(views)), gmvTile, kpi('판매 수', fmtInt.format(sold))),
+    ...errs,
+    el('div', { class: 'section-row' }, el('h2', { text: '영상 ' + rows.length + '개' }), sortSeg),
+    table].filter(Boolean)); // replaceChildren은 null을 글자로 넣으므로 뺌
+}
+
 // ===== 시작 =====
 function start(data) {
   state.data = data;
@@ -1330,6 +1443,8 @@ function start(data) {
   document.getElementById('view').setAttribute('tabindex', '-1');
   document.getElementById('back').addEventListener('click', goBack);
   document.getElementById('admin-btn').addEventListener('click', goAdmin);
+  document.getElementById('tab-sales').addEventListener('click', () => { if (state.view || state.pid) goBack(); });
+  document.getElementById('tab-content').addEventListener('click', () => { if (state.view !== 'content') goContent(); });
   document.getElementById('update-btn').addEventListener('click', startUpdate);
   if (updateBusy(data.update && data.update.request)) state.watching = data.update.request.id;
   renderStatus(data.update);

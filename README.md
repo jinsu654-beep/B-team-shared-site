@@ -25,7 +25,9 @@
 
 `https://script.google.com/a/macros/brand501.com/s/AKfycbxym37fgqMgIY51zP-x1r2Myijnf0jvC1VNWHh0sWKVBD5SAAcq348HfA7vmBucnNZw/exec`
 
-- 기간(당일 / 7일 / 30일 / 월별), 달 이동(‹ ›), 제품 카드 → 제품 페이지(주소 공유 가능)
+- 위쪽 탭: **매출 대시보드** · **콘텐츠 대시보드** (콘텐츠 탭 주소는 끝에 `?view=content`)
+- 매출 대시보드: 기간(당일 / 7일 / 30일 / 월별), 달 이동(‹ ›), 제품 카드 → 제품 페이지(주소 공유 가능)
+- 콘텐츠 대시보드: [B-주간 콘텐츠 모음 시트](https://docs.google.com/spreadsheets/d/1ND3IRYdvMS7kxF13zA4Vo38eXNcbFQsnRWgihzhZc5Y/edit)의 탭(제품·나라)별 영상 — 합계(영상 수·조회수·GMV·판매 수)와 영상 표(GMV·조회수·판매·최신순)
 - 오른쪽 위 **지금 업데이트**: 수집 PC가 켜져 있으면 2분 안에 다시 수집합니다.
 - 제품 추가·제외, 수집 PC 로그인 상태(계정·연결/끊김, 사이트에서 로그인), 연동 시트·탭 관리는 **관리자** 버튼(관리자에게만 보임).
 - 자세한 화면 설명: [설치가이드.md](설치가이드.md)의 "대시보드 사이트".
