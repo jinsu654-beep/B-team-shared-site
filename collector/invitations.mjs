@@ -200,8 +200,10 @@ function buildRows(results) {
 // ---- 3. Google Sheet ----
 const exportUrl = (fmt) => `https://docs.google.com/spreadsheets/d/${SHEET}/export?format=${fmt}&gid=${GID}`;
 async function readTab2D(page) {
-  const text = await page.evaluate(async (u) => (await fetch(u, { credentials: "include" })).text(), exportUrl("tsv"));
-  return text.split(/\r?\n/).map((l) => l.split("\t"));
+  // through the profile's cookies outside the page: the export redirects to another Google domain
+  const res = await page.context().request.get(exportUrl("tsv"), { timeout: 60_000 });
+  if (!res.ok()) throw new Error(`시트를 읽지 못했습니다 (HTTP ${res.status()})`);
+  return (await res.text()).split(/\r?\n/).map((l) => l.split("\t"));
 }
 
 async function pushToSheet(rows) {

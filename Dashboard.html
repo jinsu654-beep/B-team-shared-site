@@ -853,16 +853,28 @@ function loginFlow(c, lr) {
   if (lr.status === 'needCode') {
     const id = 'code-' + c;
     const input = el('input', { id, inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '8', placeholder: '인증번호', 'aria-describedby': id + '-err' });
-    const err = el('div', { class: 'err', id: id + '-err', 'aria-live': 'polite' });
-    const go = el('button', { class: 'primary', type: 'submit', text: '인증번호 보내기' });
+    const err = el('div', { class: 'err', id: id + '-err', 'aria-live': 'polite', text: (state.codeErr || {})[c] || '' });
+    if (state.codeErr) delete state.codeErr[c];
+    // 보내는 동안 화면이 다시 그려져도(5초마다) 버튼이 다시 눌리지 않게 나라별로 기억
+    state.codeBusy = state.codeBusy || {};
+    const busy = state.codeBusy[c] === lr.id;
+    const go = el('button', { class: 'primary', type: 'submit', text: busy ? '보내는 중…' : '인증번호 보내기', disabled: busy });
     box.append(el('form', { class: 'inline-form', novalidate: true, onsubmit: (e) => {
         e.preventDefault();
         err.textContent = '';
+        if (state.codeBusy[c] === lr.id) return;
         const v = input.value.replace(/\s/g, '');
         if (!/^[0-9A-Za-z]{4,8}$/.test(v)) { err.textContent = '인증번호 4~8자리를 입력해 주세요.'; input.focus(); return; }
+        state.codeBusy[c] = lr.id;
         go.disabled = true; go.textContent = '보내는 중…';
-        call('submitLoginCode', c, lr.id, v).then((u) => { input.value = ''; renderStatus(u); })
-          .catch((ex) => { go.disabled = false; go.textContent = '인증번호 보내기'; err.textContent = errText(ex); });
+        call('submitLoginCode', c, lr.id, v)
+          .then((u) => { delete state.codeBusy[c]; const f = document.getElementById(id); if (f) f.value = ''; input.value = ''; renderStatus(u); })
+          .catch((ex) => {
+            delete state.codeBusy[c];
+            state.codeErr = state.codeErr || {};
+            state.codeErr[c] = errText(ex);
+            drawLoginCard(); // 그 사이 다시 그려졌을 수 있으니 오류는 새 화면에 표시
+          });
       } },
       el('div', { class: 'field' }, el('label', { for: id, text: COUNTRY_NAME[c].split(' ')[0] + ' TikTok 인증번호' }), input, err),
       el('div', { class: 'field submit', style: 'flex:0 0 auto' }, go)));
@@ -1109,7 +1121,8 @@ function renderStatus(u) {
   clearTimeout(state.updateTimer);
   const anyLogin = Object.values(logins).some(loginActive);
   if (state.view === 'admin') drawLoginCard();
-  if (busy || anyLogin) state.updateTimer = setTimeout(pollUpdate, 10000);
+  // 로그인 진행 중이면 5초마다 (인증번호 입력칸이 늦게 뜨지 않게), 업데이트 중이면 10초마다
+  if (busy || anyLogin) state.updateTimer = setTimeout(pollUpdate, anyLogin ? 5000 : 10000);
 }
 
 function startUpdate() {

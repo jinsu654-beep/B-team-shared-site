@@ -419,17 +419,20 @@ function doPost(e) {
         var lm = readJsonProp_('LOGIN_REQUESTS') || {};
         var e0 = lm[body.country];
         if (body.account) saveAccount_(body.country, body.account);
-        if (body.shot) saveLoginShot_(body.country, String(body.shot));
         if (e0 && e0.id === body.id) {
+          // 지금 진행 중인 요청의 화면만 저장 (예전 로그인 창이 보낸 화면은 무시)
+          var saved = body.shot ? saveLoginShot_(body.country, String(body.shot)) : false;
           // 화면 캡처만 보낸 경우(status 없음)는 상태를 바꾸지 않음
           if (!body.status) {
-            if (body.shot) { e0.shotAt = new Date().toISOString(); writeJsonProp_('LOGIN_REQUESTS', lm); }
+            if (saved) { e0.shotAt = new Date().toISOString(); writeJsonProp_('LOGIN_REQUESTS', lm); }
             return json_({ ok: true });
           }
+          // PC가 인증번호를 입력한 뒤 상태를 알리면 그 번호를 지움 (가져가는 도중 응답이 끊겨도 다시 받을 수 있게)
+          if (body.status !== 'needCode') CacheService.getScriptCache().remove('LOGIN_CODE_' + body.id);
           e0.status = String(body.status || '');
           e0.error = String(body.error || '').slice(0, 300);
           e0.hint = String(body.hint || '').slice(0, 200);
-          e0.shotAt = body.shot ? new Date().toISOString() : (e0.shotAt || '');
+          e0.shotAt = saved ? new Date().toISOString() : (e0.shotAt || '');
           e0[e0.status + 'At'] = new Date().toISOString();
           writeJsonProp_('LOGIN_REQUESTS', lm);
           if (e0.status === 'done' || e0.status === 'failed') {
@@ -441,11 +444,10 @@ function doPost(e) {
         lockL.releaseLock();
       }
     }
-    // 사이트에서 입력한 인증번호를 PC가 가져감 (한 번 가져가면 지움)
+    // 사이트에서 입력한 인증번호를 PC가 가져감 (PC가 다음 상태를 알릴 때 지움)
     if (body.action === 'loginCode') {
       var cache = CacheService.getScriptCache();
       var code = body.id ? cache.get('LOGIN_CODE_' + body.id) : null;
-      if (code) cache.remove('LOGIN_CODE_' + body.id);
       return json_({ ok: true, code: code || '' });
     }
     if (body.action === 'updateStarted') {
@@ -1519,18 +1521,30 @@ function getLoginShot(country) {
   var meta = c.get('LOGIN_SHOT_' + country);
   if (!meta) return null;
   var m = JSON.parse(meta);
+  var keys = [];
+  for (var i = 0; i < m.n; i++) keys.push('LOGIN_SHOT_' + country + '_' + i);
+  var got = c.getAll(keys);
   var parts = [];
-  for (var i = 0; i < m.n; i++) parts.push(c.get('LOGIN_SHOT_' + country + '_' + i) || '');
+  for (var k = 0; k < keys.length; k++) {
+    if (!got[keys[k]]) return null; // 일부가 캐시에서 지워졌으면 깨진 그림 대신 없음으로
+    parts.push(got[keys[k]]);
+  }
   return { at: m.at, src: 'data:image/jpeg;base64,' + parts.join('') };
 }
 
+// 저장했으면 true (너무 크면 저장하지 않음)
 function saveLoginShot_(country, b64) {
-  if (!b64 || b64.length > 900000) return;
-  var c = CacheService.getScriptCache();
-  var size = 90000, n = Math.ceil(b64.length / size), put = {};
-  for (var i = 0; i < n; i++) put['LOGIN_SHOT_' + country + '_' + i] = b64.slice(i * size, (i + 1) * size);
-  put['LOGIN_SHOT_' + country] = JSON.stringify({ n: n, at: new Date().toISOString() });
-  c.putAll(put, 1800);
+  if (!b64 || b64.length > 900000) return false;
+  try {
+    var c = CacheService.getScriptCache();
+    var size = 90000, n = Math.ceil(b64.length / size), put = {};
+    for (var i = 0; i < n; i++) put['LOGIN_SHOT_' + country + '_' + i] = b64.slice(i * size, (i + 1) * size);
+    put['LOGIN_SHOT_' + country] = JSON.stringify({ n: n, at: new Date().toISOString() });
+    c.putAll(put, 1800);
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 // 수집 PC에 로그인된 TikTok 계정: { id: 이메일 @ 앞부분, name: 이름 } 을 나라별로 저장

@@ -42,12 +42,17 @@ async function report(status, error, extra = {}) {
 async function fetchCode() {
   try {
     const { callWebApp } = await import("./common.mjs");
-    return (await callWebApp({ action: "loginCode", country: key, id: REQUEST_ID }, { tries: 1 })).code || "";
+    return (await callWebApp({ action: "loginCode", country: key, id: REQUEST_ID }, { tries: 2 })).code || "";
   } catch { return ""; }
 }
-// Small picture of the sign-in window for the site (so the person there can see what the PC shows)
+// Small picture of the sign-in window for the site (so the person there can see what the PC shows).
+// CSS-pixel scale and at most 1280×800, so it fits the sheet's cache even on high-DPI screens.
 async function shot(page) {
-  try { return (await page.screenshot({ type: "jpeg", quality: 40, timeout: 10_000 })).toString("base64"); } catch { return ""; }
+  try {
+    const vp = await page.evaluate(() => ({ w: innerWidth, h: innerHeight })).catch(() => ({ w: 1280, h: 800 }));
+    const buf = await page.screenshot({ type: "jpeg", quality: 40, scale: "css", timeout: 10_000, clip: { x: 0, y: 0, width: Math.min(vp.w, 1280), height: Math.min(vp.h, 800) } });
+    return buf.toString("base64");
+  } catch { return ""; }
 }
 
 // ---- '사이트에서 로그인' steps, checked every few seconds from the wait loop ----
@@ -55,7 +60,7 @@ const SEL = {
   email: 'input[type="email"], input[name*="email" i], input[autocomplete="username"], input[name="account"]',
   password: 'input[type="password"]',
   code: 'input[autocomplete="one-time-code"], input[maxlength="6"], input[placeholder*="code" i], input[placeholder*="코드"], input[placeholder*="인증"]',
-  captcha: '[id*="captcha" i]:not([style*="display: none"]), [class*="captcha" i], iframe[src*="captcha" i], [class*="secsdk" i]',
+  captcha: '[id*="captcha" i], [class*="captcha" i], iframe[src*="captcha" i], [class*="secsdk" i]',
 };
 const visible = (page, css) => page.locator(css).filter({ visible: true }).first();
 async function isShown(page, css) {
@@ -67,23 +72,32 @@ async function clickByName(page, re) {
   await b.click({ timeout: 5000 }).catch(() => {});
   return true;
 }
-function makeAuto(page) {
-  const st = { step: "start", at: Date.now(), lastShot: 0, reported: "" };
-  const tell = async (status, hint, error) => {
-    const keyNow = status + "|" + (hint || "") + "|" + (error || "");
+// onEmail: called with the e-mail the sign-in form shows (read right after the password click,
+// when Chrome has handed over the saved sign-in) — only the address is kept, never the password.
+function makeAuto(page, onEmail) {
+  // want = the status the site should show for the current step; it is sent again every tick until
+  // the site has it (a report lost while the sheet was busy, or overwritten by a captcha, is repaired)
+  const st = { step: "start", at: Date.now(), lastShot: 0, reported: "", want: null, captcha: false };
+  const want = (status, hint, error) => { st.want = { status, hint: hint || "", error: error || "" }; };
+  const sync = async () => {
+    if (!st.want) return;
+    const { status, hint, error } = st.want;
+    const keyNow = status + "|" + hint + "|" + error;
     if (st.reported === keyNow) return;
-    st.reported = keyNow;
-    st.lastShot = Date.now();
     console.log(`[site sign-in] ${status}${hint ? " — " + hint : ""}${error ? " — " + error : ""}`);
-    await report(status, error, { hint: hint || "", shot: await shot(page) });
+    const res = await report(status, error, { hint, shot: await shot(page) });
+    st.lastShot = Date.now();
+    if (res && res.ok) st.reported = keyNow; // otherwise try again next tick
   };
-  return async function tick() {
+  const step = async () => {
     const now = Date.now();
     // A security puzzle (captcha) is never solved by this script: ask for a person at the PC.
     if (await isShown(page, SEL.captcha)) {
-      await tell("needPc", "보안 확인 퍼즐이 떴습니다. 수집 PC 앞에서 퍼즐을 풀어 주세요. 풀면 이어서 진행합니다.");
+      if (!st.captcha) { st.captcha = true; st.before = st.want; }
+      want("needPc", "보안 확인 퍼즐이 떴습니다. 수집 PC 앞에서 퍼즐을 풀어 주세요. 풀면 이어서 진행합니다.");
       return;
     }
+    if (st.captcha) { st.captcha = false; st.want = st.before; } // puzzle solved: back to the step's own status
     if (st.step === "start") {
       if (!(await isShown(page, SEL.password))) {
         // Some sign-in pages first show phone/QR: switch to e-mail + password if offered.
@@ -91,24 +105,26 @@ function makeAuto(page) {
         await page.getByText(/(log ?in|sign ?in) with (email|password)|use password|비밀번호로 로그인/i).filter({ visible: true }).first().click({ timeout: 2000 }).catch(() => {});
         if (now - st.at > 30_000) {
           st.step = "manual"; // stop touching the page: a person signs in at the PC
-          await tell("needPc", "로그인 화면에서 비밀번호 칸을 찾지 못했습니다. 수집 PC 앞에서 로그인해 주세요.");
+          want("needPc", "로그인 화면에서 비밀번호 칸을 찾지 못했습니다. 수집 PC 앞에서 로그인해 주세요.");
         }
         return;
       }
       const pw = visible(page, SEL.password);
       await pw.click({ timeout: 5000 }).catch(() => {}); // a click lets Chrome hand its saved password to the page
       await page.waitForTimeout(1200);
+      const email = await visible(page, SEL.email).inputValue({ timeout: 1000 }).catch(() => "");
+      if (email.includes("@")) onEmail(email);
       const filled = ((await pw.inputValue().catch(() => "")) || "").length > 0;
       if (!filled) {
         st.step = "manual";
-        await tell("needPc", "이 PC 브라우저에 저장된 비밀번호가 없습니다. 한 번은 수집 PC 앞에서 로그인하고 비밀번호 저장을 눌러 주세요.");
+        want("needPc", "이 PC 브라우저에 저장된 비밀번호가 없습니다. 한 번은 수집 PC 앞에서 로그인하고 비밀번호 저장을 눌러 주세요.");
         return;
       }
       const pressed = (await clickByName(page, /^(log ?in|sign ?in|continue|next|로그인|계속)$/i)) ||
         (await page.locator('button[type="submit"]').filter({ visible: true }).first().click({ timeout: 5000 }).then(() => true).catch(() => false));
       if (!pressed) await pw.press("Enter").catch(() => {});
       st.step = "submitted"; st.at = Date.now();
-      await tell("signing", "저장된 비밀번호로 로그인 버튼을 눌렀습니다.");
+      want("signing", "저장된 비밀번호로 로그인 버튼을 눌렀습니다.");
       return;
     }
     if (st.step === "submitted" || st.step === "needCode" || st.step === "codeTyped") {
@@ -116,15 +132,15 @@ function makeAuto(page) {
         if (st.step === "codeTyped" && now - st.at > 12_000) {
           const wrong = await page.getByText(/incorrect|invalid|expired|wrong|try again|올바르지|잘못|만료/i).filter({ visible: true }).count().catch(() => 0);
           st.step = "needCode"; st.at = now;
-          await tell("needCode", codeHint(await page.innerText("body").catch(() => "")), wrong ? "인증번호가 맞지 않거나 만료됐습니다. 새 번호를 입력해 주세요." : "");
+          want("needCode", codeHint(await page.innerText("body").catch(() => "")), wrong ? "인증번호가 맞지 않거나 만료됐습니다. 새 번호를 입력해 주세요." : "인증번호가 확인되지 않았습니다. 새 번호를 입력해 주세요.");
           return;
         }
         if (st.step === "submitted") {
           st.step = "needCode"; st.at = now;
-          await tell("needCode", codeHint(await page.innerText("body").catch(() => "")));
+          want("needCode", codeHint(await page.innerText("body").catch(() => "")));
           return;
         }
-        if (st.step === "needCode") {
+        if (st.step === "needCode" && st.reported.startsWith("needCode|")) {
           const code = await fetchCode();
           if (code) {
             const box = visible(page, SEL.code);
@@ -134,21 +150,22 @@ function makeAuto(page) {
             await page.waitForTimeout(800);
             if (!(await clickByName(page, /^(confirm|verify|submit|next|continue|log ?in|확인|인증|다음)$/i))) await page.keyboard.press("Enter").catch(() => {});
             st.step = "codeTyped"; st.at = Date.now();
-            await tell("signing", "인증번호를 입력했습니다. 확인 중…");
-          } else if (now - st.lastShot > 20_000) {
-            st.lastShot = now;
-            await report("", "", { shot: await shot(page) });
+            want("signing", "인증번호를 입력했습니다. 확인 중…");
           }
           return;
         }
       }
       if (st.step === "submitted" && now - st.at > 60_000) {
-        await tell("needPc", "로그인이 더 진행되지 않습니다. 수집 PC 화면을 확인해 주세요.");
+        want("needPc", "로그인이 더 진행되지 않습니다. 수집 PC 화면을 확인해 주세요.");
       }
     }
-    // needPc / manual: keep the site's picture of the PC fresh while someone works at the PC
-    if (now - st.lastShot > 30_000) {
-      st.lastShot = now;
+  };
+  return async function tick() {
+    await step();
+    await sync();
+    // keep the site's picture of the PC fresh while someone waits there
+    if (Date.now() - st.lastShot > 20_000) {
+      st.lastShot = Date.now();
       await report("", "", { shot: await shot(page) });
     }
   };
@@ -200,8 +217,8 @@ try {
 
   // Signed in = the seller home is showing (seller*.tiktok.com/homepage) or the affiliate page answers.
   const deadline = Date.now() + 20 * 60_000;
-  const auto = AUTO ? makeAuto(page) : null;
   let lastEmail = "";
+  const auto = AUTO ? makeAuto(page, (e) => { lastEmail = e; }) : null;
   while (!closed && Date.now() < deadline) {
     await new Promise((res) => setTimeout(res, 3000));
     if (closed) break;
