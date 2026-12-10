@@ -1,0 +1,23 @@
+{
+  "name": "bteam-sales-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "B팀 담당품목 매출 대시보드 — 틱톡샵 Seller Center 수집기(Windows) + 구글 시트/Apps Script",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "daily": "node --no-deprecation collector/daily.mjs",
+    "requests": "node --no-deprecation collector/requests.mjs",
+    "login:us": "node --no-deprecation collector/login.mjs US",
+    "login:uk": "node --no-deprecation collector/login.mjs UK",
+    "login:de": "node --no-deprecation collector/login.mjs DE",
+    "test-alert": "node --no-deprecation collector/daily.mjs --test-alert",
+    "invitations": "node --no-deprecation collector/invitations.mjs",
+    "login:google": "node --no-deprecation collector/login-google.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.56.1"
+  }
+}

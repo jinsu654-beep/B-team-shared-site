@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root {
+    /* 화이트 & 블루 (애플 스타일) */
+    --bg: #f5f5f7; --surface: #ffffff; --surface-2: #f5f7fb; --line: #e5e5ea;
+    --ink: #1d1d1f; --ink-2: #424245; --muted: #6e6e73;
+    --blue: #0071e3; --blue-strong: #0058b0; --blue-soft: #e8f1fd;
+    --up: #1a7f37; --down: #d70015;
+    /* 그래프 */
+    --c-gmv: #0071e3; --c-videos: #5ac8fa; --c-units: #1c3d7a; --c-lives: #ff9500;
+    --radius: 20px; --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 28px rgba(0,0,0,.05);
+    --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--font); -webkit-font-smoothing: antialiased; letter-spacing: -0.01em; }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; border-radius: 10px; }
+
+  /* 상단 바: 반투명 흰색 */
+  .top { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.82); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+         border-bottom: 1px solid rgba(0,0,0,.06); }
+  .top-inner { max-width: 1320px; margin: 0 auto; padding: 12px 28px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; min-height: 64px; }
+  .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .brand h1 { font-size: 19px; font-weight: 700; margin: 0; letter-spacing: -0.02em; white-space: nowrap; }
+  .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+  .back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px 0 6px; border: 0; border-radius: 12px; background: transparent;
+          color: var(--blue); font-size: 16px; font-weight: 600; cursor: pointer; transition: background-color .2s; }
+  .back:hover { background: var(--blue-soft); }
+  .back[hidden] { display: none; }
+  #view:focus { outline: none; }
+  .back svg { width: 22px; height: 22px; }
+
+  /* 세그먼트 컨트롤 (애플식 회색 트랙 + 흰색 선택) */
+  .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: #e8e8ed; }
+  .seg label { position: relative; min-height: 38px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 9px; cursor: pointer;
+               font-size: 14px; font-weight: 600; color: var(--ink-2); white-space: nowrap; transition: background-color .2s, color .2s, box-shadow .2s; }
+  .seg input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+  .seg label:has(input:checked) { background: var(--surface); color: var(--blue); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 1px 1px rgba(0,0,0,.04); }
+  .seg label:has(input:focus-visible) { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 1px; }
+
+  main { max-width: 1320px; margin: 0 auto; padding: 28px 28px 80px; }
+  .page-title { font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: -0.03em; margin: 8px 0 4px; }
+  .page-sub { color: var(--muted); margin: 0 0 24px; font-size: 15px; }
+  h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin: 40px 0 16px; }
+
+  .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 22px; min-width: 0; }
+
+  /* 요약 숫자 */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px; }
+  .kpi .label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; font-weight: 600; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .kpi .value { font-size: 34px; font-weight: 700; letter-spacing: -0.03em; margin-top: 6px; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .money-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 8px; }
+  .money-row .amt { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .money-row .cur { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .delta { font-size: 13px; font-weight: 600; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .delta.up { color: var(--up); } .delta.down { color: var(--down); }
+
+  /* 제품 카드 */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(560px, 100%), 1fr)); gap: 20px; }
+  .pcard { display: flex; flex-direction: column; gap: 16px; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease; }
+  .pcard:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
+  .phead { display: grid; grid-template-columns: 60px 1fr; gap: 14px; align-items: center; }
+  .thumb { width: 60px; height: 60px; border-radius: 14px; object-fit: cover; background: var(--surface-2); }
+  .pname { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+  .chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--blue-soft); color: var(--blue-strong); font-size: 12px; font-weight: 700; margin-right: 8px; vertical-align: 2px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .stat { background: var(--surface-2); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+  .stat .k { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .stat .v { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat .delta { font-size: 12px; margin-top: 0; }
+  .chart-box { position: relative; width: 100%; height: 260px; min-width: 0; }
+  .chart-box canvas { display: block; max-width: 100%; }
+  .more { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 4px; border: 0; background: none;
+          color: var(--blue); font-size: 15px; font-weight: 600; cursor: pointer; }
+  .more svg { width: 18px; height: 18px; transition: transform .2s; }
+  .pcard:hover .more svg { transform: translateX(3px); }
+
+  /* 제품 페이지 */
+  .hero { display: grid; grid-template-columns: 140px 1fr; gap: 28px; align-items: center; }
+  .hero img { width: 140px; height: 140px; border-radius: 24px; object-fit: cover; background: var(--surface-2); }
+  .hero .name { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.2; margin: 6px 0; }
+  .hero .title { color: var(--ink-2); font-size: 15px; margin: 0 0 6px; }
+  .hero a { color: var(--blue); font-weight: 600; text-decoration: none; }
+  .hero a:hover { text-decoration: underline; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .toolbar h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+  .big-chart { height: 380px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 12px 10px; text-align: right; border-bottom: 1px solid var(--line); font-size: 15px; }
+  th { color: var(--muted); font-size: 13px; font-weight: 600; }
+  th:first-child, td:first-child { text-align: left; }
+  tbody tr:last-child td { border-bottom: 0; }
+  .table-wrap { overflow-x: auto; }
+
+  .videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px; }
+  .video { margin: 0; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+  .video iframe { display: block; width: 100%; aspect-ratio: 9 / 16; border: 0; background: #000; }
+  .video .cap { padding: 12px 14px; font-size: 13px; color: var(--muted); }
+  .video .cap b { color: var(--ink); }
+  .video a.link { display: block; padding: 28px 14px; text-align: center; color: var(--blue); word-break: break-all; }
+  .empty { background: var(--surface); border-radius: var(--radius); padding: 28px; color: var(--muted); text-align: center; border: 1px dashed #d2d2d7; }
+  .error { background: #fff1f0; color: var(--down); border-radius: var(--radius); padding: 18px 22px; margin-bottom: 20px; }
+  .loading { color: var(--muted); padding: 60px 0; text-align: center; }
+
+  /* 관리자 */
+  .right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .admin-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line);
+               background: var(--surface); color: var(--ink-2); font-size: 14px; font-weight: 600; cursor: pointer; transition: border-color .2s, color .2s; }
+  .admin-btn:hover { border-color: var(--blue); color: var(--blue); }
+  .admin-btn svg { width: 18px; height: 18px; }
+  .admin-btn[hidden], .seg[hidden] { display: none; }
+  /* 칸 위쪽을 맞춤: 라벨 → 입력칸 → 도움말 순서가 모든 칸에서 같은 높이에 오도록 */
+  .form { display: grid; grid-template-columns: 180px 1fr 1fr auto; gap: 14px; align-items: start; }
+  .field label { display: block; height: 20px; line-height: 20px; font-size: 13px; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; white-space: nowrap; }
+  .field.submit { padding-top: 26px; }  /* 라벨 높이만큼 내려서 버튼을 입력칸 줄에 맞춤 */
+  .field input, .field select { width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid #d2d2d7; border-radius: 12px; font: inherit; font-size: 15px; background: #fff; color: var(--ink); }
+  .field input:focus-visible, .field select:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 40%, transparent); border-color: var(--blue); }
+  .field .help { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .field .err { font-size: 13px; color: var(--down); margin-top: 6px; }
+  .primary { min-height: 44px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--blue); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; transition: background-color .2s; white-space: nowrap; }
+  .primary:hover { background: var(--blue-strong); }
+  .primary:disabled { background: #a1c4ee; cursor: progress; }
+  .ghost { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ink-2); }
+  .ghost:hover { border-color: var(--blue); color: var(--blue); }
+  .ghost.danger:hover, .ghost.confirm { border-color: var(--down); color: var(--down); }
+  .notice { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px; background: var(--surface-2); font-size: 14px; color: var(--ink-2); margin-top: 16px; }
+  .notice .dot { width: 10px; height: 10px; }
+  .msg { margin-top: 12px; font-size: 14px; font-weight: 600; }
+  .msg.ok { color: var(--up); } .msg.bad { color: var(--down); }
+  .status { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .status.s-사용 { background: #e8f6ec; color: var(--up); }
+  .status.s-수집 { background: var(--blue-soft); color: var(--blue-strong); }
+  .status.s-실패 { background: #fdecee; color: var(--down); }
+  .status.s-제외 { background: #f0f0f3; color: var(--muted); }
+  .ptable td, .ptable th { text-align: left; vertical-align: middle; }
+  .ptable .mini-thumb { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; background: var(--surface-2); display: block; }
+  .ptable .actions { display: flex; gap: 6px; justify-content: flex-end; }
+  .mover { display: inline-flex; gap: 4px; }
+  .login-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .login-row:last-child { border-bottom: 0; }
+  .login-row .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .login-row .sub.bad { color: var(--down); font-weight: 600; }
+  .grip { width: 36px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 10px; background: transparent;
+          color: #a1a1a6; cursor: grab; touch-action: none; transition: background-color .15s, color .15s; }
+  .grip:hover, .grip:focus-visible { background: var(--blue-soft); color: var(--blue); }
+  .grip svg { width: 18px; height: 18px; }
+  tr.dragging td { background: var(--blue-soft); }
+  tr.dragging .grip { cursor: grabbing; color: var(--blue); }
+  body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select: none; }
+  #prow-body.saving { opacity: .55; pointer-events: none; transition: opacity .2s; }
+  #order-msg { min-height: 21px; margin: 0 0 6px; }  /* 메시지가 나타나도 줄 위치가 밀리지 않게 */
+  .ptable td:first-child, .grip { user-select: none; -webkit-user-select: none; }
+  .ghost.icon { width: 36px; min-height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .ghost.icon svg { width: 18px; height: 18px; }
+  .ghost:disabled { opacity: .3; cursor: default; border-color: var(--line); color: var(--ink-2); }
+  .ptable .sub { color: var(--muted); font-size: 12px; }
+  .admins li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); list-style: none; }
+  .admins { padding: 0; margin: 0 0 16px; }
+  .admins li:last-child { border-bottom: 0; }
+  .badge { font-size: 12px; font-weight: 700; color: var(--blue-strong); background: var(--blue-soft); border-radius: 6px; padding: 2px 8px; margin-left: 8px; }
+  .inline-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
+  .inline-form .field { flex: 1 1 260px; }
+
+  /* 월 이동 ‹ 2026년 12월 › */
+  .title-row, .section-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .section-row { margin: 40px 0 16px; }
+  .section-row h2 { margin: 0; }
+  .title-row .page-title { margin-bottom: 4px; }
+  .tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .month-nav { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: #e8e8ed; }
+  .mnav-btn { width: 38px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 9px; background: transparent; color: var(--ink-2); cursor: pointer; transition: background-color .2s, color .2s; }
+  .mnav-btn:hover:not(:disabled) { background: var(--surface); color: var(--blue); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .mnav-btn:disabled { opacity: .3; cursor: default; }
+  .mnav-btn svg { width: 18px; height: 18px; }
+  .phead.with-nav { grid-template-columns: 60px 1fr auto; }
+  /* 달을 바꾼 카드만: 숫자·그래프가 화살표 방향에서 살짝 밀려 들어옴 */
+  .pcard.month-next .stats, .pcard.month-next .chart-box, .pcard.month-next .meta { animation: slideFromRight .38s cubic-bezier(.2,.8,.2,1); }
+  .pcard.month-prev .stats, .pcard.month-prev .chart-box, .pcard.month-prev .meta { animation: slideFromLeft .38s cubic-bezier(.2,.8,.2,1); }
+  @keyframes slideFromRight { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+  @keyframes slideFromLeft { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .pcard.month-next *, .pcard.month-prev * { animation: none !important; } }
+  .month-nav.compact .mnav-btn { width: 32px; height: 32px; }
+  .month-nav.compact .mlabel { min-width: 64px; font-size: 13px; }
+  .mlabel { min-width: 104px; text-align: center; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+
+  /* 업데이트 버튼 · 수집 상태 알림 */
+  .update-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 12px; border: 0;
+                background: var(--blue); color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; transition: background-color .2s; white-space: nowrap; }
+  .update-btn:hover { background: var(--blue-strong); }
+  .update-btn:disabled { background: #a1c4ee; cursor: progress; }
+  .update-btn svg { width: 17px; height: 17px; }
+  .update-btn.busy svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .status-bar { display: grid; gap: 10px; margin-bottom: 8px; }
+  .status-bar:empty { display: none; }
+  .alert { display: flex; align-items: flex-start; gap: 12px; padding: 14px 18px; border-radius: 16px; font-size: 14px; line-height: 1.5; }
+  .alert b { font-weight: 700; }
+  .alert .icon { flex: none; width: 20px; height: 20px; margin-top: 1px; }
+  .alert.warn { background: #fff4e5; color: #8a4b00; }
+  .alert.info { background: var(--blue-soft); color: var(--blue-strong); }
+  .alert.ok { background: #e8f6ec; color: #11602b; }
+  .alert .body { flex: 1; min-width: 0; }
+  .alert .sub { font-size: 12px; opacity: .8; margin-top: 2px; }
+  .alert .act { flex: none; }
+  .alert .act button { min-height: 36px; padding: 0 14px; border-radius: 10px; border: 0; background: rgba(255,255,255,.75); color: inherit; font-weight: 700; cursor: pointer; }
+  .alert .act button:hover { background: #fff; }
+  @media (prefers-reduced-motion: reduce) { .update-btn.busy svg { animation: none; } }
+
+  @media (max-width: 900px) { .form { grid-template-columns: 1fr 1fr; } .form .field.submit { padding-top: 0; } }
+  @media (max-width: 720px) {
+    .top-inner, main { padding-left: 16px; padding-right: 16px; }
+    .page-title { font-size: 26px; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .hero { grid-template-columns: 88px 1fr; gap: 16px; } .hero img { width: 88px; height: 88px; border-radius: 18px; } .hero .name { font-size: 22px; }
+    .big-chart { height: 300px; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">
+      <button class="back" id="back" type="button" hidden aria-label="전체 제품으로 돌아가기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        전체 제품
+      </button>
+      <div>
+        <h1>담당품목 매출 대시보드</h1>
+        <p id="asof">데이터를 불러오는 중…</p>
+      </div>
+    </div>
+    <div class="right">
+      <div class="seg" id="period-seg" role="radiogroup" aria-label="기간">
+        <label><input type="radio" name="period" value="1"> 당일</label>
+        <label><input type="radio" name="period" value="7"> 7일</label>
+        <label><input type="radio" name="period" value="30"> 30일</label>
+        <label><input type="radio" name="period" value="month" checked> 월별</label>
+      </div>
+      <button class="update-btn" id="update-btn" type="button" hidden aria-label="틱톡샵 데이터 지금 업데이트">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        <span>지금 업데이트</span>
+      </button>
+      <button class="admin-btn" id="admin-btn" type="button" hidden aria-label="관리자 페이지 열기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        관리자
+      </button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="error" class="error" hidden></div>
+  <div id="status-bar" class="status-bar" aria-live="polite"></div>
+  <div id="view"><div class="loading">데이터를 불러오는 중…</div></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const COLORS = { gmv: '#0071e3', videos: '#5ac8fa', units: '#1c3d7a', lives: '#ff9500' };
+const SERIES = [
+  { key: 'gmv',    idx: 4, label: 'GMV' },
+  { key: 'videos', idx: 2, label: '콘텐츠 수' },
+  { key: 'units',  idx: 1, label: '판매 수' },
+  { key: 'lives',  idx: 3, label: '라이브 수' },
+];
+const SYMBOL = { USD: '$', GBP: '£', EUR: '€' };
+const state = { data: null, period: 'month', range: 'month', pid: null, view: null, admin: null, adminTimer: null, month: null, cardMonth: {}, charts: {} };
+const fmtInt = new Intl.NumberFormat('ko-KR');
+const money = (v, cur) => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(v || 0);
+const money2 = (v, cur) => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(v || 0);
+const moneyShort = (v, cur) => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, notation: 'compact', minimumFractionDigits: v >= 1000 ? 1 : 0, maximumFractionDigits: 1 }).format(v || 0);
+
+if (window.Chart) {
+  Chart.defaults.font.family = getComputedStyle(document.documentElement).getPropertyValue('--font');
+  Chart.defaults.color = '#6e6e73';
+  Chart.defaults.borderColor = '#eef0f3';
+}
+
+// 화면 요소는 모두 createElement + textContent 로 만듦 (시트에 적힌 글자를 HTML로 해석하지 않음)
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) if (c !== null && c !== undefined) e.append(c);
+  return e;
+}
+function svgChevron() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor');
+  s.setAttribute('stroke-width', '2.4'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round'); s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(ns, 'path'); p.setAttribute('d', 'M9 18l6-6-6-6'); s.append(p);
+  return s;
+}
+const dot = (key) => el('span', { class: 'dot', style: 'background:' + COLORS[key] });
+
+const addDays = (day, n) => { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const monthStart = (day) => day.slice(0, 8) + '01';
+const daysInMonth = (day) => new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7), 0)).getUTCDate();
+const md = (d) => +d.slice(5, 7) + '/' + +d.slice(8, 10);
+const product = (pid) => state.data.products.find((p) => p.pid === pid);
+const latestOf = (pid) => { const r = state.data.rows[pid] || []; return r.length ? r[r.length - 1][0] : null; };
+
+// ===== 월별 보기: 보고 있는 달 (‹ › 로 이동, 모든 카드·합계·제품 페이지가 같은 달) =====
+const pad2 = (n) => String(n).padStart(2, '0');
+function shiftMonth(ym, n) { const d = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1)); return d.toISOString().slice(0, 7); }
+const monthLabel = (ym) => ym.slice(0, 4) + '년 ' + (+ym.slice(5, 7)) + '월';
+function latestMonth() {
+  const ls = state.data.products.map((p) => latestOf(p.pid)).filter(Boolean).sort();
+  return (ls.at(-1) || new Date().toISOString().slice(0, 10)).slice(0, 7);
+}
+function earliestMonth() {
+  const fs = state.data.products.map((p) => (state.data.rows[p.pid] || [])[0]?.[0]).filter(Boolean).sort();
+  return (fs[0] || latestMonth()).slice(0, 7);
+}
+// 보고 있는 달: 제품마다 따로 고른 달(카드·제품 페이지의 ‹ ›)이 있으면 그 달, 없으면 전체에서 고른 달
+const viewMonth = (pid) => (pid && state.cardMonth[pid]) || state.month || latestMonth();
+
+// pid 없이 부르면 전체(모든 카드가 같이 이동, 제품별로 고른 달은 초기화), pid 를 주면 그 제품만
+function monthNav(pid, compact) {
+  const ym = viewMonth(pid);
+  const chev = (dir) => {
+    const s = svgChevron();
+    if (dir < 0) s.style.transform = 'scaleX(-1)';
+    return s;
+  };
+  const move = (dir) => {
+    const next = shiftMonth(ym, dir);
+    if (pid) state.cardMonth[pid] = next; else { state.month = next; state.cardMonth = {}; }
+    // 목록에서 카드의 ‹ › → 그 카드만 다시 그리고 그 카드만 애니메이션
+    if (pid && !state.pid && !state.view && document.getElementById('card-' + pid)) { refreshCard(pid, dir); return; }
+    if (pid) state.animatePid = pid; // 제품 페이지: 그 제품 그래프만 애니메이션
+    const y = window.scrollY;
+    show(state.pid, state.view);
+    window.scrollTo({ top: y });
+  };
+  const who = pid ? product(pid)?.label + ' ' : '';
+  const btn = (dir, label, off) => el('button', { class: 'mnav-btn', type: 'button', 'aria-label': who + label, disabled: off || null,
+    onclick: (e) => { e.stopPropagation(); move(dir); } }, chev(dir));
+  return el('div', { class: 'month-nav' + (compact ? ' compact' : ''), role: 'group', 'aria-label': who + '달 선택', onclick: (e) => e.stopPropagation() },
+    btn(-1, '이전 달 (' + monthLabel(shiftMonth(ym, -1)) + ')', ym <= earliestMonth()),
+    el('span', { class: 'mlabel', 'aria-live': 'polite', text: compact ? ym.slice(2, 4) + '년 ' + (+ym.slice(5, 7)) + '월' : monthLabel(ym) }),
+    btn(1, '다음 달 (' + monthLabel(shiftMonth(ym, 1)) + ')', ym >= latestMonth()));
+}
+
+// 기간: start(포함) ~ end(포함). 제품마다 그 제품의 최근 데이터 날짜 기준
+function rangeOf(last, period, pid) {
+  if (period === 'month') {
+    // 보고 있는 달의 1일 ~ (그 달 말일과 최근 데이터 날짜 중 이른 날). 비교: 지난달 같은 날짜까지
+    const ym = viewMonth(pid);
+    const start = ym + '-01';
+    const monthEnd = ym + '-' + pad2(daysInMonth(start));
+    const end = last < monthEnd ? last : monthEnd;
+    const span = end >= start ? +end.slice(8, 10) : daysInMonth(start);
+    const prevStart = shiftMonth(ym, -1) + '-01';
+    return { start, end, prevStart, prevEnd: prevStart.slice(0, 8) + pad2(Math.min(span, daysInMonth(prevStart))), empty: end < start };
+  }
+  const n = Number(period);
+  const start = addDays(last, -(n - 1));
+  return { start, end: last, prevStart: addDays(start, -n), prevEnd: addDays(start, -1) };
+}
+function sumRange(pid, start, end) {
+  const out = { units: 0, videos: 0, lives: 0, gmv: 0 };
+  for (const r of state.data.rows[pid] || []) if (r[0] >= start && r[0] <= end) for (const s of SERIES) out[s.key] += r[s.idx] || 0;
+  return out;
+}
+// own = true 면 제품마다 고른 달(카드), false 면 전체에서 고른 달(맨 위 합계)
+function totals(pid, own = true) {
+  const last = latestOf(pid);
+  if (!last) { const z = { units: 0, videos: 0, lives: 0, gmv: 0 }; return { cur: z, prev: z, g: null }; }
+  const g = rangeOf(last, state.period, own ? pid : null);
+  // 그 달에 아직 데이터가 없는 제품(예: 미국은 12월 데이터 전)은 합계·비교에서 빼서 ▼100% 같은 잘못된 비교가 안 나오게 함
+  if (g.empty) { const z = { units: 0, videos: 0, lives: 0, gmv: 0 }; return { cur: z, prev: z, g, empty: true }; }
+  return { cur: sumRange(pid, g.start, g.end), prev: sumRange(pid, g.prevStart, g.prevEnd), g };
+}
+const PERIOD = { 1: '당일', 7: '최근 7일', 30: '최근 30일', get month() { return monthLabel(viewMonth()); } };
+const PREV = { 1: '전일', 7: '전주', 30: '이전 30일', month: '전월 같은 기간' };
+const PREV_SHORT = { 1: '전일', 7: '전주', 30: '전 30일', month: '전월' };
+function deltaEl(cur, prev, short) {
+  const name = (short ? PREV_SHORT : PREV)[state.period];
+  if (!prev) return el('div', { class: 'delta', text: name + ' 대비 —' });
+  const pct = ((cur - prev) / prev) * 100;
+  const cls = pct > 0 ? 'up' : pct < 0 ? 'down' : '';
+  const word = pct > 0 ? '▲ ' : pct < 0 ? '▼ ' : '';
+  return el('div', { class: 'delta ' + cls, text: name + ' 대비 ' + word + Math.abs(pct).toFixed(1) + '%', 'aria-label': name + ' 대비 ' + (pct > 0 ? '증가 ' : pct < 0 ? '감소 ' : '') + Math.abs(pct).toFixed(1) + '퍼센트' });
+}
+
+function chart(id, config) {
+  if (state.charts[id]) state.charts[id].destroy();
+  const canvas = document.getElementById(id);
+  if (canvas) state.charts[id] = new Chart(canvas, config);
+}
+function destroyCharts() { for (const c of Object.values(state.charts)) c.destroy(); state.charts = {}; }
+
+// 제품 하나의 일별 그래프: GMV 막대(왼쪽, 그 나라 통화) + 콘텐츠·판매·라이브 선(오른쪽). 선은 모양(점선·점 모양)으로도 구분
+function comboChart(id, p, days, labels, highlight, animate) {
+  const byDay = Object.fromEntries((state.data.rows[p.pid] || []).map((r) => [r[0], r]));
+  const val = (d, idx) => (byDay[d] ? byDay[d][idx] : null);
+  const line = (key, label, idx, extra) => ({ type: 'line', label, data: days.map((d) => val(d, idx)), borderColor: COLORS[key], backgroundColor: COLORS[key],
+    pointBackgroundColor: '#fff', pointBorderColor: COLORS[key], borderWidth: 2.2, pointRadius: 3, pointBorderWidth: 2, pointHoverRadius: 5, tension: 0.3, yAxisID: 'y1', order: 1, spanGaps: false, ...extra });
+  chart(id, {
+    data: {
+      labels,
+      datasets: [
+        { type: 'bar', label: 'GMV (왼쪽)', data: days.map((d) => val(d, 4)), backgroundColor: days.map((d) => (highlight && d !== highlight ? '#0071e333' : '#0071e3cc')),
+          borderColor: COLORS.gmv, borderWidth: 0, borderRadius: 6, yAxisID: 'y', order: 2, barPercentage: 0.78, categoryPercentage: 0.9 },
+        line('videos', '콘텐츠 수 (오른쪽)', 2, { borderDash: [6, 4] }),
+        line('units', '판매 수 (오른쪽)', 1, {}),
+        line('lives', '라이브 수 (오른쪽)', 3, { pointStyle: 'rectRot', pointRadius: 3.5 }),
+      ],
+    },
+    options: {
+      // 애니메이션은 달을 바꾼 그 제품 그래프에만 (나머지는 바로 그림)
+      maintainAspectRatio: false, animation: animate ? { duration: 450, easing: 'easeOutCubic' } : false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14, font: { size: 12, weight: '600' },
+          sort: (a, b) => a.datasetIndex - b.datasetIndex,
+          generateLabels: (c) => Chart.defaults.plugins.legend.labels.generateLabels(c).map((l) => ({ ...l, fillStyle: l.strokeStyle, lineDash: [], lineWidth: 0 })) } },
+        tooltip: { backgroundColor: 'rgba(29,29,31,.92)', padding: 12, cornerRadius: 10, titleFont: { weight: '700' }, boxPadding: 4, callbacks: {
+          title: (items) => days[items[0].dataIndex],
+          label: (ctx) => {
+            const name = ctx.dataset.label.replace(/ \(.*\)/, '');
+            const v = ctx.parsed.y;
+            if (v === null || v === undefined) return name + ': —';
+            return name + ': ' + (ctx.datasetIndex === 0 ? money2(v, p.currency) : fmtInt.format(v));
+          },
+        } },
+      },
+      scales: {
+        // 날짜 간격은 그래프 전체 폭으로 정함 (좌우 축 숫자 폭과 무관) → 같은 폭의 카드는 모두 같은 날짜가 보임
+        x: { grid: { display: false }, border: { display: false }, ticks: { autoSkip: false, maxRotation: 0, font: { size: 10 },
+          callback: function (v, i) {
+            const slot = Math.max(...labels.map((l) => String(l).length)) * 5.6 + 3.5;
+            const step = Math.max(1, Math.ceil((labels.length * slot) / Math.max(150, this.chart.width - 95)));
+            return i % step === 0 ? labels[i] : '';
+          } } },
+        y: { position: 'left', beginAtZero: true, border: { display: false }, ticks: { callback: (v) => moneyShort(v, p.currency), font: { size: 11 } } },
+        y1: { position: 'right', beginAtZero: true, border: { display: false }, grid: { drawOnChartArea: false }, ticks: { callback: (v) => fmtInt.format(v), font: { size: 11 } } },
+      },
+    },
+  });
+}
+
+// 그래프 날짜 범위: 월별 = 보고 있는 달 1일~말일, 그 밖은 최근 N일 (당일은 최근 7일 중 마지막 날 강조)
+function daysFor(last, period, pid) {
+  if (period === 'month') {
+    const start = viewMonth(pid) + '-01';
+    const days = Array.from({ length: daysInMonth(start) }, (_, i) => addDays(start, i));
+    return { days, labels: days.map((d) => String(+d.slice(8, 10))), highlight: null };
+  }
+  const n = period === 1 ? 7 : Number(period);
+  const days = Array.from({ length: n }, (_, i) => addDays(last, -(n - 1 - i)));
+  return { days, labels: days.map(md), highlight: period === 1 ? last : null };
+}
+
+// ===== 화면 이동: 목록 ↔ 제품 페이지 (주소에 ?product=PID, 브라우저 뒤로가기 지원) =====
+function go(pid) {
+  google.script.history.push({ pid }, { product: pid });
+  show(pid);
+}
+function goAdmin() {
+  google.script.history.push({ view: 'admin' }, { view: 'admin' });
+  show(null, 'admin');
+}
+// 뒤로가기 버튼: 지금 주소를 목록 주소로 바꾸고 목록을 보여 줌.
+// (Apps Script 화면 안에서는 history.back()이 막혀 있어, 브라우저 뒤로가기는 setChangeHandler로 따로 처리)
+function goBack() {
+  google.script.history.replace({ pid: null }, {});
+  show(null);
+}
+function routeOf(loc) {
+  const q = (loc && loc.parameter) || {};
+  return { pid: q.product || null, view: q.view === 'admin' ? 'admin' : null };
+}
+function show(pid, view) {
+  state.view = view === 'admin' ? 'admin' : null;
+  state.pid = !state.view && pid && product(pid) ? pid : null;
+  const sub = Boolean(state.pid || state.view);
+  document.getElementById('back').hidden = !sub;
+  document.getElementById('period-seg').hidden = state.view === 'admin';
+  document.getElementById('admin-btn').hidden = !state.data.isAdmin || state.view === 'admin';
+  clearTimeout(state.adminTimer);
+  destroyCharts();
+  if (state.view === 'admin') renderAdmin(); else if (state.pid) renderProduct(); else renderList();
+  window.scrollTo({ top: 0 });
+  document.getElementById('view').focus({ preventScroll: true });
+}
+
+// ===== 관리자 페이지 =====
+const COUNTRIES = [['US', '미국'], ['UK', '영국'], ['DE', '독일']];
+function call(fn, ...args) {
+  return new Promise((resolve, reject) => google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args));
+}
+function renderAdmin() {
+  const view = document.getElementById('view');
+  if (!state.data.isAdmin) {
+    view.replaceChildren(el('h2', { class: 'page-title', text: '관리자' }),
+      el('div', { class: 'empty', text: '관리자만 볼 수 있는 페이지입니다. 관리자 추가는 시트 주인에게 요청하세요. (지금 로그인: ' + state.data.viewer + ')' }));
+    return;
+  }
+  view.replaceChildren(el('h2', { class: 'page-title', text: '관리자' }), el('div', { class: 'loading', text: '불러오는 중…' }));
+  call('getAdminData').then(drawAdmin).catch(adminFail);
+}
+function adminFail(err) {
+  const view = document.getElementById('view');
+  view.replaceChildren(el('h2', { class: 'page-title', text: '관리자' }), el('div', { class: 'error', text: '관리자 데이터를 불러오지 못했습니다: ' + (err && err.message ? err.message : err) }));
+}
+
+function drawAdmin(a, flash, keepInputs) {
+  if (state.view !== 'admin') return;
+  state.admin = a;
+  const view = document.getElementById('view');
+  const prev = keepInputs ? ['f-country', 'f-pid', 'f-name', 'f-admin'].map((id) => [id, document.getElementById(id)?.value]) : [];
+  const pending = a.products.filter((p) => p.status === '수집 대기');
+
+  // 1) 제품 추가
+  const country = el('select', { id: 'f-country', required: true },
+    el('option', { value: '', text: '선택' }), COUNTRIES.map(([v, t]) => el('option', { value: v, text: t + ' (' + v + ')' })));
+  const pid = el('input', { id: 'f-pid', inputmode: 'numeric', autocomplete: 'off', placeholder: '예: 1729718097057910811', 'aria-describedby': 'f-pid-help f-pid-err' });
+  const name = el('input', { id: 'f-name', autocomplete: 'off', placeholder: '비워 두면 틱톡샵 제품명으로', maxlength: '60' });
+  const pidErr = el('div', { class: 'err', id: 'f-pid-err', 'aria-live': 'polite' });
+  const countryErr = el('div', { class: 'err', id: 'f-country-err', 'aria-live': 'polite' });
+  const msg = el('div', { class: 'msg', 'aria-live': 'polite' });
+  if (flash) { msg.className = 'msg ' + flash[0]; msg.textContent = flash[1]; }
+  const submit = el('button', { class: 'primary', type: 'submit', text: '추가하고 데이터 가져오기' });
+  const form = el('form', { class: 'form', novalidate: true, onsubmit: (e) => {
+      e.preventDefault();
+      pidErr.textContent = ''; countryErr.textContent = ''; msg.textContent = '';
+      const v = pid.value.replace(/\D/g, '');
+      let bad = false;
+      if (!country.value) { countryErr.textContent = '국가를 선택해 주세요.'; bad = true; }
+      if (!/^\d{15,22}$/.test(v)) { pidErr.textContent = 'PID는 15~22자리 숫자입니다.'; bad = true; }
+      if (bad) return;
+      submit.disabled = true; submit.textContent = '추가하는 중…';
+      call('adminAddProduct', { country: country.value, pid: v, name: name.value })
+        .then((d) => drawAdmin(d, ['ok', '추가했습니다. 수집 PC가 ' + d.newDays + '일 치 데이터를 가져오면 탭이 생기고 사이트에 나타납니다 (보통 2~3분).']))
+        .catch((err) => { submit.disabled = false; submit.textContent = '추가하고 데이터 가져오기'; msg.className = 'msg bad'; msg.textContent = err && err.message ? err.message : String(err); });
+    } },
+    el('div', { class: 'field' }, el('label', { for: 'f-country', text: '국가' }), country, countryErr),
+    el('div', { class: 'field' }, el('label', { for: 'f-pid', text: '제품 PID' }), pid,
+      el('div', { class: 'help', id: 'f-pid-help', text: '틱톡샵 제품 주소 …/product/ 뒤의 숫자' }), pidErr),
+    el('div', { class: 'field' }, el('label', { for: 'f-name', text: '팀 제품명 (선택)' }), name, el('div', { class: 'help', text: '탭 이름은 제품명 + 국가 (예: TX크림US)' })),
+    el('div', { class: 'field submit' }, submit));
+
+  const pollMin = a.lastPollMinutes;
+  const pcOk = pollMin !== null && pollMin <= 10;
+  const pcNote = el('div', { class: 'notice' },
+    el('span', { class: 'dot', style: 'background:' + (pcOk ? 'var(--up)' : 'var(--down)') }),
+    pcOk ? '수집 PC 연결됨 · 마지막 확인 ' + a.lastPoll + ' (' + pollMin + '분 전)'
+         : '수집 PC 응답 없음' + (a.lastPoll ? ' · 마지막 확인 ' + a.lastPoll : '') + ' — PC가 켜져 있어야 새 제품 데이터를 가져옵니다.');
+
+  // 2) 제품 목록
+  const statusChip = (s) => el('span', { class: 'status s-' + s.split(' ')[0], text: s });
+  const actionsFor = (p) => {
+    const box = el('div', { class: 'actions' });
+    const act = (label, fn, cls) => el('button', { class: 'ghost' + (cls ? ' ' + cls : ''), type: 'button', text: label, onclick: fn });
+    if (p.status === '사용') {
+      const b = act('제외', () => {
+        if (!b.classList.contains('confirm')) { b.classList.add('confirm'); b.textContent = '정말 제외'; setTimeout(() => { b.classList.remove('confirm'); b.textContent = '제외'; }, 4000); return; }
+        b.disabled = true; b.textContent = '제외하는 중…';
+        call('adminRemoveProduct', p.pid).then((d) => { refreshData(); drawAdmin(d, ['ok', p.label + ' 을(를) 제외했습니다. 데이터는 남아 있어 다시 추가하면 복구됩니다.']); }).catch(adminFail);
+      }, 'danger');
+      box.append(b);
+    }
+    if (p.status === '실패' || p.status === '제외') {
+      box.append(act(p.status === '제외' ? '다시 추가' : '다시 수집', (e) => {
+        e.target.disabled = true;
+        call('adminRecollect', p.pid).then((d) => drawAdmin(d, ['ok', p.label + ' 을(를) 수집 대기로 바꿨습니다.'])).catch(adminFail);
+      }));
+    }
+    return box;
+  };
+  // 목록은 실제 표시 순서(제품목록 탭의 줄 순서). ⠿ 를 끌어서 놓으면 사이트·전체요약·대시보드에 그대로 반영
+  const rows = a.products;
+  const grip = (p) => {
+    const ns = 'http://www.w3.org/2000/svg';
+    const s = document.createElementNS(ns, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'currentColor'); s.setAttribute('aria-hidden', 'true');
+    for (const [cx, cy] of [[9, 6], [15, 6], [9, 12], [15, 12], [9, 18], [15, 18]]) {
+      const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', cx); c.setAttribute('cy', cy); c.setAttribute('r', '1.7'); s.append(c);
+    }
+    return el('button', { class: 'grip', type: 'button', 'aria-label': p.label + ' 순서 바꾸기 — 끌어서 옮기거나, 누른 뒤 위·아래 화살표 키', title: '끌어서 순서 바꾸기' }, s);
+  };
+  const table = el('div', { class: 'table-wrap' }, el('table', { class: 'ptable' },
+    el('thead', {}, el('tr', {}, ['순서', '', '제품', 'PID', '상태', '최근 데이터', '추가', ''].map((h) => el('th', { scope: 'col', text: h })))),
+    el('tbody', { id: 'prow-body' }, rows.map((p) => el('tr', { 'data-pid': p.pid },
+      el('td', {}, grip(p)),
+      el('td', {}, el('img', { class: 'mini-thumb', src: p.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })),
+      el('td', {}, el('div', {}, el('span', { class: 'chip', text: p.country }), el('b', { text: p.name || '(이름은 수집 후 채워짐)' })),
+        p.tab ? el('div', { class: 'sub', text: '탭: ' + p.tab }) : null),
+      el('td', { class: 'sub', text: p.pid }),
+      el('td', {}, statusChip(p.status), p.note ? el('div', { class: 'sub', text: p.note }) : null),
+      el('td', { class: 'sub', text: p.latest || '—' }),
+      el('td', { class: 'sub', text: [p.addedBy, p.addedAt].filter(Boolean).join(' · ') || '—' }),
+      el('td', {}, actionsFor(p)))))));
+
+  // 3) 관리자 목록 (시트 주인만 바꿀 수 있음)
+  const others = a.admins.filter((e) => e !== a.owner);
+  const adminList = el('ul', { class: 'admins' }, a.admins.map((e) => el('li', {},
+    el('span', {}, e, e === a.owner ? el('span', { class: 'badge', text: '시트 주인' }) : null, e === a.me ? el('span', { class: 'badge', text: '나' }) : null),
+    a.isOwner && e !== a.owner ? el('button', { class: 'ghost danger', type: 'button', text: '삭제', onclick: (ev) => {
+      ev.target.disabled = true;
+      call('adminSetAdmins', others.filter((x) => x !== e)).then((d) => drawAdmin(d, ['ok', e + ' 을(를) 관리자에서 뺐습니다.'])).catch(adminFail);
+    } }) : null)));
+  let adminBox;
+  if (a.isOwner) {
+    const email = el('input', { id: 'f-admin', type: 'email', autocomplete: 'off', placeholder: '이름@' + a.owner.split('@')[1] });
+    const aErr = el('div', { class: 'err', 'aria-live': 'polite' });
+    adminBox = el('div', {}, adminList, el('form', { class: 'inline-form', novalidate: true, onsubmit: (e) => {
+        e.preventDefault(); aErr.textContent = '';
+        const v = email.value.trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { aErr.textContent = '이메일 주소를 확인해 주세요.'; return; }
+        call('adminSetAdmins', others.concat([v])).then((d) => drawAdmin(d, ['ok', v + ' 을(를) 관리자로 추가했습니다.'])).catch((err) => { aErr.textContent = err && err.message ? err.message : String(err); });
+      } },
+      el('div', { class: 'field' }, el('label', { for: 'f-admin', text: '관리자 추가 (회사 계정)' }), email, aErr),
+      el('div', { class: 'field submit', style: 'flex:0 0 auto' }, el('button', { class: 'primary', type: 'submit', text: '추가' }))));
+  } else {
+    adminBox = el('div', {}, adminList, el('p', { class: 'meta', text: '관리자 목록은 시트 주인(' + a.owner + ')만 바꿀 수 있습니다.' }));
+  }
+
+  view.replaceChildren(
+    el('h2', { class: 'page-title', text: '관리자' }),
+    el('p', { class: 'page-sub', text: '제품 추가·제외와 관리자 관리 · 로그인: ' + a.me }),
+    el('section', { class: 'card', 'aria-labelledby': 'h-add' }, el('h3', { id: 'h-add', class: 'toolbar', style: 'margin:0 0 16px;font-size:18px', text: '제품 추가' }), form, msg, pcNote),
+    el('h2', { text: '수집 PC 로그인' }),
+    el('section', { class: 'card', id: 'login-card' }),
+    el('h2', { text: '제품 목록' + (pending.length ? ' · 수집 대기 ' + pending.length + '개' : '') }),
+    el('section', { class: 'card' }, el('p', { class: 'meta', style: 'margin:0 0 8px', text: '왼쪽 ⠿ 를 끌어서 놓으면 순서가 바로 저장됩니다. (키보드: ⠿ 에서 ↑ ↓)' }),
+      el('div', { class: 'msg', id: 'order-msg', 'aria-live': 'polite' }), table),
+    el('h2', { text: '관리자' }),
+    el('section', { class: 'card' }, adminBox));
+  for (const [id, v] of prev) { const f = document.getElementById(id); if (f && v) f.value = v; }
+  enableReorder(document.getElementById('prow-body'));
+  drawLoginCard();
+
+  // 수집 대기 중이면 15초마다 상태 새로고침, 끝나면 사이트 데이터도 다시 읽음
+  clearTimeout(state.adminTimer);
+  if (pending.length) {
+    state.adminTimer = setTimeout(() => call('getAdminData').then((d) => {
+      const before = new Set(pending.map((p) => p.pid));
+      const done = d.products.filter((p) => before.has(p.pid) && p.status !== '수집 대기');
+      if (done.length) refreshData();
+      const ok = done.filter((p) => p.status === '사용');
+      const fail = done.filter((p) => p.status === '실패');
+      drawAdmin(d, done.length ? (fail.length ? ['bad', fail.map((p) => p.pid).join(', ') + ' 수집 실패: ' + fail[0].note] : ['ok', ok.map((p) => p.label).join(', ') + ' 추가 완료 — 탭을 만들고 사이트에 표시했습니다.']) : null, true);
+    }).catch(() => {}), 15000);
+  }
+}
+
+// ===== 끌어서 놓기로 제품 순서 바꾸기 =====
+// ⠿ 를 누른 채 위아래로 끌면 줄이 따라 움직이고, 놓으면 새 순서를 한 번에 저장.
+// 키보드: ⠿ 에 초점을 두고 ↑ ↓ 로 옮기면 잠시 뒤 저장.
+function enableReorder(tbody) {
+  if (!tbody) return;
+  let drag = null, keyTimer = null;
+  const order = () => [...tbody.children].map((r) => r.dataset.pid);
+  const msg = (cls, text) => { const m = document.getElementById('order-msg'); if (m) { m.className = 'msg ' + cls; m.textContent = text; } };
+  const save = (before, movedPid) => {
+    const now = order();
+    if (now.join() === before.join()) return;
+    tbody.classList.add('saving');
+    msg('', '순서 저장 중… (사이트·전체요약·대시보드에 반영하는 데 10~20초)');
+    const name = (state.admin.products.find((p) => p.pid === movedPid) || {}).label || '제품';
+    call('adminSetOrder', now)
+      .then((d) => { refreshData(); drawAdmin(d, null, true); msg('ok', name + ' 순서를 바꿨습니다. 사이트·전체요약·대시보드에 반영됐습니다.'); })
+      .catch((err) => { tbody.classList.remove('saving'); msg('bad', '순서를 저장하지 못했습니다: ' + (err && err.message ? err.message : err)); call('getAdminData').then((d) => drawAdmin(d, null, true)); });
+  };
+  tbody.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest('.grip');
+    if (!g || tbody.classList.contains('saving') || e.button > 0) return;
+    e.preventDefault();
+    drag = { tr: g.closest('tr'), before: order() };
+    drag.tr.classList.add('dragging');
+    document.body.classList.add('is-dragging');
+  });
+  const onMove = (e) => {
+    if (!drag) return;
+    const y = e.clientY;
+    let target = null;
+    for (const r of tbody.children) {
+      if (r === drag.tr) continue;
+      const b = r.getBoundingClientRect();
+      if (y < b.top + b.height / 2) { target = r; break; }
+    }
+    if (target !== drag.tr.nextElementSibling) tbody.insertBefore(drag.tr, target);
+    if (y < 90) window.scrollBy(0, -14); else if (y > window.innerHeight - 60) window.scrollBy(0, 14);
+  };
+  const end = () => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    d.tr.classList.remove('dragging');
+    document.body.classList.remove('is-dragging');
+    save(d.before, d.tr.dataset.pid);
+  };
+  // 움직임·손 떼기는 창 전체에서 받음 (줄을 옮기면 포인터 잡기가 풀리므로 표에만 걸면 끌기가 끊김).
+  // 어디서 손을 떼든(표 밖·창 밖 포함) 끌기를 끝내고 저장
+  if (state.reorderCleanup) state.reorderCleanup(); // 관리자 화면을 다시 그릴 때 이전 것은 떼어 냄
+  const hooks = [['pointermove', onMove], ['pointerup', end], ['pointercancel', end], ['blur', end]];
+  for (const [ev, fn] of hooks) window.addEventListener(ev, fn);
+  state.reorderCleanup = () => { for (const [ev, fn] of hooks) window.removeEventListener(ev, fn); };
+  tbody.addEventListener('keydown', (e) => {
+    const g = e.target.closest('.grip');
+    if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || tbody.classList.contains('saving')) return;
+    e.preventDefault();
+    const tr = g.closest('tr');
+    if (!keyTimer) tbody.dataset.before = order().join(',');
+    if (e.key === 'ArrowUp' && tr.previousElementSibling) tbody.insertBefore(tr, tr.previousElementSibling);
+    if (e.key === 'ArrowDown' && tr.nextElementSibling) tbody.insertBefore(tr.nextElementSibling, tr);
+    g.focus();
+    msg('', '위치 ' + ([...tbody.children].indexOf(tr) + 1) + '번째 — 잠시 뒤 저장합니다');
+    clearTimeout(keyTimer);
+    keyTimer = setTimeout(() => { keyTimer = null; save(tbody.dataset.before.split(','), tr.dataset.pid); }, 900);
+  });
+}
+
+// 관리자 페이지: 나라별 수집 상태와 '로그인 창 열기' (실패하기 전에도 미리 다시 로그인할 수 있게)
+function drawLoginCard() {
+  const box = document.getElementById('login-card');
+  if (!box) return;
+  const u = state.update || {};
+  const collect = u.collect || {};
+  const logins = u.login || {};
+  const STEP = { requested: 'PC가 곧 창을 엶', opened: '창 열림 — PC에서 로그인', updating: '로그인 완료 · 업데이트 중' };
+  box.replaceChildren(
+    el('p', { class: 'meta', style: 'margin:0 0 4px', text: '「로그인 창 열기」를 누르면 수집 PC에 그 나라 로그인 창이 2분 안에 뜹니다. 비밀번호·인증번호는 PC 앞에서 직접 입력하고, 브라우저가 비밀번호 저장을 물으면 「저장」을 누르면 다음부터 자동 입력됩니다. 로그인하면 창이 저절로 닫히고 바로 업데이트됩니다.' }),
+    el('div', {}, ['US', 'UK', 'DE'].map((c) => {
+      const s = collect[c];
+      const lr = logins[c];
+      const active = loginActive(lr);
+      const stateText = s ? (s.ok ? '정상 · 마지막 수집 ' + when(s.at) + (s.through ? ' · ' + s.through + '까지' : '')
+                                  : (/로그인/.test(s.error || '') ? '로그인 필요' : '수집 실패') + ' · ' + when(s.at)) : '아직 기록 없음';
+      return el('div', { class: 'login-row' },
+        el('div', {}, el('b', { text: COUNTRY_NAME[c] }),
+          el('div', { class: 'sub' + (s && !s.ok ? ' bad' : ''), text: stateText }),
+          lr && lr.status === 'failed' && !active ? el('div', { class: 'sub bad', text: '지난 로그인 시도: ' + (lr.error || '실패') }) : null),
+        active ? el('span', { class: 'status s-수집', text: STEP[lr.status] })
+               : el('button', { class: 'ghost', type: 'button', text: '로그인 창 열기', onclick: (e) => requestLogin(c, e.currentTarget) }));
+    })));
+}
+
+// 사이트 데이터 다시 읽기 (제품 추가·제외 후)
+function refreshData() {
+  return call('getDashboardData').then((d) => { state.data = d; renderStatus(d.update); return d; }).catch(() => {});
+}
+
+// ===== 지금 업데이트 · 수집 상태 =====
+const COUNTRY_NAME = { US: '미국 (Chrome)', UK: '영국 (Chrome)', DE: '독일 (Chrome)' };
+const LOGIN_FILE = { US: '로그인_미국.cmd', UK: '로그인_영국.cmd', DE: '로그인_독일.cmd' };
+const when = (iso) => iso ? new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+function svgIcon(d) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor'); s.setAttribute('stroke-width', '2.2');
+  s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round'); s.setAttribute('class', 'icon'); s.setAttribute('aria-hidden', 'true');
+  for (const part of d) { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', part); s.append(p); }
+  return s;
+}
+const ICON_WARN = ['M12 9v4', 'M12 17h.01', 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'];
+const ICON_SYNC = ['M21 12a9 9 0 1 1-2.64-6.36', 'M21 3v6h-6'];
+const ICON_OK = ['M20 6 9 17l-5-5'];
+// 로그인 창 요청 상태: requested(PC가 곧 엶) → opened(PC에 창 열림) → updating(로그인 후 업데이트 중) → done / failed
+const loginActive = (s) => s && /^(requested|opened|updating)$/.test(s.status) && Date.now() - new Date(s.at).getTime() < 25 * 60000;
+const LOGIN_STEP = {
+  requested: (c) => '수집 PC가 2분 안에 ' + COUNTRY_NAME[c] + ' 로그인 창을 엽니다.',
+  opened: (c) => '수집 PC에 ' + COUNTRY_NAME[c] + ' 로그인 창이 열렸습니다. PC 앞에서 로그인해 주세요 (20분 동안 기다림). 로그인하면 창이 저절로 닫히고 바로 업데이트됩니다.',
+  updating: (c) => '로그인 확인 완료 — ' + COUNTRY_NAME[c].split(' ')[0] + ' 데이터를 업데이트하는 중입니다 (약 1분).',
+};
+function requestLogin(c, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = '요청하는 중…'; }
+  state.loginWatch = state.loginWatch || {};
+  call('requestLogin', c).then((u) => { state.loginWatch[c] = u.login && u.login[c] && u.login[c].id; renderStatus(u); if (state.view === 'admin') drawLoginCard(); })
+    .catch((err) => { if (btn) { btn.disabled = false; btn.textContent = '로그인 창 열기'; } state.flash = el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body', text: '로그인 창을 요청하지 못했습니다: ' + (err && err.message ? err.message : err) })); renderStatus(); });
+}
+const updateBusy = (req) => req && req.status !== 'done' && Date.now() - new Date(req.startedAt || req.at).getTime() < 30 * 60000;
+
+function renderStatus(u) {
+  state.update = u || state.update || {};
+  const box = document.getElementById('status-bar');
+  const btn = document.getElementById('update-btn');
+  const req = state.update.request;
+  const busy = updateBusy(req);
+  btn.hidden = false;
+  btn.disabled = busy;
+  btn.classList.toggle('busy', busy);
+  btn.querySelector('span').textContent = busy ? '업데이트 중…' : '지금 업데이트';
+
+  const items = [];
+  if (busy) {
+    const started = req.status === 'started';
+    items.push(el('div', { class: 'alert info' }, svgIcon(ICON_SYNC), el('div', { class: 'body' },
+      el('b', { text: started ? '업데이트 중입니다' : '업데이트를 요청했습니다' }),
+      el('div', { text: (started ? '수집 PC가 틱톡샵에서 데이터를 가져오고 있어요 (약 2분). ' : '수집 PC가 2분 안에 시작합니다. ') + (req.by || '') + ' · ' + when(req.at) + ' 요청' }))));
+  } else if (state.flash) {
+    items.push(state.flash);
+  }
+  const collect = state.update.collect || {};
+  const failed = Object.keys(collect).filter((c) => collect[c] && collect[c].ok === false);
+  const logins = state.update.login || {};
+  for (const c of failed) {
+    const s = collect[c];
+    const login = /로그인/.test(s.error || '');
+    const lr = logins[c];
+    if (login && loginActive(lr)) {
+      items.push(el('div', { class: 'alert info' }, svgIcon(ICON_SYNC), el('div', { class: 'body' },
+        el('b', { text: COUNTRY_NAME[c] + ' 로그인 진행 중' }),
+        el('div', { text: LOGIN_STEP[lr.status](c) }),
+        el('div', { class: 'sub', text: (lr.by || '') + ' · ' + when(lr.at) + ' 요청' }))));
+      continue;
+    }
+    items.push(el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body' },
+      el('b', { text: COUNTRY_NAME[c] + ' 데이터가 업데이트되지 않았습니다' + (login ? ' — 로그인 필요' : '') }),
+      el('div', { text: login
+        ? '틱톡샵 로그인이 풀렸습니다. 「로그인 창 열기」를 누르면 수집 PC에 로그인 창이 뜹니다. PC 앞에서 로그인하면 자동으로 업데이트돼요. (또는 수집 PC에서 ' + LOGIN_FILE[c] + ')'
+        : (s.error || '알 수 없는 오류') }),
+      lr && lr.status === 'failed' ? el('div', { class: 'sub', text: '지난 로그인 시도: ' + (lr.error || '실패') }) : null,
+      el('div', { class: 'sub', text: '마지막 시도 ' + when(s.at) + ' · 마지막 성공 ' + when(s.lastOkAt) + (s.through ? ' · 데이터 ' + s.through + '까지' : '') })),
+      el('div', { class: 'act' }, login
+        ? el('button', { type: 'button', text: '로그인 창 열기', onclick: (e) => requestLogin(c, e.currentTarget) })
+        : busy ? null : el('button', { type: 'button', text: '지금 업데이트', onclick: startUpdate }))));
+  }
+  // 실패 알림이 없어도(관리자 페이지에서 미리 요청 등) 진행 중인 로그인은 보여 줌
+  for (const c of Object.keys(logins)) {
+    if (failed.includes(c) || !loginActive(logins[c])) continue;
+    items.push(el('div', { class: 'alert info' }, svgIcon(ICON_SYNC), el('div', { class: 'body' },
+      el('b', { text: COUNTRY_NAME[c] + ' 로그인 진행 중' }), el('div', { text: LOGIN_STEP[logins[c].status](c) }))));
+  }
+  const poll = state.update.lastPollMinutes;
+  if (poll === null || poll > 10) {
+    items.push(el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body' },
+      el('b', { text: '수집 PC 응답 없음' }),
+      el('div', { text: '업데이트는 수집 PC가 켜져 있을 때만 됩니다.' + (poll !== null ? ' 마지막 확인 ' + poll + '분 전.' : '') }))));
+  }
+  box.replaceChildren(...items);
+  clearTimeout(state.updateTimer);
+  const anyLogin = Object.values(logins).some(loginActive);
+  if (state.view === 'admin') drawLoginCard();
+  if (busy || anyLogin) state.updateTimer = setTimeout(pollUpdate, 10000);
+}
+
+function startUpdate() {
+  const btn = document.getElementById('update-btn');
+  btn.disabled = true;
+  state.flash = null;
+  call('requestUpdate').then((u) => { state.watching = u.request && u.request.id; renderStatus(u); })
+    .catch((err) => { btn.disabled = false; state.flash = el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body', text: '업데이트를 요청하지 못했습니다: ' + (err && err.message ? err.message : err) })); renderStatus(); });
+}
+
+function pollUpdate() {
+  call('getUpdateStatus').then((u) => {
+    // 지켜보던 로그인이 끝났으면: 성공 → 데이터 다시 읽기, 실패 → 이유 표시
+    const watch = state.loginWatch || {};
+    for (const c of Object.keys(watch)) {
+      const s = (u.login || {})[c];
+      if (!s || s.id !== watch[c] || loginActive(s)) continue;
+      delete watch[c];
+      const ok = s.status === 'done';
+      state.flash = el('div', { class: 'alert ' + (ok ? 'ok' : 'warn') }, svgIcon(ok ? ICON_OK : ICON_WARN), el('div', { class: 'body' },
+        el('b', { text: COUNTRY_NAME[c] + (ok ? ' 로그인 완료 · 업데이트됨' : ' 로그인 안 됨') + ' · ' + when(s.doneAt || s.failedAt) }),
+        ok ? null : el('div', { text: s.error || '다시 시도해 주세요.' })));
+      if (ok) { refreshData().then(() => show(state.pid, state.view)); return; }
+    }
+    const req = u.request;
+    if (req && req.status === 'done' && state.watching === req.id) {
+      state.watching = null;
+      const res = req.result || {};
+      const ok = Object.keys(res).filter((c) => res[c].ok);
+      const bad = Object.keys(res).filter((c) => !res[c].ok);
+      state.flash = el('div', { class: 'alert ' + (bad.length ? 'warn' : 'ok') }, svgIcon(bad.length ? ICON_WARN : ICON_OK), el('div', { class: 'body' },
+        el('b', { text: bad.length ? '업데이트가 일부만 됐습니다 · ' + when(req.finishedAt) : '업데이트 완료 · ' + when(req.finishedAt) }),
+        el('div', { text: ok.map((c) => COUNTRY_NAME[c].split(' ')[0] + ' ' + (res[c].through || '') + '까지').join(' · ') +
+          (bad.length ? (ok.length ? ' / ' : '') + '실패: ' + bad.map((c) => COUNTRY_NAME[c].split(' ')[0]).join('·') : '') })));
+      refreshData().then(() => show(state.pid, state.view));
+      return;
+    }
+    renderStatus(u);
+  }).catch(() => { state.updateTimer = setTimeout(pollUpdate, 15000); });
+}
+
+// ===== 목록 페이지 =====
+function renderList() {
+  const view = document.getElementById('view');
+  const byCur = {}, sums = { videos: [0, 0], units: [0, 0], lives: [0, 0] };
+  for (const p of state.data.products) {
+    const t = totals(p.pid, false);
+    byCur[p.currency] = byCur[p.currency] || [0, 0, false];
+    byCur[p.currency][0] += t.cur.gmv; byCur[p.currency][1] += t.prev.gmv;
+    if (!t.empty) byCur[p.currency][2] = true;
+    for (const k of Object.keys(sums)) { sums[k][0] += t.cur[k]; sums[k][1] += t.prev[k]; }
+  }
+  const gmvTile = el('div', { class: 'card kpi' },
+    el('div', { class: 'label' }, dot('gmv'), 'GMV · 나라별 통화'),
+    ['USD', 'GBP', 'EUR'].filter((c) => byCur[c]).map((c) => el('div', {},
+      el('div', { class: 'money-row' }, el('span', { class: 'amt', text: byCur[c][2] ? money(byCur[c][0], c) : '—' }), el('span', { class: 'cur', text: c })),
+      byCur[c][2] ? deltaEl(byCur[c][0], byCur[c][1]) : el('div', { class: 'delta', text: '이 달 데이터 아직 없음' }))));
+  const tile = (s) => el('div', { class: 'card kpi' },
+    el('div', { class: 'label' }, dot(s.key), s.label),
+    el('div', { class: 'value', text: fmtInt.format(sums[s.key][0]) }), deltaEl(sums[s.key][0], sums[s.key][1]));
+
+  const cards = state.data.products.map((p) => buildCard(p));
+  const isMonth = state.period === 'month';
+  view.replaceChildren(
+    el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: '전체 제품' })),
+    el('p', { class: 'page-sub', text: PERIOD[state.period] + ' 기준 · 금액은 나라별 통화 그대로 표시합니다.' }),
+    el('div', { class: 'kpis' }, gmvTile, SERIES.slice(1).map(tile)),
+    el('div', { class: 'section-row' }, el('h2', { text: '제품별' + (isMonth ? ' · ' + monthLabel(viewMonth()) : '') }), isMonth ? monthNav() : null),
+    el('div', { class: 'grid' }, cards),
+    el('h2', { text: '최근 등록된 영상' }),
+    videoList(state.data.videos.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 8),
+      '아직 등록된 영상이 없습니다. 시트의 "영상목록" 탭에 제품과 틱톡 영상 링크를 한 줄씩 추가하세요.'));
+  for (const p of state.data.products) drawCardChart(p, false);
+}
+
+// 제품 카드 하나 (목록 페이지)
+function buildCard(p) {
+  {
+    const t = totals(p.pid);
+    const stat = (s) => el('div', { class: 'stat' },
+      el('div', { class: 'k' }, dot(s.key), s.label),
+      el('div', { class: 'v', text: s.key === 'gmv' ? money(t.cur.gmv, p.currency) : fmtInt.format(t.cur[s.key]) }),
+      deltaEl(t.cur[s.key], t.prev[s.key], true));
+    const card = el('article', { class: 'card pcard', id: 'card-' + p.pid, 'aria-label': p.label, onclick: (e) => { if (!e.target.closest('button')) go(p.pid); } },
+      el('div', { class: 'phead' + (state.period === 'month' ? ' with-nav' : '') },
+        el('img', { class: 'thumb', src: p.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }),
+        el('div', { style: 'min-width:0' },
+          el('div', {}, el('span', { class: 'chip', text: p.country }), el('span', { class: 'pname', text: p.name })),
+          el('div', { class: 'meta', text: (t.g && !t.g.empty ? t.g.start + ' ~ ' + t.g.end : '이 기간 데이터 없음') + ' · ' + p.currency + ' (' + SYMBOL[p.currency] + ')' })),
+        state.period === 'month' ? monthNav(p.pid, true) : null),
+      el('div', { class: 'stats' }, SERIES.map(stat)),
+      el('div', { class: 'chart-box' }, el('canvas', { id: 'c-' + p.pid, role: 'img', 'aria-label': p.label + ' 일별 GMV, 콘텐츠 수, 판매 수, 라이브 수 그래프' })),
+      el('button', { class: 'more', type: 'button', onclick: () => go(p.pid) }, '상세 · 영상 보기', svgChevron()));
+    return card;
+  }
+}
+
+function drawCardChart(p, animate) {
+  const last = latestOf(p.pid);
+  if (!last) return;
+  const r = daysFor(last, state.period, p.pid);
+  comboChart('c-' + p.pid, p, r.days, r.labels, r.highlight, animate);
+}
+
+// 카드 하나만 새 달로 바꿔 그림: 그 카드만 밀려 들어오는 애니메이션, 다른 카드는 그대로
+function refreshCard(pid, dir) {
+  const old = document.getElementById('card-' + pid);
+  const p = product(pid);
+  if (!old || !p) return;
+  if (state.charts['c-' + pid]) { state.charts['c-' + pid].destroy(); delete state.charts['c-' + pid]; }
+  const fresh = buildCard(p);
+  fresh.classList.add(dir > 0 ? 'month-next' : 'month-prev');
+  old.replaceWith(fresh);
+  drawCardChart(p, !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const nav = fresh.querySelector('.month-nav .mnav-btn' + (dir > 0 ? ':last-child' : ':first-child'));
+  if (nav && !nav.disabled) nav.focus({ preventScroll: true });
+}
+
+// ===== 제품 페이지 =====
+function renderProduct() {
+  const p = product(state.pid);
+  const view = document.getElementById('view');
+  const t = totals(p.pid);
+  const last = latestOf(p.pid);
+  const region = p.country === 'UK' ? 'GB' : p.country;
+  const tile = (s) => el('div', { class: 'card kpi' },
+    el('div', { class: 'label' }, dot(s.key), s.label),
+    el('div', { class: 'value', text: s.key === 'gmv' ? money(t.cur.gmv, p.currency) : fmtInt.format(t.cur[s.key]) }),
+    deltaEl(t.cur[s.key], t.prev[s.key]));
+
+  const rangeSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '그래프 기간' },
+    [['month', '월별'], ['30', '최근 30일'], ['90', '최근 90일']].map(([v, txt]) => el('label', {},
+      el('input', { type: 'radio', name: 'range', value: v, checked: String(state.range) === v,
+        onchange: () => { state.range = v === 'month' ? 'month' : Number(v); const y = window.scrollY; show(state.pid, state.view); window.scrollTo({ top: y }); } }), ' ' + txt)));
+  const chartTools = el('div', { class: 'tools' }, state.range === 'month' ? monthNav(p.pid) : null, rangeSeg);
+
+  const rows = (state.data.rows[p.pid] || []).slice(-14).reverse();
+  const table = el('div', { class: 'table-wrap' }, el('table', {},
+    el('thead', {}, el('tr', {}, ['날짜', 'GMV', '콘텐츠 수', '판매 수', '라이브 수'].map((h) => el('th', { scope: 'col', text: h })))),
+    el('tbody', {}, rows.map((r) => el('tr', {},
+      el('td', { text: r[0] }), el('td', { text: money2(r[4], p.currency) }),
+      el('td', { text: fmtInt.format(r[2] || 0) }), el('td', { text: fmtInt.format(r[1] || 0) }), el('td', { text: fmtInt.format(r[3] || 0) }))))));
+
+  view.replaceChildren(
+    el('section', { class: 'card hero', 'aria-label': '제품 정보' },
+      el('img', { src: p.image, alt: p.name, referrerpolicy: 'no-referrer' }),
+      el('div', { style: 'min-width:0' },
+        el('span', { class: 'chip', text: p.country + ' · ' + p.currency }),
+        el('h2', { class: 'name', text: p.name }),
+        el('p', { class: 'title', text: p.title || '' }),
+        el('p', { class: 'meta', text: 'PID ' + p.pid + ' · 최근 데이터 ' + (last || '—') }),
+        el('a', { href: 'https://shop.tiktok.com/view/product/' + p.pid + '?region=' + region, target: '_blank', rel: 'noopener', text: '틱톡샵에서 보기 ↗' }))),
+    el('div', { class: 'section-row' },
+      el('h2', { text: (state.period === 'month' ? monthLabel(viewMonth(p.pid)) : PERIOD[state.period]) + (t.g && !t.g.empty ? ' · ' + t.g.start + ' ~ ' + t.g.end : ' · 데이터 없음') }),
+      state.period === 'month' ? monthNav(p.pid) : null),
+    el('div', { class: 'kpis' }, SERIES.map(tile)),
+    el('h2', { text: '일별 추이' }),
+    el('div', { class: 'card' },
+      el('div', { class: 'toolbar' }, el('h3', { text: 'GMV · 콘텐츠 · 판매 · 라이브' + (state.range === 'month' ? ' · ' + monthLabel(viewMonth(p.pid)) : '') }), chartTools),
+      el('div', { class: 'chart-box big-chart' }, el('canvas', { id: 'detail-chart', role: 'img', 'aria-label': p.label + ' 일별 그래프' }))),
+    el('h2', { text: '최근 14일 데이터' }),
+    el('div', { class: 'card' }, table),
+    el('h2', { text: '영상' }),
+    videoList(state.data.videos.filter((v) => v.pid === p.pid),
+      '아직 등록된 영상이 없습니다. 시트의 "영상목록" 탭에 이 제품(' + p.label + ')의 틱톡 영상 링크를 추가하면 여기에 보입니다.'));
+  drawProductChart(p);
+}
+function drawProductChart(p) {
+  const last = latestOf(p.pid);
+  if (!last) return;
+  const animate = state.animatePid === p.pid; state.animatePid = null;
+  if (state.range === 'month') { const r = daysFor(last, 'month', p.pid); comboChart('detail-chart', p, r.days, r.labels, null, animate); return; }
+  const days = Array.from({ length: state.range }, (_, i) => addDays(last, -(state.range - 1 - i)));
+  comboChart('detail-chart', p, days, days.map(md), null, animate);
+}
+
+// ===== 영상 =====
+function videoCard(v) {
+  const p = product(v.pid);
+  let url = null;
+  try { url = new URL(v.url); } catch (e) { url = null; }
+  const ok = url && url.protocol === 'https:';
+  const id = ok && /(^|\.)tiktok\.com$/.test(url.hostname) ? (url.pathname.match(/\/video\/(\d+)/) || [])[1] : null;
+  const media = id
+    ? el('iframe', { src: 'https://www.tiktok.com/player/v1/' + id + '?description=1&music_info=0', loading: 'lazy',
+                     allow: 'fullscreen; encrypted-media; picture-in-picture', title: '틱톡 영상 ' + id })
+    : ok ? el('a', { class: 'link', href: url.href, target: '_blank', rel: 'noopener', text: '영상 열기 ↗ ' + url.href })
+         : el('div', { class: 'link', text: '링크 형식 확인 필요: ' + v.url });
+  return el('figure', { class: 'video' }, media,
+    el('figcaption', { class: 'cap' },
+      el('div', {}, el('b', { text: v.creator ? '@' + v.creator.replace(/^@/, '') : '크리에이터 미입력' })),
+      el('div', { text: [p ? p.label : '', v.date].filter(Boolean).join(' · ') }),
+      v.memo ? el('div', { text: v.memo }) : null));
+}
+function videoList(list, emptyText) {
+  const sorted = list.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  return sorted.length ? el('div', { class: 'videos' }, sorted.map(videoCard)) : el('div', { class: 'empty', text: emptyText });
+}
+
+// ===== 시작 =====
+function start(data) {
+  state.data = data;
+  const lasts = [...new Set(data.products.map((p) => latestOf(p.pid)).filter(Boolean))].sort();
+  document.getElementById('asof').textContent = '최근 데이터 ' + (lasts.length ? lasts.join(' / ') : '없음') + ' · 불러온 시각 ' + data.generatedAt;
+  document.getElementById('view').setAttribute('tabindex', '-1');
+  document.getElementById('back').addEventListener('click', goBack);
+  document.getElementById('admin-btn').addEventListener('click', goAdmin);
+  document.getElementById('update-btn').addEventListener('click', startUpdate);
+  if (updateBusy(data.update && data.update.request)) state.watching = data.update.request.id;
+  renderStatus(data.update);
+  document.querySelectorAll('input[name=period]').forEach((i) => i.addEventListener('change', () => {
+    state.period = i.value === 'month' ? 'month' : Number(i.value); show(state.pid, state.view);
+  }));
+  // 브라우저 뒤로/앞으로 가기
+  google.script.history.setChangeHandler((e) => { const r = routeOf(e.location); show(r.pid, r.view); });
+  // 제품 주소(?product=PID)나 관리자 주소(?view=admin)로 바로 들어온 경우
+  google.script.url.getLocation((loc) => { const r = routeOf(loc); show(r.pid, r.view); });
+}
+
+function fail(err) {
+  const box = document.getElementById('error');
+  box.hidden = false;
+  box.textContent = '데이터를 불러오지 못했습니다: ' + (err && err.message ? err.message : err);
+  document.getElementById('asof').textContent = '불러오기 실패';
+  document.getElementById('view').replaceChildren();
+}
+
+google.script.run.withSuccessHandler(start).withFailureHandler(fail).getDashboardData();
+</script>
+</body>
+</html>

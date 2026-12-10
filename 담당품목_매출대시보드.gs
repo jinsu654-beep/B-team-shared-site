@@ -1,0 +1,1529 @@
+/*
+ * 담당품목 매출 대시보드 (구글 시트 + 앱스 스크립트)
+ * 담당품목_매출대시보드_PRD.md 반영본
+ *
+ * ▷ 사용법: 이 코드 전체를 복사해 Apps Script 편집기에 붙여넣고 저장하세요.
+ *   시트로 돌아가 새로고침하면 상단에 '매출 대시보드' 메뉴가 생깁니다.
+ *   메뉴 → ① 최초 설정 을 한 번 누르면 탭·제품목록·대시보드·자동 점검이 스스로 만들어집니다.
+ *   그다음 '배포 → 새 배포 → 웹 앱'으로 배포하면, 틱톡샵에서 모은 일별 데이터가 이 시트로 들어옵니다.
+ *
+ * ※ 담당 제품 목록의 기준은 시트의 '제품목록' 탭입니다. 제품 추가·제외는 대시보드 사이트의 '관리자' 페이지에서 합니다.
+ *   (아래 SEED_PRODUCTS 는 제품목록 탭이 비어 있을 때 처음 한 번 채우는 값)
+ * ※ 제품별 탭에는 그 제품의 일별 표·차트를 채웁니다. 그 밖의 기존 탭은 건드리지 않습니다.
+ */
+
+// ===== 설정 =====================================================
+
+// 처음 제품목록: 국가 / 팀에서 부르는 제품명 / 틱톡샵 제품 ID(PID) / 제품별 탭 이름
+var SEED_PRODUCTS = [
+  { country: 'US', name: '다크서클 커버 아이크림',  pid: '1729718097057910811', tab: '다크서클 커버 아이크림US' },
+  { country: 'UK', name: '다크서클 커버 아이크림',  pid: '1729773554625976498', tab: '다크서클 커버 아이크림UK' },
+  { country: 'DE', name: '다크서클 커버 아이크림',  pid: '1729855314355067149', tab: '다크서클 커버 아이크림DE' },
+  { country: 'US', name: 'TX크림(미국)',           pid: '1729717561093951515', tab: 'TX크림US' },
+  { country: 'DE', name: 'TX크림(독일)',           pid: '1729795676628097293', tab: 'TX크림DE' },
+  { country: 'US', name: 'TXA&코직 7종번들(미국)', pid: '1732630893397315611', tab: 'TXA&코직 7종번들US' },
+  { country: 'UK', name: '코직 5종번들(영국)',     pid: '1729882306526746802', tab: '코직 5종번들UK' },
+  { country: 'UK', name: '코직 3종번들(영국)',     pid: '1729882238561458354', tab: '코직 3종번들UK' },
+  { country: 'DE', name: '필샷 듀오(독일)',        pid: '1729795616842094861', tab: '필샷듀오DE' }
+];
+
+// 나라별 통화 (PRD 예외 2: 통화가 다른 GMV는 더하거나 환산하지 않음)
+var CURRENCY = { US: 'USD', UK: 'GBP', DE: 'EUR' };
+var CURRENCY_SYMBOL = { USD: '$', GBP: '£', EUR: '€' };
+
+// 탭 이름과 헤더 (PRD 2절)
+var RAW_SHEET     = '원본데이터';
+var RAW_HEADERS   = ['날짜', '국가', '제품명', 'PID', '판매수', '비디오', '라이브', 'GMV', '통화', '수집시각'];
+var LIST_SHEET    = '제품목록';
+var LIST_HEADERS  = ['이미지', '국가', '제품명', 'PID', '통화', '표시 이름', '이미지 주소', '틱톡 제품명',
+                     '탭 이름', '상태', '메모', '추가한 사람', '추가일'];
+// 제품 상태: 사용 = 사이트·대시보드에 보임 / 수집 대기 = 관리자가 추가, PC가 가져가길 기다림 / 실패 / 제외
+var STATUS = { ACTIVE: '사용', PENDING: '수집 대기', FAILED: '실패', REMOVED: '제외' };
+var NEW_PRODUCT_DAYS = 90; // 새 제품을 추가하면 처음에 가져올 일수
+// 사이트의 '지금 업데이트' 버튼: 요청을 Script Properties 'UPDATE_REQUEST' 에 두면 수집 PC가 2분마다 확인해 실행
+var UPDATE_STALE_MIN = 30; // 시작했다고 알린 뒤 이 시간 넘게 결과가 없으면 다시 요청을 받을 수 있게 함
+var DASH_SHEET    = '대시보드';
+var SUMMARY_SHEET = '전체요약';
+var LOG_SHEET     = '로그';
+var LOG_HEADERS   = ['시각', '구분', '대상', '내용'];
+// 대시보드 사이트에 보일 영상: 사람이 한 줄씩 추가 (제품은 드롭다운에서 선택)
+var VIDEO_SHEET   = '영상목록';
+var VIDEO_HEADERS = ['등록일', '제품', '영상 링크', '크리에이터', '메모'];
+
+// 자동 점검: 매일 오전 10시(한국 시간)에 데이터가 끊기지 않았는지 확인 (PRD 4절)
+var TRIGGER_HANDLER = 'dailyCheck';
+var TRIGGER_HOUR    = 10;
+var STALE_DAYS      = 3;   // 최근 데이터가 이 일수보다 오래되면 경고
+
+// 자동 수집 확인: PC가 매일 15시에 수집 → 16시에 오늘 데이터가 들어왔는지 보고, 안 들어온 나라가 있으면 메일
+var COLLECT_HOUR  = 15;
+var CHECK_HANDLER = 'collectionCheck';
+var CHECK_HOUR    = 16;
+// 알림 받을 메일 주소. 비워 두면 최초 설정을 한 계정(스크립트 주인)에게 보냄. 예: ['a@brand501.com', 'b@brand501.com']
+var ALERT_EMAILS  = [];
+var COUNTRY_INFO  = {
+  US: { label: '미국', browser: 'Chrome' },
+  UK: { label: '영국', browser: 'Chrome' },
+  DE: { label: '독일', browser: 'Chrome' }
+};
+
+// 동시에 데이터가 두 번 들어올 때 기다리는 시간 (PRD 예외 1)
+var LOCK_WAIT_MS = 30000;
+
+// 대시보드 기간 선택지(최근 N일)
+var PERIODS = [7, 14, 30, 60, 90];
+
+// 제품 이미지: 틱톡샵 제품 커버를 PID로 바로 보여주는 주소
+function imageUrl_(pid) {
+  return 'https://img.kalocdn.com/tiktok.product/' + pid + '/cover.png';
+}
+
+// ===== 메뉴 =====================================================
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('매출 대시보드')
+    .addItem('① 최초 설정', 'menuSetup')
+    .addItem('② 대시보드 다시 만들기', 'menuRebuild')
+    .addSeparator()
+    .addItem('③ 자동 점검 켜기 / 끄기', 'menuToggleAuto')
+    .addItem('④ 수집 연결 정보 보기', 'menuConnection')
+    .addItem('⑤ 문제 진단', 'menuDiagnose')
+    .addItem('⑥ 알림 메일 테스트', 'menuTestAlert')
+    .addToUi();
+}
+
+// ⑥ 알림 메일 테스트: 메일이 실제로 오는지 확인 (처음 한 번은 '메일 보내기' 권한 승인이 필요)
+function menuTestAlert() {
+  ensureTrigger_();
+  var to = alertRecipients_();
+  MailApp.sendEmail({
+    to: to.join(','),
+    subject: '[매출 대시보드] 알림 테스트',
+    body: '자동 수집 알림 메일 테스트입니다.\n\n' +
+      '매일 ' + COLLECT_HOUR + '시 자동 수집 뒤 ' + CHECK_HOUR + '시에 확인해서, 오늘 데이터가 안 들어온 나라가 있으면 이런 메일이 옵니다.\n\n' +
+      '시트: ' + ss_().getUrl()
+  });
+  log_('정보', '알림', '테스트 메일을 보냈습니다: ' + to.join(', '));
+  SpreadsheetApp.getUi().alert('테스트 메일을 보냈습니다.\n받는 사람: ' + to.join(', ') +
+    '\n\n매일 ' + CHECK_HOUR + '시 수집 확인도 켜져 있습니다.');
+}
+
+// ① 최초 설정: 탭·제품목록·대시보드·전체요약·자동 점검·연결 토큰 (여러 번 눌러도 안전)
+function menuSetup() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', ss.getId());
+  ensureAllSheets_();
+  ensureProductList_();
+  ensureVideoSheet_();
+  buildProductTabs_();
+  buildSummary_();
+  buildDashboard_();
+  ensureToken_();
+  var created = ensureTrigger_();
+  log_('정보', '시스템', '최초 설정 완료. 자동 점검 ' + (created ? '등록됨' : '이미 등록되어 있음') + '.');
+  SpreadsheetApp.getUi().alert(
+    '최초 설정 완료',
+    '탭과 대시보드를 만들었고, 매일 오전 10시 자동 점검을 켰습니다.\n\n' +
+    '다음 단계: Apps Script 편집기에서 [배포 → 새 배포 → 웹 앱]으로 배포한 뒤,\n' +
+    '나오는 웹 앱 URL과 [④ 수집 연결 정보 보기]의 토큰을 수집 담당(Claude)에게 전달하세요.',
+    SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+// ② 대시보드 다시 만들기: 제품 목록을 고쳤거나 차트가 망가졌을 때
+function menuRebuild() {
+  ensureAllSheets_();
+  ensureProductList_();
+  ensureVideoSheet_();
+  buildProductTabs_();
+  buildSummary_();
+  buildDashboard_();
+  ensureTrigger_();
+  log_('정보', '시스템', '대시보드와 전체요약을 다시 만들었습니다.');
+  SpreadsheetApp.getActiveSpreadsheet().toast('대시보드와 전체요약을 다시 만들었습니다.', '완료', 5);
+}
+
+// ③ 자동 점검 켜기/끄기
+function menuToggleAuto() {
+  var ui = SpreadsheetApp.getUi();
+  if (hasTrigger_()) {
+    removeTriggers_();
+    log_('정보', '시스템', '자동 점검을 껐습니다.');
+    ui.alert('자동 점검을 껐습니다.\n다시 켜려면 이 메뉴를 한 번 더 누르세요.');
+  } else {
+    ensureTrigger_();
+    log_('정보', '시스템', '자동 점검을 켰습니다. (매일 오전 ' + TRIGGER_HOUR + '시 점검, ' + CHECK_HOUR + '시 수집 확인)');
+    ui.alert('자동 점검을 켰습니다.\n매일 오전 ' + TRIGGER_HOUR + '시에 데이터가 끊기지 않았는지 보고,\n' +
+      CHECK_HOUR + '시에 오늘 자동 수집이 됐는지 확인해 안 됐으면 메일을 보냅니다.');
+  }
+}
+
+// ④ 수집 연결 정보: 토큰을 복사하기 쉽게 보여줌
+function menuConnection() {
+  var token = ensureToken_();
+  var html = HtmlService.createHtmlOutput(
+    '<div style="font-family:sans-serif;font-size:13px;line-height:1.6">' +
+    '<p><b>수집 토큰</b> (수집 담당에게 전달)</p>' +
+    '<input style="width:100%;font-size:13px;padding:6px" readonly onclick="this.select()" value="' + token + '">' +
+    '<p style="margin-top:14px"><b>웹 앱 URL</b>은 Apps Script 편집기의 [배포 → 배포 관리]에서 복사하세요. ' +
+    '주소가 <code>/exec</code>로 끝나야 합니다.</p>' +
+    '<p style="color:#666">토큰이 새어 나갔다고 생각되면 편집기에서 <code>resetToken</code> 함수를 한 번 실행하면 새 토큰으로 바뀝니다.</p>' +
+    '</div>').setWidth(460).setHeight(240);
+  SpreadsheetApp.getUi().showModalDialog(html, '수집 연결 정보');
+}
+
+// ⑤ 문제 진단: 탭·자동 점검·토큰·제품별 최신 날짜를 보여줌
+function menuDiagnose() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var lines = [];
+  [RAW_SHEET, LIST_SHEET, DASH_SHEET, SUMMARY_SHEET, LOG_SHEET].forEach(function (name) {
+    lines.push('· ' + name + ' 탭: ' + (ss.getSheetByName(name) ? '있음' : '없음'));
+  });
+  lines.push('· 자동 점검(오전 ' + TRIGGER_HOUR + '시): ' + (hasHandler_(TRIGGER_HANDLER) ? '켜짐' : '꺼짐'));
+  lines.push('· 수집 확인·메일(' + CHECK_HOUR + '시): ' + (hasHandler_(CHECK_HANDLER) ? '켜짐' : '꺼짐') + ' → ' + alertRecipients_().join(', '));
+  var lastC = lastCollectedByCountry_();
+  var tzD = ss.getSpreadsheetTimeZone();
+  Object.keys(COUNTRY_INFO).forEach(function (c) {
+    lines.push('  ' + COUNTRY_INFO[c].label + '(' + COUNTRY_INFO[c].browser + ') 마지막 수집: ' +
+      (lastC[c] ? Utilities.formatDate(lastC[c], tzD, 'yyyy-MM-dd HH:mm') : '없음'));
+  });
+  lines.push('· 수집 토큰: ' + (PropertiesService.getScriptProperties().getProperty('TOKEN') ? '있음' : '없음'));
+  lines.push('· 시트 시간대: ' + ss.getSpreadsheetTimeZone());
+
+  var latest = latestByPid_();
+  var raw = ss.getSheetByName(RAW_SHEET);
+  lines.push('· 원본데이터 줄 수: ' + (raw ? Math.max(0, raw.getLastRow() - 1) : 0));
+  lines.push('');
+  lines.push('· 관리자: ' + adminEmails_().join(', '));
+  var poll = PropertiesService.getScriptProperties().getProperty('LAST_POLL');
+  lines.push('· 수집 PC 마지막 확인: ' + (poll ? Utilities.formatDate(new Date(poll), tzD, 'yyyy-MM-dd HH:mm') : '없음'));
+  lines.push('');
+  lines.push('제품별 최근 데이터 날짜:');
+  products_().forEach(function (p) {
+    var d = latest[p.pid];
+    lines.push('  ' + label_(p) + ': ' + (d ? d + (isStale_(d) ? '  ← 오래됨' : '') : '아직 없음'));
+  });
+  var msg = lines.join('\n');
+  log_('정보', '시스템', '문제 진단 실행:\n' + msg);
+  SpreadsheetApp.getUi().alert('문제 진단 결과', msg, SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+// 편집기에서 직접 실행: 토큰을 새로 만듦 (이전 토큰은 더 이상 통하지 않음)
+function resetToken() {
+  PropertiesService.getScriptProperties().deleteProperty('TOKEN');
+  var t = ensureToken_();
+  log_('정보', '시스템', '수집 토큰을 새로 만들었습니다.');
+  Logger.log('새 토큰: ' + t);
+}
+
+// ===== 데이터 받는 곳 (웹 앱) ====================================
+
+// 대시보드 사이트: 웹 앱 주소를 열면 Dashboard.html 화면이 보임.
+// 회사(시트 주인과 같은 도메인) 계정으로 로그인한 사람에게만 화면을 보여 줌.
+// 데이터 받는 배포('모든 사용자')로 로그인 없이 열면 안내 문구만 나옴.
+function doGet() {
+  if (!sameDomain_(viewerEmail_())) {
+    return json_({ ok: true, message: '담당품목 매출 대시보드 수집 주소입니다. 데이터는 POST로 보내야 합니다.' });
+  }
+  return HtmlService.createHtmlOutputFromFile('Dashboard')
+    .setTitle('담당품목 매출 대시보드')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+// 사이트가 부르는 함수: 제품·일별 수치·영상 목록 (최근 180일, 금액은 나라별 통화 그대로)
+function getDashboardData() {
+  var viewer = requireCompany_();
+  var PRODUCTS = products_();
+  var ss = ss_();
+  var tz = ss.getSpreadsheetTimeZone();
+  var since = Utilities.formatDate(new Date(Date.now() - 180 * 86400000), tz, 'yyyy-MM-dd');
+  var num = function (v) { return typeof v === 'number' && isFinite(v) ? v : null; };
+
+  var rows = {};
+  PRODUCTS.forEach(function (p) { rows[p.pid] = []; });
+  var raw = ss.getSheetByName(RAW_SHEET);
+  if (raw && raw.getLastRow() > 1) {
+    raw.getRange(2, 1, raw.getLastRow() - 1, 8).getValues().forEach(function (r) {
+      var pid = String(r[3]);
+      var day = dayKey_(r[0], tz);
+      if (!rows[pid] || day < since) return;
+      rows[pid].push([day, num(r[4]), num(r[5]), num(r[6]), num(r[7])]);
+    });
+  }
+  Object.keys(rows).forEach(function (pid) { rows[pid].sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }); });
+
+  var byLabel = {};
+  allProducts_().forEach(function (p) { byLabel[label_(p)] = p.pid; });
+  var videos = [];
+  var vs = ss.getSheetByName(VIDEO_SHEET);
+  if (vs && vs.getLastRow() > 1) {
+    vs.getRange(2, 1, vs.getLastRow() - 1, VIDEO_HEADERS.length).getValues().forEach(function (r) {
+      var url = String(r[2] || '').trim();
+      if (!url) return;
+      videos.push({
+        date: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0] || ''),
+        pid: byLabel[String(r[1])] || '',
+        url: url,
+        creator: String(r[3] || ''),
+        memo: String(r[4] || '')
+      });
+    });
+  }
+
+  return {
+    products: PRODUCTS.map(function (p) {
+      return { pid: p.pid, country: p.country, name: p.name, label: label_(p), currency: CURRENCY[p.country],
+               image: p.image || imageUrl_(p.pid), title: p.title || '' };
+    }),
+    rows: rows,
+    videos: videos,
+    viewer: viewer,
+    isAdmin: isAdmin_(viewer),
+    update: updateStatus_(),
+    generatedAt: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm')
+  };
+}
+
+// ===== '지금 업데이트' 버튼 =======================================
+
+function readJsonProp_(key) {
+  var raw = PropertiesService.getScriptProperties().getProperty(key);
+  try { return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+}
+function writeJsonProp_(key, obj) {
+  PropertiesService.getScriptProperties().setProperty(key, JSON.stringify(obj));
+}
+
+// 사이트에 보일 상태: 지금 요청(있으면), 나라별 마지막 수집 결과, 수집 PC 마지막 확인
+function updateStatus_() {
+  var poll = PropertiesService.getScriptProperties().getProperty('LAST_POLL');
+  return {
+    request: readJsonProp_('UPDATE_REQUEST'),
+    collect: readJsonProp_('COLLECT_STATUS') || {},
+    login: readJsonProp_('LOGIN_REQUESTS') || {},
+    accounts: readJsonProp_('LOGIN_ACCOUNTS') || {},
+    lastPollMinutes: poll ? Math.round((Date.now() - new Date(poll).getTime()) / 60000) : null
+  };
+}
+
+function isUpdateBusy_(req) {
+  if (!req || req.status === 'done') return false;
+  var since = new Date(req.startedAt || req.at).getTime();
+  return Date.now() - since < UPDATE_STALE_MIN * 60000;
+}
+
+// 버튼: 회사 계정이면 누구나. 이미 진행 중이면 새로 만들지 않고 지금 상태를 돌려줌
+function requestUpdate() {
+  var me = requireCompany_();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 눌러 주세요.');
+  try {
+    var cur = readJsonProp_('UPDATE_REQUEST');
+    if (!isUpdateBusy_(cur)) {
+      var countries = [];
+      products_().forEach(function (p) { if (countries.indexOf(p.country) < 0) countries.push(p.country); });
+      writeJsonProp_('UPDATE_REQUEST', { id: Utilities.getUuid(), at: new Date().toISOString(), by: me, countries: countries, status: 'requested' });
+      log_('정보', '업데이트', me + ' — 지금 업데이트 요청 (' + countries.join(', ') + ')');
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  return updateStatus_();
+}
+
+// '로그인 창 열기' 버튼: 수집 PC가 2분 안에 그 나라 로그인 창을 띄움 (로그인은 PC 앞에서 사람이 직접)
+// mode 'auto' = '사이트에서 로그인' (관리자만): PC가 브라우저에 저장된 비밀번호로 로그인하고, 인증번호는 사이트에서 입력
+var LOGIN_ACTIVE = /^(requested|opened|signing|needCode|codeSent|needPc|updating)$/;
+function requestLogin(country, mode) {
+  var me = requireCompany_();
+  country = String(country || '').toUpperCase();
+  mode = mode === 'auto' ? 'auto' : 'window';
+  if (mode === 'auto' && !isAdmin_(me)) throw new Error('사이트에서 로그인은 관리자만 할 수 있습니다.');
+  if (!COUNTRY_INFO[country]) throw new Error('나라를 알 수 없습니다: ' + country);
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 눌러 주세요.');
+  try {
+    var all = readJsonProp_('LOGIN_REQUESTS') || {};
+    var cur = all[country];
+    var active = cur && LOGIN_ACTIVE.test(cur.status) && Date.now() - new Date(cur.at).getTime() < 25 * 60000;
+    if (!active) {
+      all[country] = { id: Utilities.getUuid(), at: new Date().toISOString(), by: me, status: 'requested', mode: mode };
+      writeJsonProp_('LOGIN_REQUESTS', all);
+      log_('정보', '로그인', me + ' — ' + COUNTRY_INFO[country].label + '(' + COUNTRY_INFO[country].browser + ') ' +
+        (mode === 'auto' ? '사이트에서 로그인 요청' : '로그인 창 열기 요청'));
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  return updateStatus_();
+}
+
+function getUpdateStatus() {
+  requireCompany_();
+  return updateStatus_();
+}
+
+// PC가 수집을 끝내고 보내는 결과 { id?, kind, regions: { US: {ok, through, error, ...} } }
+function saveRunReport_(b) {
+  var status = readJsonProp_('COLLECT_STATUS') || {};
+  var at = new Date().toISOString();
+  Object.keys(b.regions || {}).forEach(function (c) {
+    if (!COUNTRY_INFO[c]) return;
+    var r = b.regions[c];
+    if (r.account) saveAccount_(c, r.account);
+    status[c] = { at: at, ok: !!r.ok, through: r.through || (status[c] && status[c].through) || '', error: r.ok ? '' : String(r.error || '').slice(0, 300),
+                  lastOkAt: r.ok ? at : (status[c] && status[c].lastOkAt) || '' };
+  });
+  writeJsonProp_('COLLECT_STATUS', status);
+  var req = readJsonProp_('UPDATE_REQUEST');
+  if (req && b.id && req.id === b.id) {
+    req.status = 'done';
+    req.finishedAt = at;
+    req.result = b.regions || {};
+    writeJsonProp_('UPDATE_REQUEST', req);
+  }
+  return { ok: true };
+}
+
+// 수집 프로그램(PC)이 보내는 요청. 모두 token 이 맞아야 함.
+//   { rows: [{day, pid, units, videos, lives, gmv}], products: [{pid, title}] }  → 일별 수치 저장
+//   { action: 'products' }  → 매일 수집할 제품(상태 '사용')
+//   { action: 'pending' }   → 관리자가 추가해 '수집 대기'인 제품
+//   { action: 'done', pid, ok, title, error } → 새 제품 수집 결과 (성공이면 탭 만들고 사이트에 표시)
+function doPost(e) {
+  try {
+    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var token = PropertiesService.getScriptProperties().getProperty('TOKEN');
+    if (!token || body.token !== token) {
+      log_('경고', '수집', '토큰이 맞지 않는 요청을 거절했습니다.');
+      return json_({ ok: false, error: '토큰이 맞지 않습니다.' });
+    }
+    if (body.action === 'products') {
+      return json_({ ok: true, products: products_().map(function (p) { return { pid: p.pid, country: p.country }; }) });
+    }
+    if (body.action === 'pending') {
+      PropertiesService.getScriptProperties().setProperty('LAST_POLL', new Date().toISOString());
+      try { syncTriggerHours_(); } catch (err) { log_('경고', '시스템', '자동 점검 시각 변경 실패: ' + err); }
+      var req = readJsonProp_('UPDATE_REQUEST');
+      var offer = req && req.status !== 'done' && (req.status === 'requested' || !isUpdateBusy_(req)) ? req : null;
+      var lr = readJsonProp_('LOGIN_REQUESTS') || {};
+      var logins = Object.keys(lr).filter(function (c) { return lr[c].status === 'requested'; })
+        .map(function (c) { return { country: c, id: lr[c].id, by: lr[c].by, mode: lr[c].mode || 'window' }; });
+      return json_({ ok: true, days: NEW_PRODUCT_DAYS, update: offer, logins: logins, pending: allProducts_().filter(function (p) { return p.status === STATUS.PENDING; })
+        .map(function (p) { return { pid: p.pid, country: p.country, name: p.name }; }) });
+    }
+    if (body.action === 'loginStatus') {
+      var lockL = LockService.getScriptLock();
+      if (!lockL.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
+      try {
+        var lm = readJsonProp_('LOGIN_REQUESTS') || {};
+        var e0 = lm[body.country];
+        if (body.account) saveAccount_(body.country, body.account);
+        if (body.shot) saveLoginShot_(body.country, String(body.shot));
+        if (e0 && e0.id === body.id) {
+          // 화면 캡처만 보낸 경우(status 없음)는 상태를 바꾸지 않음
+          if (!body.status) {
+            if (body.shot) { e0.shotAt = new Date().toISOString(); writeJsonProp_('LOGIN_REQUESTS', lm); }
+            return json_({ ok: true });
+          }
+          e0.status = String(body.status || '');
+          e0.error = String(body.error || '').slice(0, 300);
+          e0.hint = String(body.hint || '').slice(0, 200);
+          e0.shotAt = body.shot ? new Date().toISOString() : (e0.shotAt || '');
+          e0[e0.status + 'At'] = new Date().toISOString();
+          writeJsonProp_('LOGIN_REQUESTS', lm);
+          if (e0.status === 'done' || e0.status === 'failed') {
+            log_(e0.status === 'done' ? '정보' : '경고', '로그인', (COUNTRY_INFO[body.country] || {}).label + ' 로그인 ' + (e0.status === 'done' ? '완료 후 업데이트함' : '실패: ' + e0.error));
+          }
+        }
+        return json_({ ok: true });
+      } finally {
+        lockL.releaseLock();
+      }
+    }
+    // 사이트에서 입력한 인증번호를 PC가 가져감 (한 번 가져가면 지움)
+    if (body.action === 'loginCode') {
+      var cache = CacheService.getScriptCache();
+      var code = body.id ? cache.get('LOGIN_CODE_' + body.id) : null;
+      if (code) cache.remove('LOGIN_CODE_' + body.id);
+      return json_({ ok: true, code: code || '' });
+    }
+    if (body.action === 'updateStarted') {
+      var r0 = readJsonProp_('UPDATE_REQUEST');
+      if (r0 && r0.id === body.id) { r0.status = 'started'; r0.startedAt = new Date().toISOString(); writeJsonProp_('UPDATE_REQUEST', r0); }
+      return json_({ ok: true });
+    }
+    if (body.action === 'runReport') {
+      var lockR = LockService.getScriptLock();
+      if (!lockR.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
+      try {
+        return json_(saveRunReport_(body));
+      } finally {
+        lockR.releaseLock();
+      }
+    }
+    if (body.action === 'done') {
+      var lockD = LockService.getScriptLock();
+      if (!lockD.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
+      try {
+        return json_(finishCollection_(body));
+      } finally {
+        lockD.releaseLock();
+      }
+    }
+    // PRD 예외 1: 다른 저장이 진행 중이면 잠시 기다렸다가 처리
+    var lock = LockService.getScriptLock();
+    if (!lock.tryLock(LOCK_WAIT_MS)) {
+      log_('경고', '수집', '다른 저장이 끝나지 않아 이번 요청을 처리하지 못했습니다. 수집 프로그램이 다시 보냅니다.');
+      return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다. 잠시 후 다시 보내 주세요.' });
+    }
+    var result;
+    try {
+      ensureAllSheets_();
+      result = upsertRows_(body.rows || []);
+      if (body.products && body.products.length) updateTitles_(body.products);
+    } finally {
+      lock.releaseLock();
+    }
+    log_('정보', '수집', '저장 완료: 새 줄 ' + result.inserted + ', 갱신 ' + result.updated +
+      (result.skipped ? ', 건너뜀 ' + result.skipped : '') + ' (전체 ' + result.total + '줄)');
+    return json_(Object.assign({ ok: true }, result));
+  } catch (err) {
+    // PRD 예외 7: 모든 오류는 로그 탭에
+    log_('오류', '수집', String(err && err.message ? err.message : err));
+    return json_({ ok: false, error: String(err && err.message ? err.message : err) });
+  }
+}
+
+// ===== 자동 점검 (트리거) ========================================
+
+// 매일 오전 10시: 제품별로 데이터가 끊기지 않았는지 확인해 로그에 남김
+function dailyCheck() {
+  ensureAllSheets_();
+  var latest = latestByPid_();
+  var stale = [];
+  products_().forEach(function (p) {
+    var d = latest[p.pid];
+    if (!d || isStale_(d)) stale.push(label_(p) + '(' + (d || '없음') + ')');
+  });
+  if (stale.length) {
+    log_('경고', '자동 점검', STALE_DAYS + '일 넘게 새 데이터가 없는 제품: ' + stale.join(', ') + ' — 틱톡샵 수집을 확인하세요.');
+  } else {
+    log_('정보', '자동 점검', '모든 제품 데이터가 최신입니다.');
+  }
+}
+
+// ===== 저장 로직 =================================================
+
+// 날짜+PID가 같으면 덮어쓰고(PRD 예외 4), 없으면 새 줄 추가. 날짜순·제품순으로 정렬해 저장.
+function upsertRows_(rows) {
+  var ss = ss_();
+  var tz = ss.getSpreadsheetTimeZone();
+  var sheet = getOrCreateSheet_(RAW_SHEET, RAW_HEADERS);
+  formatRawSheet_(sheet);
+
+  // 사용 중이거나 수집 대기 중인 제품만 받음 (제외된 제품의 데이터는 더 쌓지 않음)
+  var byPid = {};
+  var order = {};
+  allProducts_().forEach(function (p, i) {
+    order[p.pid] = i;
+    if (p.status !== STATUS.REMOVED) byPid[p.pid] = p;
+  });
+
+  var last = sheet.getLastRow();
+  var data = last > 1 ? sheet.getRange(2, 1, last - 1, RAW_HEADERS.length).getValues() : [];
+  var index = {};
+  data.forEach(function (r, i) { index[dayKey_(r[0], tz) + '|' + String(r[3])] = i; });
+
+  var now = new Date();
+  var inserted = 0, updated = 0, skipped = 0;
+  var names = ['판매수', '비디오', '라이브', 'GMV'];
+
+  rows.forEach(function (x) {
+    var pid = String(x.pid || '').trim();
+    var p = byPid[pid];
+    if (!p) {
+      log_('경고', pid || '(PID 없음)', '제품목록에 없거나 제외된 PID라 저장하지 않았습니다.');
+      skipped++;
+      return;
+    }
+    var day = String(x.day || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      log_('경고', label_(p), '날짜 형식이 이상해 건너뜀: ' + day);
+      skipped++;
+      return;
+    }
+    // PRD 예외 3: 한 항목이 비어도 나머지는 저장, 빈 항목만 로그
+    var missing = [];
+    var vals = ['units', 'videos', 'lives', 'gmv'].map(function (k, j) {
+      var v = x[k];
+      if (v === null || v === undefined || v === '' || !isFinite(Number(v))) {
+        missing.push(names[j]);
+        return '';
+      }
+      return Number(v);
+    });
+    if (missing.length) log_('경고', label_(p), day + ' 일부 값 없음: ' + missing.join(', '));
+
+    var row = [Utilities.parseDate(day, tz, 'yyyy-MM-dd'), p.country, p.name || pid, pid,
+               vals[0], vals[1], vals[2], vals[3], CURRENCY[p.country], now];
+    var key = day + '|' + pid;
+    if (index.hasOwnProperty(key)) {
+      data[index[key]] = row;
+      updated++;
+    } else {
+      index[key] = data.length;
+      data.push(row);
+      inserted++;
+    }
+  });
+
+  data.sort(function (a, b) {
+    var da = a[0] instanceof Date ? a[0].getTime() : 0;
+    var db = b[0] instanceof Date ? b[0].getTime() : 0;
+    if (da !== db) return da - db;
+    return (order[String(a[3])] || 0) - (order[String(b[3])] || 0);
+  });
+  if (data.length) sheet.getRange(2, 1, data.length, RAW_HEADERS.length).setValues(data);
+  return { inserted: inserted, updated: updated, skipped: skipped, total: data.length };
+}
+
+// 틱톡샵 공식 제품명을 제품목록 탭에 기록
+function updateTitles_(products) {
+  var sheet = getOrCreateSheet_(LIST_SHEET, LIST_HEADERS);
+  var last = sheet.getLastRow();
+  if (last < 2) return;
+  var pids = sheet.getRange(2, 4, last - 1, 1).getValues().map(function (r) { return String(r[0]); });
+  products.forEach(function (x) {
+    var i = pids.indexOf(String(x.pid));
+    if (i >= 0 && x.title) sheet.getRange(i + 2, 8).setValue(String(x.title));
+  });
+  _productsCache = null;
+}
+
+// ===== 제품목록 (시트가 기준) ======================================
+
+var _productsCache = null;
+
+// 제품목록 탭의 모든 제품 (상태 무관). 각 항목: { row, country, name, pid, tab, status, note, title, image, addedBy, addedAt }
+function allProducts_() {
+  if (_productsCache) return _productsCache;
+  var sheet = ss_().getSheetByName(LIST_SHEET);
+  var out = [];
+  if (sheet && sheet.getLastRow() > 1) {
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, LIST_HEADERS.length).getValues().forEach(function (r, i) {
+      var pid = String(r[3] || '').trim();
+      var country = String(r[1] || '').trim();
+      if (!pid || !COUNTRY_INFO[country]) return;
+      out.push({ row: i + 2, country: country, name: String(r[2] || ''), pid: pid, image: String(r[6] || ''), title: String(r[7] || ''),
+                 tab: String(r[8] || ''), status: String(r[9] || STATUS.ACTIVE), note: String(r[10] || ''),
+                 addedBy: String(r[11] || ''), addedAt: r[12] });
+    });
+  }
+  _productsCache = out;
+  return out;
+}
+
+// 사이트·대시보드·매일 수집에 쓰는 제품 (상태 '사용')
+function products_() {
+  return allProducts_().filter(function (p) { return p.status === STATUS.ACTIVE; });
+}
+
+// 제품목록 탭 준비: 비어 있으면 SEED_PRODUCTS 로 채우고, 새로 생긴 열(탭 이름·상태 …)을 채움
+function ensureProductList_() {
+  var sheet = getOrCreateSheet_(LIST_SHEET, LIST_HEADERS);
+  sheet.getRange(1, 1, 1, LIST_HEADERS.length).setValues([LIST_HEADERS]).setFontWeight('bold').setBackground('#f1f3f4');
+  if (sheet.getLastRow() < 2) {
+    var n = SEED_PRODUCTS.length;
+    sheet.getRange(2, 4, n, 1).setNumberFormat('@');
+    sheet.getRange(2, 1, n, LIST_HEADERS.length).setValues(SEED_PRODUCTS.map(function (p) {
+      return ['', p.country, p.name, p.pid, CURRENCY[p.country], label_(p), imageUrl_(p.pid), '', p.tab, STATUS.ACTIVE, '', '', ''];
+    }));
+  }
+  var seedTab = {};
+  SEED_PRODUCTS.forEach(function (p) { seedTab[p.pid] = p.tab; });
+  var last = sheet.getLastRow();
+  var vals = sheet.getRange(2, 1, last - 1, LIST_HEADERS.length).getValues();
+  vals.forEach(function (r, i) {
+    var pid = String(r[3] || '');
+    if (!pid) return;
+    if (!r[8]) sheet.getRange(i + 2, 9).setValue(seedTab[pid] || tabNameFor_({ name: String(r[2] || pid), country: String(r[1]) }));
+    if (!r[9]) sheet.getRange(i + 2, 10).setValue(STATUS.ACTIVE);
+  });
+  _productsCache = null;
+  refreshProductRows_();
+  sheet.setColumnWidth(1, 80);
+  sheet.setColumnWidth(6, 220);
+  sheet.setColumnWidth(7, 320);
+  sheet.setColumnWidth(9, 180);
+  sheet.setColumnWidth(11, 260);
+}
+
+// 각 줄의 이미지 수식·통화·표시 이름·기본 이미지 주소를 맞춤
+function refreshProductRows_() {
+  var sheet = ss_().getSheetByName(LIST_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return;
+  var n = sheet.getLastRow() - 1;
+  sheet.getRange(2, 4, n, 1).setNumberFormat('@');
+  var vals = sheet.getRange(2, 1, n, LIST_HEADERS.length).getValues();
+  vals.forEach(function (r, i) {
+    var row = i + 2;
+    var p = { country: String(r[1]), name: String(r[2] || r[3]), pid: String(r[3]) };
+    if (!p.pid) return;
+    if (!r[6]) sheet.getRange(row, 7).setValue(imageUrl_(p.pid));
+    sheet.getRange(row, 5).setValue(CURRENCY[p.country] || '');
+    sheet.getRange(row, 6).setValue(label_(p));
+    sheet.getRange(row, 1).setFormula('=IF(G' + row + '="", "", IMAGE(G' + row + '))');
+  });
+  sheet.setRowHeights(2, n, 64);
+  _productsCache = null;
+}
+
+function setProductFields_(p, fields) {
+  var sheet = ss_().getSheetByName(LIST_SHEET);
+  var col = { name: 3, title: 8, tab: 9, status: 10, note: 11, addedBy: 12, addedAt: 13 };
+  Object.keys(fields).forEach(function (k) { sheet.getRange(p.row, col[k]).setValue(fields[k]); });
+  _productsCache = null;
+}
+
+// 탭 이름: 제품명 + 국가 (예: TX크림US). 시트에서 못 쓰는 글자는 빼고, 겹치면 숫자를 붙임
+function tabNameFor_(p) {
+  var base = String(p.name || p.pid).replace(/[\[\]\*\?:\/\\]/g, '').trim().slice(0, 80) + (p.country || '');
+  var ss = ss_();
+  var name = base, k = 2;
+  while (ss.getSheetByName(name) && name !== p.tab) name = base + ' ' + (k++);
+  return name;
+}
+
+// 틱톡샵 제품명에서 짧은 이름 만들기: "[Dr.Melaxin Official] TXA Cream 50ml, ..." → "TXA Cream 50ml"
+function shortTitle_(title) {
+  var t = String(title || '').replace(/^\s*\[[^\]]*\]\s*/, '');
+  t = t.split(/[|,–-]/)[0].trim();
+  return t.slice(0, 40) || String(title || '').slice(0, 40);
+}
+
+// 새 제품 수집 결과 처리 (PC가 'done'으로 보냄)
+function finishCollection_(b) {
+  _productsCache = null;
+  var p = allProducts_().filter(function (x) { return x.pid === String(b.pid); })[0];
+  if (!p) return { ok: false, error: '제품목록에 없는 PID: ' + b.pid };
+  if (!b.ok) {
+    setProductFields_(p, { status: STATUS.FAILED, note: String(b.error || '알 수 없는 오류').slice(0, 300) });
+    log_('경고', label_(p), '새 제품 수집 실패: ' + b.error);
+    return { ok: true, status: STATUS.FAILED };
+  }
+  var name = p.name || shortTitle_(b.title) || p.pid;
+  var fields = { status: STATUS.ACTIVE, note: '', name: name };
+  if (b.title) fields.title = String(b.title);
+  p.name = name;
+  if (!p.tab || ss_().getSheetByName(p.tab) === null) fields.tab = tabNameFor_(p);
+  setProductFields_(p, fields);
+  refreshProductRows_();
+  p = allProducts_().filter(function (x) { return x.pid === String(b.pid); })[0];
+  buildProductTab_(p);
+  rebuildViews_();
+  log_('정보', label_(p), '새 제품 추가 완료 — 탭 "' + p.tab + '" 만들고 사이트에 표시');
+  return { ok: true, status: STATUS.ACTIVE, tab: p.tab };
+}
+
+// 제품이 바뀐 뒤 요약·대시보드 탭 다시 그리기
+function rebuildViews_() {
+  _productsCache = null;
+  buildSummary_();
+  buildDashboard_();
+  ensureVideoSheet_();
+}
+
+// ===== 탭·헤더 준비 (PRD 예외 6: 없으면 스스로 만듦) ===============
+
+function ensureAllSheets_() {
+  formatRawSheet_(getOrCreateSheet_(RAW_SHEET, RAW_HEADERS));
+  getOrCreateSheet_(LIST_SHEET, LIST_HEADERS);
+  getOrCreateSheet_(LOG_SHEET, LOG_HEADERS);
+  var ss = ss_();
+  if (!ss.getSheetByName(SUMMARY_SHEET)) ss.insertSheet(SUMMARY_SHEET);
+  if (!ss.getSheetByName(DASH_SHEET)) ss.insertSheet(DASH_SHEET);
+}
+
+function getOrCreateSheet_(name, headers) {
+  var ss = ss_();
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) sheet = ss.insertSheet(name);
+  var first = sheet.getRange(1, 1).getValue();
+  if (first === '' || first === null) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#f1f3f4');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+// 원본데이터 칸 형식: PID는 글자로(19자리 숫자가 반올림되지 않게), 날짜·숫자 형식 지정
+function formatRawSheet_(sheet) {
+  var rows = Math.max(sheet.getMaxRows() - 1, 1);
+  sheet.getRange(2, 4, rows, 1).setNumberFormat('@');
+  sheet.getRange(2, 1, rows, 1).setNumberFormat('yyyy-mm-dd');
+  sheet.getRange(2, 5, rows, 3).setNumberFormat('#,##0');
+  sheet.getRange(2, 8, rows, 1).setNumberFormat('#,##0.00');
+  sheet.getRange(2, 10, rows, 1).setNumberFormat('yyyy-mm-dd hh:mm');
+}
+
+// ===== 제품별 탭 (예: 다크서클 커버 아이크림US) ====================
+// 제품마다 한 탭: 이미지, 최근 7·30일 합계, 일별 표(최근 날짜가 위), 차트 3개.
+// 표는 원본데이터에서 그 제품만 골라 보여 주는 수식이라, 데이터가 들어오면 저절로 늘어남.
+
+function buildProductTabs_() {
+  products_().forEach(buildProductTab_);
+}
+
+function buildProductTab_(p) {
+  var ss = ss_();
+  if (!p.tab) return;
+  (function () {
+    var sh = ss.getSheetByName(p.tab) || ss.insertSheet(p.tab);
+    if (sh.isSheetHidden()) sh.showSheet();
+    sh.getCharts().forEach(function (c) { sh.removeChart(c); });
+    sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).breakApart();
+    sh.clear();
+
+    var R = RAW_SHEET + '!';
+    var pidText = '"' + p.pid + '"';
+    sh.setColumnWidth(1, 110);
+    for (var c = 2; c <= 5; c++) sh.setColumnWidth(c, 100);
+
+    sh.getRange('A1:E1').merge().setValue(label_(p)).setFontSize(16).setFontWeight('bold');
+    sh.getRange('A2').setValue('PID');
+    sh.getRange('B2:C2').merge().setNumberFormat('@').setValue(p.pid);
+    sh.getRange('A3').setValue('통화');
+    sh.getRange('B3').setValue(CURRENCY[p.country]);
+    sh.getRange('A4').setValue('최근일');
+    sh.getRange('B4').setFormula('=IFERROR(MAX(FILTER(' + R + '$A$2:$A, ' + R + '$D$2:$D=' + pidText + ')), "")').setNumberFormat('yyyy-mm-dd');
+    sh.getRange('A2:A4').setFontColor('#666666');
+
+    // 7일·30일 합계 (최근일 기준)
+    sh.getRange('A6:E6').setValues([['', '판매수', '비디오', '라이브', 'GMV']]).setFontWeight('bold').setBackground('#f1f3f4');
+    sh.getRange('A7').setValue('최근 7일');
+    sh.getRange('A8').setValue('최근 30일');
+    [['E', 2], ['F', 3], ['G', 4], ['H', 5]].forEach(function (k) {
+      [[7, 7], [8, 30]].forEach(function (w) {
+        sh.getRange(w[0], k[1]).setFormula('=IF($B$4="", "", IFERROR(SUM(FILTER(' + R + '$' + k[0] + '$2:$' + k[0] + ', ' +
+          R + '$D$2:$D=' + pidText + ', ' + R + '$A$2:$A>$B$4-' + w[1] + ', ' + R + '$A$2:$A<=$B$4)), 0))');
+      });
+    });
+    sh.getRange('B7:D8').setNumberFormat('#,##0');
+    sh.getRange('E7:E8').setNumberFormat(CURRENCY_SYMBOL[CURRENCY[p.country]] + '#,##0.00');
+
+    // 제품 이미지
+    sh.getRange('G1:H5').merge().setFormula('=IFERROR(IMAGE(INDEX(' + LIST_SHEET + '!$G$2:$G, MATCH($B$2, ' + LIST_SHEET + '!$D$2:$D, 0))), "")');
+
+    // 일별 표 (최근 날짜가 맨 위)
+    sh.getRange('A10').setValue('일별 데이터').setFontWeight('bold');
+    sh.getRange('A11:E11').setValues([['날짜', '판매수', '비디오', '라이브', 'GMV']]).setFontWeight('bold').setBackground('#f1f3f4');
+    sh.getRange('A12').setFormula('=IFERROR(SORT(FILTER({' + R + '$A$2:$A, ' + R + '$E$2:$H}, ' + R + '$D$2:$D=' + pidText + '), 1, FALSE), "")');
+    sh.getRange('A12:A1000').setNumberFormat('yyyy-mm-dd');
+    sh.getRange('B12:D1000').setNumberFormat('#,##0');
+    sh.getRange('E12:E1000').setNumberFormat(CURRENCY_SYMBOL[CURRENCY[p.country]] + '#,##0.00');
+    sh.setFrozenRows(11);
+
+    // 차트 3개 (표 오른쪽, 고정된 머리 줄 아래에 배치해 겹치지 않게)
+    addChart_(sh, Charts.ChartType.LINE, ['A11:A1000', 'E11:E1000'], 12, 7, '일별 GMV (' + CURRENCY[p.country] + ')', ['#2563eb']);
+    addChart_(sh, Charts.ChartType.COLUMN, ['A11:A1000', 'B11:B1000'], 28, 7, '일별 판매수', ['#16a34a']);
+    addChart_(sh, Charts.ChartType.LINE, ['A11:A1000', 'C11:D1000'], 44, 7, '일별 비디오 · 라이브 수', ['#f59e0b', '#db2777']);
+  })();
+}
+
+// ===== 영상목록 탭 (대시보드 사이트에 보일 영상) ==================
+
+function ensureVideoSheet_() {
+  var sheet = getOrCreateSheet_(VIDEO_SHEET, VIDEO_HEADERS);
+  var rows = Math.max(sheet.getMaxRows() - 1, 1);
+  sheet.getRange(2, 1, rows, 1).setNumberFormat('yyyy-mm-dd');
+  var labels = products_().map(label_);
+  if (labels.length) sheet.getRange(2, 2, rows, 1).setDataValidation(
+    SpreadsheetApp.newDataValidation().requireValueInList(labels, true).setAllowInvalid(true).build());
+  sheet.getRange('C1').setNote('틱톡 영상 주소를 붙여넣으세요.\n예: https://www.tiktok.com/@아이디/video/7123456789012345678');
+  sheet.setColumnWidth(2, 220);
+  sheet.setColumnWidth(3, 420);
+  sheet.setColumnWidth(5, 260);
+}
+
+// ===== 전체요약 탭 ===============================================
+
+function buildSummary_() {
+  var PRODUCTS = products_();
+  var ss = ss_();
+  var sh = ss.getSheetByName(SUMMARY_SHEET) || ss.insertSheet(SUMMARY_SHEET);
+  sh.clear();
+  var headers = ['이미지', '국가', '제품명', '통화', 'PID', '최근일', '최근일 판매수', '최근일 GMV',
+                 '7일 판매수', '7일 비디오', '7일 라이브', '7일 GMV', '30일 GMV', 'GMV 추이(30일)'];
+  sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#f1f3f4').setWrap(true);
+  sh.setFrozenRows(1);
+
+  var n = PRODUCTS.length;
+  if (!n) return;
+  sh.getRange(2, 5, n, 1).setNumberFormat('@');
+  sh.getRange(2, 2, n, 4).setValues(PRODUCTS.map(function (p) { return [p.country, p.name, CURRENCY[p.country], p.pid]; }));
+
+  var R = RAW_SHEET + '!';
+  var A = R + '$A$2:$A', D = R + '$D$2:$D';
+  var col = function (c) { return R + '$' + c + '$2:$' + c; };
+  for (var i = 0; i < n; i++) {
+    var r = i + 2;
+    var pid = '$E' + r, last = '$F' + r;
+    var sumIn = function (c, from) {
+      return '=IF(' + last + '="", "", IFERROR(SUM(FILTER(' + col(c) + ', ' + D + '=' + pid + ', ' +
+        A + '>' + last + '-' + from + ', ' + A + '<=' + last + ')), 0))';
+    };
+    sh.getRange(r, 1).setFormula('=IFERROR(IMAGE(INDEX(' + LIST_SHEET + '!$G$2:$G, MATCH(' + pid + ', ' + LIST_SHEET + '!$D$2:$D, 0))), "")');
+    sh.getRange(r, 6).setFormula('=IFERROR(MAX(FILTER(' + A + ', ' + D + '=' + pid + ')), "")');
+    sh.getRange(r, 7).setFormula(sumIn('E', 1));
+    sh.getRange(r, 8).setFormula(sumIn('H', 1));
+    sh.getRange(r, 9).setFormula(sumIn('E', 7));
+    sh.getRange(r, 10).setFormula(sumIn('F', 7));
+    sh.getRange(r, 11).setFormula(sumIn('G', 7));
+    sh.getRange(r, 12).setFormula(sumIn('H', 7));
+    sh.getRange(r, 13).setFormula(sumIn('H', 30));
+    sh.getRange(r, 14).setFormula('=IF(' + last + '="", "", IFERROR(SPARKLINE(INDEX(SORT(FILTER({' + A + ', ' + col('H') + '}, ' +
+      D + '=' + pid + ', ' + A + '>' + last + '-30), 1, TRUE), 0, 2), {"charttype","line";"color","#2563eb";"linewidth",2}), ""))');
+    // GMV는 그 나라 통화 기호로 표시 (환산하지 않음)
+    var sym = CURRENCY_SYMBOL[CURRENCY[PRODUCTS[i].country]];
+    sh.getRange(r, 8).setNumberFormat(sym + '#,##0.00');
+    sh.getRange(r, 12, 1, 2).setNumberFormat(sym + '#,##0.00');
+  }
+
+  // 통화별 합계 (다른 통화끼리는 더하지 않음)
+  var t = n + 3;
+  sh.getRange(t - 1, 3).setValue('통화별 합계').setFontWeight('bold');
+  ['USD', 'GBP', 'EUR'].forEach(function (cur, k) {
+    var row = t + k;
+    sh.getRange(row, 3).setValue(cur + ' 제품 합계');
+    sh.getRange(row, 4).setValue(cur);
+    [8, 12, 13].forEach(function (c) {
+      var L = String.fromCharCode(64 + c);
+      sh.getRange(row, c).setFormula('=SUMIF($D$2:$D$' + (n + 1) + ', $D' + row + ', ' + L + '$2:' + L + '$' + (n + 1) + ')')
+        .setNumberFormat(CURRENCY_SYMBOL[cur] + '#,##0.00').setFontWeight('bold');
+    });
+    [7, 9, 10, 11].forEach(function (c) {
+      var L = String.fromCharCode(64 + c);
+      sh.getRange(row, c).setFormula('=SUMIF($D$2:$D$' + (n + 1) + ', $D' + row + ', ' + L + '$2:' + L + '$' + (n + 1) + ')')
+        .setNumberFormat('#,##0').setFontWeight('bold');
+    });
+  });
+
+  sh.getRange(2, 6, n, 1).setNumberFormat('yyyy-mm-dd');
+  sh.getRange(2, 7, n, 1).setNumberFormat('#,##0');
+  sh.getRange(2, 9, n, 3).setNumberFormat('#,##0');
+  sh.setRowHeights(2, n, 64);
+  sh.setColumnWidth(1, 80);
+  sh.setColumnWidth(3, 190);
+  sh.setColumnWidth(5, 170);
+  sh.setColumnWidth(14, 160);
+  sh.getRange(2, 1, n, headers.length).setVerticalAlignment('middle');
+}
+
+// ===== 대시보드 탭 ===============================================
+
+function buildDashboard_() {
+  var PRODUCTS = products_();
+  var ss = ss_();
+  var sh = ss.getSheetByName(DASH_SHEET) || ss.insertSheet(DASH_SHEET);
+  sh.getCharts().forEach(function (c) { sh.removeChart(c); });
+  sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).breakApart();
+  sh.clear();
+  sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).clearDataValidations();
+  try { ss.setActiveSheet(sh); ss.moveActiveSheet(1); } catch (e) { /* 웹 앱에서 부를 때는 탭 순서를 건드리지 않음 */ }
+
+  var n = PRODUCTS.length;
+  if (!n) return;
+  sh.setColumnWidth(1, 110);
+  for (var c = 2; c <= 12; c++) sh.setColumnWidth(c, 110);
+  for (var c2 = 13; c2 <= 17; c2++) sh.setColumnWidth(c2, 100);
+
+  sh.getRange('A1:F1').merge().setValue('담당품목 매출 대시보드').setFontSize(18).setFontWeight('bold');
+
+  // 선택 칸
+  sh.getRange('A3').setValue('제품 선택');
+  sh.getRange('A4').setValue('기간 (최근 N일)');
+  sh.getRange('A5').setValue('데이터 기준일');
+  sh.getRange('A6').setValue('통화');
+  sh.getRange('A3:A6').setFontWeight('bold');
+  sh.getRange('C3:F3').merge().setValue(label_(PRODUCTS[0])).setBackground('#fff8e1')
+    .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(PRODUCTS.map(label_), true).setAllowInvalid(false).build());
+  sh.getRange('C4').setValue(30).setBackground('#fff8e1')
+    .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(PERIODS.map(String), true).setAllowInvalid(false).build());
+  sh.getRange('C5').setFormula('=N2').setNumberFormat('yyyy-mm-dd');
+  sh.getRange('C6').setFormula('=N5');
+  sh.getRange('D4').setValue('← 7·14·30·60·90 중 선택').setFontColor('#888888');
+
+  // 계산용 칸 (M1:N5)
+  var L = LIST_SHEET + '!';
+  sh.getRange('M1:M5').setValues([['PID'], ['기준일'], ['시작일'], ['이미지 주소'], ['통화']]).setFontColor('#888888');
+  sh.getRange('N1').setFormula('=IFERROR(INDEX(' + L + '$D$2:$D, MATCH($C$3, ' + L + '$F$2:$F, 0)), "")');
+  sh.getRange('N2').setFormula('=IFERROR(MAX(FILTER(' + RAW_SHEET + '!$A$2:$A, ' + RAW_SHEET + '!$D$2:$D=$N$1)), "")').setNumberFormat('yyyy-mm-dd');
+  sh.getRange('N3').setFormula('=IF($N$2="", "", $N$2-$C$4+1)').setNumberFormat('yyyy-mm-dd');
+  sh.getRange('N4').setFormula('=IFERROR(INDEX(' + L + '$G$2:$G, MATCH($C$3, ' + L + '$F$2:$F, 0)), "")');
+  sh.getRange('N5').setFormula('=IFERROR(INDEX(' + L + '$E$2:$E, MATCH($C$3, ' + L + '$F$2:$F, 0)), "")');
+  sh.getRange('N1:N5').setFontColor('#888888');
+
+  // 제품 이미지
+  sh.getRange('H2:I6').merge().setFormula('=IF($N$4="", "", IMAGE($N$4))');
+  sh.setRowHeights(2, 5, 26);
+
+  // 요약 숫자 (기간 합계 / 최근일)
+  sh.getRange('A9').setValue('기간 합계');
+  sh.getRange('A10').setValue('최근일');
+  sh.getRange('A9:A10').setFontWeight('bold');
+  var kpis = [['B', 'C', '판매수', 'N', '#,##0'], ['D', 'E', '비디오', 'O', '#,##0'],
+              ['F', 'G', '라이브', 'P', '#,##0'], ['H', 'I', null, 'Q', '#,##0.00']];
+  kpis.forEach(function (k) {
+    var lab = sh.getRange(k[0] + '8:' + k[1] + '8').merge();
+    if (k[2]) lab.setValue(k[2]); else lab.setFormula('="GMV ("&$N$5&")"');
+    lab.setFontColor('#666666').setHorizontalAlignment('center');
+    sh.getRange(k[0] + '9:' + k[1] + '9').merge().setFormula('=IFERROR(SUM(' + k[3] + '13:' + k[3] + '), 0)')
+      .setNumberFormat(k[4]).setFontSize(16).setFontWeight('bold').setHorizontalAlignment('center');
+    sh.getRange(k[0] + '10:' + k[1] + '10').merge()
+      .setFormula('=IFERROR(INDEX(' + k[3] + '13:' + k[3] + ', COUNT(M13:M)), "")')
+      .setNumberFormat(k[4]).setHorizontalAlignment('center');
+  });
+  sh.getRange('B8:I10').setBackground('#f8fafc');
+
+  // 일별 데이터 표 (차트 원본) — 선택한 제품·기간만 골라 날짜순으로
+  sh.getRange('M11').setValue('일별 데이터 (차트 원본)').setFontWeight('bold');
+  sh.getRange('M12:Q12').setValues([['날짜', '판매수', '비디오', '라이브', 'GMV']]).setFontWeight('bold').setBackground('#f1f3f4');
+  sh.getRange('M13').setFormula('=IFERROR(SORT(FILTER({' + RAW_SHEET + '!$A$2:$A, ' + RAW_SHEET + '!$E$2:$H}, ' +
+    RAW_SHEET + '!$D$2:$D=$N$1, ' + RAW_SHEET + '!$A$2:$A>=$N$3), 1, TRUE), "")');
+  sh.getRange('M13:M200').setNumberFormat('yyyy-mm-dd');
+  sh.getRange('N13:P200').setNumberFormat('#,##0');
+  sh.getRange('Q13:Q200').setNumberFormat('#,##0.00');
+
+  // 차트 3개: 제품·기간을 바꾸면 표가 바뀌고 차트도 따라 바뀜
+  addChart_(sh, Charts.ChartType.LINE, ['M12:M200', 'Q12:Q200'], 12, 1, '일별 GMV', ['#2563eb']);
+  addChart_(sh, Charts.ChartType.COLUMN, ['M12:M200', 'N12:N200'], 12, 7, '일별 판매수', ['#16a34a']);
+  addChart_(sh, Charts.ChartType.LINE, ['M12:M200', 'O12:P200'], 28, 1, '일별 비디오 · 라이브 수', ['#f59e0b', '#db2777']);
+}
+
+function addChart_(sh, type, ranges, row, col, title, colors) {
+  var b = sh.newChart().setChartType(type);
+  ranges.forEach(function (r) { b.addRange(sh.getRange(r)); });
+  b.setMergeStrategy(Charts.ChartMergeStrategy.MERGE_COLUMNS)
+    .setNumHeaders(1)
+    .setPosition(row, col, 0, 0)
+    .setOption('title', title)
+    .setOption('width', 640)
+    .setOption('height', 300)
+    .setOption('legend', { position: 'bottom' })
+    .setOption('colors', colors);
+  sh.insertChart(b.build());
+}
+
+// ===== 자동 점검 트리거 (PRD 예외 5: 중복 생성 방지) ===============
+
+// 이 스크립트의 자동 실행 2개: 오전 10시 데이터 끊김 점검, 16시 오늘 수집 확인(+메일)
+var MY_TRIGGERS = [[TRIGGER_HANDLER, TRIGGER_HOUR], [CHECK_HANDLER, CHECK_HOUR]];
+
+function hasHandler_(handler) {
+  return ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === handler; });
+}
+
+function hasTrigger_() {
+  return MY_TRIGGERS.some(function (x) { return hasHandler_(x[0]); });
+}
+
+// 없는 것만 만듦 (여러 번 눌러도 중복 없음). 하나라도 새로 만들었으면 true.
+function ensureTrigger_() {
+  var created = false;
+  MY_TRIGGERS.forEach(function (x) {
+    if (hasHandler_(x[0])) return;
+    ScriptApp.newTrigger(x[0]).timeBased().atHour(x[1]).nearMinute(5).everyDays(1).create();
+    created = true;
+  });
+  return created;
+}
+
+// 코드의 시각(*_HOUR)을 바꾸면, 수집 PC가 다음에 연락할 때(2분마다) 켜져 있는 트리거를 새 시각으로 다시 만듦
+function syncTriggerHours_() {
+  var want = MY_TRIGGERS.map(function (x) { return x[0] + '@' + x[1]; }).join(',');
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('TRIGGER_HOURS') === want) return;
+  if (hasTrigger_()) {
+    removeTriggers_();
+    ensureTrigger_();
+    log_('정보', '시스템', '자동 점검 시각 변경: 오전 ' + TRIGGER_HOUR + '시 점검, ' + CHECK_HOUR + '시 수집 확인');
+  }
+  props.setProperty('TRIGGER_HOURS', want);
+}
+
+function removeTriggers_() {
+  var mine = MY_TRIGGERS.map(function (x) { return x[0]; });
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (mine.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
+  });
+}
+
+// ===== 오늘 자동 수집 확인 + 메일 알림 ============================
+
+// 매일 16시: 나라별로 오늘 15시 이후 저장된 줄이 있는지 봄. 없으면(로그아웃·PC 꺼짐 등) 메일 한 번.
+function collectionCheck() {
+  var ss = ss_();
+  var tz = ss.getSpreadsheetTimeZone();
+  var today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  var since = Utilities.parseDate(today + ' ' + (COLLECT_HOUR < 10 ? '0' : '') + COLLECT_HOUR + ':00', tz, 'yyyy-MM-dd HH:mm');
+  var last = lastCollectedByCountry_();
+  var used = {};
+  products_().forEach(function (p) { used[p.country] = true; });
+  var failed = Object.keys(COUNTRY_INFO).filter(function (c) { return used[c] && (!last[c] || last[c] < since); });
+  if (!failed.length) {
+    log_('정보', '수집 확인', '오늘 자동 수집 정상 (미국·영국·독일)');
+    return;
+  }
+  var props = PropertiesService.getScriptProperties();
+  var names = failed.map(function (c) { return COUNTRY_INFO[c].label; }).join('·');
+  log_('경고', '수집 확인', '오늘 ' + COLLECT_HOUR + '시 이후 데이터가 안 들어온 나라: ' + names);
+  if (props.getProperty('ALERT_SENT_DAY') === today) return; // 하루에 한 번만
+  sendCollectionAlert_(failed, last, tz);
+  props.setProperty('ALERT_SENT_DAY', today);
+}
+
+// 나라별 마지막 저장 시각 (원본데이터 J열 '수집시각')
+function lastCollectedByCountry_() {
+  var sheet = ss_().getSheetByName(RAW_SHEET);
+  var last = {};
+  if (!sheet || sheet.getLastRow() < 2) return last;
+  sheet.getRange(2, 1, sheet.getLastRow() - 1, RAW_HEADERS.length).getValues().forEach(function (r) {
+    var c = String(r[1]);
+    var t = r[9];
+    if (t instanceof Date && (!last[c] || t > last[c])) last[c] = t;
+  });
+  return last;
+}
+
+function sendCollectionAlert_(failed, last, tz) {
+  var to = alertRecipients_();
+  var names = failed.map(function (c) { return COUNTRY_INFO[c].label; }).join('·');
+  var lines = failed.map(function (c) {
+    var i = COUNTRY_INFO[c];
+    return '· ' + i.label + ' (' + i.browser + ') — 마지막 수집: ' +
+      (last[c] ? Utilities.formatDate(last[c], tz, 'yyyy-MM-dd HH:mm') : '없음');
+  });
+  MailApp.sendEmail({
+    to: to.join(','),
+    subject: '[매출 대시보드] 자동 수집 안 됨 — ' + names,
+    body: '오늘 ' + COLLECT_HOUR + '시 자동 수집 뒤 ' + CHECK_HOUR + '시까지 아래 나라의 데이터가 시트에 들어오지 않았습니다.\n\n' +
+      lines.join('\n') + '\n\n' +
+      '확인할 것\n' +
+      '1. 틱톡샵 로그인이 풀렸을 수 있습니다 → 수집 PC의 프로젝트 폴더에서 로그인_' +
+      failed.map(function (c) { return COUNTRY_INFO[c].label; }).join('.cmd / 로그인_') + '.cmd 를 더블클릭해 다시 로그인\n' +
+      '2. 수집 PC가 꺼져 있었거나 로그아웃 상태였을 수 있습니다 → PC를 켜면 자동으로 다시 실행됩니다\n' +
+      '3. 자세한 이유: 수집 PC의 data\\sync-run.log\n' +
+      '4. 다시 로그인한 뒤 바로 반영하려면 tools\\run-daily.cmd 를 더블클릭\n\n' +
+      '시트: ' + ss_().getUrl()
+  });
+  log_('경고', '알림', '수집 실패 메일을 보냈습니다 (' + names + '): ' + to.join(', '));
+}
+
+// ===== 사이트 접속자 · 관리자 ====================================
+// 사이트는 '나'(시트 주인) 권한으로 실행되고, 접속한 회사 계정의 이메일로 권한을 나눔.
+// 관리자 목록은 Script Properties 'ADMIN_EMAILS' 에 저장. 시트 주인은 항상 관리자이고, 관리자 목록은 주인만 바꿀 수 있음.
+
+function viewerEmail_() {
+  try { return String(Session.getActiveUser().getEmail() || '').toLowerCase(); } catch (e) { return ''; }
+}
+function ownerEmail_() {
+  try { return String(Session.getEffectiveUser().getEmail() || '').toLowerCase(); } catch (e) { return ''; }
+}
+function sameDomain_(email) {
+  var d = ownerEmail_().split('@')[1];
+  return !!email && !!d && email.split('@')[1] === d;
+}
+function requireCompany_() {
+  var e = viewerEmail_();
+  if (!sameDomain_(e)) throw new Error('회사 계정으로 로그인해야 볼 수 있습니다.');
+  return e;
+}
+function adminEmails_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('ADMIN_EMAILS');
+  var list = [];
+  try { list = raw ? JSON.parse(raw) : []; } catch (e) { list = []; }
+  var owner = ownerEmail_();
+  if (owner && list.indexOf(owner) < 0) list.unshift(owner);
+  return list;
+}
+function isAdmin_(email) {
+  return !!email && adminEmails_().indexOf(String(email).toLowerCase()) >= 0;
+}
+function requireAdmin_() {
+  var e = viewerEmail_();
+  if (!isAdmin_(e)) throw new Error('관리자만 사용할 수 있습니다.');
+  return e;
+}
+
+// 관리자 페이지 데이터: 모든 제품(상태 포함), 관리자 목록, 수집 PC 마지막 확인 시각
+function getAdminData() {
+  var me = requireAdmin_();
+  _productsCache = null;
+  var tz = ss_().getSpreadsheetTimeZone();
+  var latest = latestByPid_();
+  var poll = PropertiesService.getScriptProperties().getProperty('LAST_POLL');
+  var fmt = function (d) { return d instanceof Date ? Utilities.formatDate(d, tz, 'yyyy-MM-dd HH:mm') : String(d || ''); };
+  return {
+    me: me,
+    owner: ownerEmail_(),
+    isOwner: me === ownerEmail_(),
+    admins: adminEmails_(),
+    lastPoll: poll ? Utilities.formatDate(new Date(poll), tz, 'yyyy-MM-dd HH:mm') : '',
+    lastPollMinutes: poll ? Math.round((Date.now() - new Date(poll).getTime()) / 60000) : null,
+    newDays: NEW_PRODUCT_DAYS,
+    products: allProducts_().map(function (p) {
+      return { pid: p.pid, country: p.country, name: p.name, label: label_(p), status: p.status, note: p.note,
+               tab: p.tab, title: p.title, image: p.image || imageUrl_(p.pid), latest: latest[p.pid] || '',
+               addedBy: p.addedBy, addedAt: fmt(p.addedAt) };
+    })
+  };
+}
+
+// 제품 추가: 국가 + PID (+ 팀 제품명, 비워 두면 틱톡샵 이름으로). 수집 PC가 가져가면 탭이 생기고 사이트에 나타남
+function adminAddProduct(input) {
+  var me = requireAdmin_();
+  var country = String(input && input.country || '').toUpperCase();
+  var pid = String(input && input.pid || '').replace(/\D/g, '');
+  var name = String(input && input.name || '').trim().slice(0, 60);
+  if (!COUNTRY_INFO[country]) throw new Error('국가를 선택해 주세요.');
+  if (!/^\d{15,22}$/.test(pid)) throw new Error('PID는 15~22자리 숫자입니다. 틱톡샵 제품 주소의 숫자를 확인해 주세요.');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.');
+  try {
+    _productsCache = null;
+    var ex = allProducts_().filter(function (p) { return p.pid === pid; })[0];
+    if (ex && ex.status === STATUS.ACTIVE) throw new Error('이미 사용 중인 제품입니다: ' + label_(ex));
+    if (ex && ex.status === STATUS.PENDING) throw new Error('이미 수집 대기 중입니다: ' + label_(ex));
+    if (ex) {
+      if (ex.country !== country) ss_().getSheetByName(LIST_SHEET).getRange(ex.row, 2).setValue(country);
+      setProductFields_(ex, { status: STATUS.PENDING, note: '', name: name || ex.name, addedBy: me, addedAt: new Date() });
+    } else {
+      var sheet = ss_().getSheetByName(LIST_SHEET);
+      var row = sheet.getLastRow() + 1;
+      sheet.getRange(row, 4).setNumberFormat('@');
+      sheet.getRange(row, 1, 1, LIST_HEADERS.length).setValues([['', country, name, pid, CURRENCY[country], '', imageUrl_(pid), '',
+        '', STATUS.PENDING, '', me, new Date()]]);
+    }
+    refreshProductRows_();
+    log_('정보', '관리자', me + ' — 제품 추가 요청: ' + COUNTRY_INFO[country].label + ' ' + pid + (name ? ' (' + name + ')' : ''));
+  } finally {
+    lock.releaseLock();
+  }
+  return getAdminData();
+}
+
+// 제품 제외: 사이트·대시보드에서 빼고 제품 탭은 숨김. 원본데이터는 남겨 둠 (다시 추가하면 복구)
+function adminRemoveProduct(pid) {
+  var me = requireAdmin_();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.');
+  try {
+    _productsCache = null;
+    var p = allProducts_().filter(function (x) { return x.pid === String(pid); })[0];
+    if (!p) throw new Error('제품목록에 없는 PID입니다.');
+    setProductFields_(p, { status: STATUS.REMOVED, note: '제외: ' + me });
+    var sh = p.tab && ss_().getSheetByName(p.tab);
+    if (sh && !sh.isSheetHidden()) { try { sh.hideSheet(); } catch (e) {} }
+    rebuildViews_();
+    log_('정보', '관리자', me + ' — 제품 제외: ' + label_(p));
+  } finally {
+    lock.releaseLock();
+  }
+  return getAdminData();
+}
+
+// 다시 수집: 실패했거나 제외된 제품을 다시 '수집 대기'로 (최근 데이터를 새로 가져와 다시 표시)
+function adminRecollect(pid) {
+  var me = requireAdmin_();
+  _productsCache = null;
+  var p = allProducts_().filter(function (x) { return x.pid === String(pid); })[0];
+  if (!p) throw new Error('제품목록에 없는 PID입니다.');
+  return adminAddProduct({ country: p.country, pid: p.pid, name: p.name, _by: me });
+}
+
+// 제품 순서 바꾸기: 제품목록 탭에서 바로 위/아래 제품과 자리를 바꿈 (dir: -1 위로, 1 아래로).
+// 사이트·전체요약·대시보드 드롭다운이 모두 이 순서를 따름
+function adminMoveProduct(pid, dir) {
+  var me = requireAdmin_();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.');
+  try {
+    _productsCache = null;
+    var all = allProducts_();
+    var i = -1;
+    all.forEach(function (p, k) { if (p.pid === String(pid)) i = k; });
+    if (i < 0) throw new Error('제품목록에 없는 PID입니다.');
+    var j = i + (Number(dir) < 0 ? -1 : 1);
+    if (j < 0 || j >= all.length) return getAdminData();
+    var sheet = ss_().getSheetByName(LIST_SHEET);
+    var w = LIST_HEADERS.length - 1; // 1열(이미지 수식)은 refreshProductRows_ 가 다시 씀
+    var a = sheet.getRange(all[i].row, 2, 1, w);
+    var b = sheet.getRange(all[j].row, 2, 1, w);
+    var va = a.getValues(), vb = b.getValues();
+    a.setValues(vb);
+    b.setValues(va);
+    refreshProductRows_();
+    rebuildViews_();
+    log_('정보', '관리자', me + ' — 제품 순서 변경: ' + label_(all[i]) + ' ' + (j < i ? '위로' : '아래로'));
+  } finally {
+    lock.releaseLock();
+  }
+  return getAdminData();
+}
+
+// 끌어서 놓기로 정한 순서를 한 번에 저장: pids = 원하는 순서의 PID 목록 (빠진 제품은 뒤에 그대로)
+function adminSetOrder(pids) {
+  var me = requireAdmin_();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.');
+  try {
+    _productsCache = null;
+    var all = allProducts_();
+    var by = {};
+    all.forEach(function (p) { by[p.pid] = p; });
+    var order = [];
+    (pids || []).forEach(function (x) { x = String(x); if (by[x] && order.indexOf(x) < 0) order.push(x); });
+    all.forEach(function (p) { if (order.indexOf(p.pid) < 0) order.push(p.pid); });
+    var same = order.every(function (pid, k) { return all[k].pid === pid; });
+    if (same) return getAdminData();
+    var sheet = ss_().getSheetByName(LIST_SHEET);
+    var w = LIST_HEADERS.length - 1; // 1열(이미지 수식)은 refreshProductRows_ 가 다시 씀
+    var rows = all.map(function (p) { return p.row; }).sort(function (a, b) { return a - b; });
+    var vals = {};
+    all.forEach(function (p) { vals[p.pid] = sheet.getRange(p.row, 2, 1, w).getValues()[0]; });
+    order.forEach(function (pid, k) { sheet.getRange(rows[k], 2, 1, w).setValues([vals[pid]]); });
+    refreshProductRows_();
+    rebuildViews_();
+    log_('정보', '관리자', me + ' — 제품 순서 변경(끌어서 놓기): ' + order.map(function (pid) { return label_(by[pid]); }).join(' → '));
+  } finally {
+    lock.releaseLock();
+  }
+  return getAdminData();
+}
+
+// 관리자 목록 바꾸기 (시트 주인만). 회사 계정만 추가 가능
+function adminSetAdmins(list) {
+  var me = requireAdmin_();
+  if (me !== ownerEmail_()) throw new Error('관리자 목록은 시트 주인(' + ownerEmail_() + ')만 바꿀 수 있습니다.');
+  var clean = [];
+  (list || []).forEach(function (e) {
+    var v = String(e || '').trim().toLowerCase();
+    if (!v) return;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) throw new Error('이메일 형식이 아닙니다: ' + v);
+    if (!sameDomain_(v)) throw new Error('회사 계정(@' + ownerEmail_().split('@')[1] + ')만 추가할 수 있습니다: ' + v);
+    if (clean.indexOf(v) < 0 && v !== ownerEmail_()) clean.push(v);
+  });
+  PropertiesService.getScriptProperties().setProperty('ADMIN_EMAILS', JSON.stringify(clean));
+  log_('정보', '관리자', me + ' — 관리자 목록 변경: ' + [ownerEmail_()].concat(clean).join(', '));
+  return getAdminData();
+}
+
+// ===== 연동 시트 · 탭 관리 (관리자 페이지) ==========================
+// 지금은 이 대시보드 시트 하나. 나중에 다른 시트를 연결하면 sheets 배열에 더함.
+var SYSTEM_TABS = [RAW_SHEET, LIST_SHEET, DASH_SHEET, SUMMARY_SHEET, LOG_SHEET, VIDEO_SHEET];
+
+// 탭 하나의 종류: 시스템(대시보드가 씀, 삭제 불가) / 제품(사용·수집 대기 중이면 삭제 불가) / 기타
+function tabKind_(name, byTab) {
+  if (SYSTEM_TABS.indexOf(name) >= 0) return { kind: '시스템', locked: true, why: '대시보드가 쓰는 탭' };
+  var p = byTab[name];
+  if (p) {
+    var live = p.status === STATUS.ACTIVE || p.status === STATUS.PENDING;
+    return { kind: '제품', locked: live, product: label_(p), why: live ? '사용 중인 제품 탭 — 제품을 먼저 제외하세요' : '' };
+  }
+  return { kind: '기타', locked: false, why: '' };
+}
+
+function sheetTabs_() {
+  var ss = ss_();
+  var byTab = {};
+  allProducts_().forEach(function (p) { if (p.tab) byTab[p.tab] = p; });
+  return {
+    id: ss.getId(), name: ss.getName(), url: ss.getUrl(), primary: true,
+    tabs: ss.getSheets().map(function (sh) {
+      var k = tabKind_(sh.getName(), byTab);
+      return { name: sh.getName(), gid: sh.getSheetId(), rows: Math.max(0, sh.getLastRow() - 1), hidden: sh.isSheetHidden(),
+               kind: k.kind, locked: k.locked, why: k.why, product: k.product || '' };
+    })
+  };
+}
+
+function getSheetTabs() {
+  requireAdmin_();
+  _productsCache = null;
+  return [sheetTabs_()];
+}
+
+function adminAddTab(name) {
+  var me = requireAdmin_();
+  name = String(name || '').trim();
+  if (!name || name.length > 90) throw new Error('탭 이름은 1~90자로 입력해 주세요.');
+  if (/[\[\]\*\?:\/\\]/.test(name)) throw new Error('탭 이름에는 [ ] * ? : / \\ 를 쓸 수 없습니다.');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.');
+  try {
+    var ss = ss_();
+    if (ss.getSheetByName(name)) throw new Error('같은 이름의 탭이 이미 있습니다: ' + name);
+    ss.insertSheet(name, ss.getSheets().length);
+    log_('정보', '관리자', me + ' — 탭 추가: ' + name);
+  } finally {
+    lock.releaseLock();
+  }
+  return [sheetTabs_()];
+}
+
+// 탭 삭제: 시스템 탭·사용 중인 제품 탭은 막음. gid 와 이름이 둘 다 맞아야 지움 (화면이 오래돼 다른 탭을 지우는 일 방지)
+function adminDeleteTab(gid, name) {
+  var me = requireAdmin_();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.');
+  try {
+    _productsCache = null;
+    var ss = ss_();
+    var sh = ss.getSheets().filter(function (s) { return s.getSheetId() === Number(gid); })[0];
+    if (!sh || sh.getName() !== String(name)) throw new Error('탭을 찾지 못했습니다. 새로고침한 뒤 다시 시도해 주세요.');
+    var byTab = {};
+    allProducts_().forEach(function (p) { if (p.tab) byTab[p.tab] = p; });
+    var k = tabKind_(sh.getName(), byTab);
+    if (k.locked) throw new Error('지울 수 없는 탭입니다: ' + k.why);
+    if (ss.getSheets().length < 2) throw new Error('마지막 탭은 지울 수 없습니다.');
+    var rows = sh.getLastRow();
+    ss.deleteSheet(sh);
+    log_('정보', '관리자', me + ' — 탭 삭제: ' + name + ' (' + rows + '줄)');
+  } finally {
+    lock.releaseLock();
+  }
+  return [sheetTabs_()];
+}
+
+// ===== 사이트에서 로그인: 인증번호 전달 =============================
+// 수집 PC가 저장된 비밀번호로 로그인을 시도하고, 인증번호가 필요하면 사이트에 입력칸을 띄움.
+// 입력한 번호는 10분 동안만 캐시에 두고, PC가 한 번 가져가면 지움 (시트·로그에는 남기지 않음).
+function submitLoginCode(country, id, code) {
+  var me = requireAdmin_();
+  country = String(country || '').toUpperCase();
+  code = String(code || '').replace(/\s/g, '');
+  if (!/^[0-9A-Za-z]{4,8}$/.test(code)) throw new Error('인증번호는 4~8자리 숫자/영문입니다.');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.');
+  try {
+    var all = readJsonProp_('LOGIN_REQUESTS') || {};
+    var cur = all[country];
+    if (!cur || cur.id !== id || cur.status !== 'needCode') throw new Error('지금은 인증번호를 받을 수 있는 상태가 아닙니다. 새로고침해 주세요.');
+    CacheService.getScriptCache().put('LOGIN_CODE_' + id, code, 600);
+    cur.status = 'codeSent';
+    cur.codeSentAt = new Date().toISOString();
+    cur.codeBy = me;
+    writeJsonProp_('LOGIN_REQUESTS', all);
+    log_('정보', '로그인', me + ' — ' + COUNTRY_INFO[country].label + ' 인증번호 입력');
+  } finally {
+    lock.releaseLock();
+  }
+  return updateStatus_();
+}
+
+// 로그인 중인 수집 PC 화면 (상태가 바뀔 때마다 PC가 보내는 작은 캡처)
+function getLoginShot(country) {
+  requireAdmin_();
+  var c = CacheService.getScriptCache();
+  var meta = c.get('LOGIN_SHOT_' + country);
+  if (!meta) return null;
+  var m = JSON.parse(meta);
+  var parts = [];
+  for (var i = 0; i < m.n; i++) parts.push(c.get('LOGIN_SHOT_' + country + '_' + i) || '');
+  return { at: m.at, src: 'data:image/jpeg;base64,' + parts.join('') };
+}
+
+function saveLoginShot_(country, b64) {
+  if (!b64 || b64.length > 900000) return;
+  var c = CacheService.getScriptCache();
+  var size = 90000, n = Math.ceil(b64.length / size), put = {};
+  for (var i = 0; i < n; i++) put['LOGIN_SHOT_' + country + '_' + i] = b64.slice(i * size, (i + 1) * size);
+  put['LOGIN_SHOT_' + country] = JSON.stringify({ n: n, at: new Date().toISOString() });
+  c.putAll(put, 1800);
+}
+
+// 수집 PC에 로그인된 TikTok 계정: { id: 이메일 @ 앞부분, name: 이름 } 을 나라별로 저장
+function saveAccount_(country, acc) {
+  if (!acc || !COUNTRY_INFO[country]) return;
+  var id = String(acc.id || '').slice(0, 64), name = String(acc.name || '').slice(0, 40);
+  if (!id && !name) return;
+  var all = readJsonProp_('LOGIN_ACCOUNTS') || {};
+  all[country] = { id: id, name: name, at: new Date().toISOString() };
+  writeJsonProp_('LOGIN_ACCOUNTS', all);
+}
+
+function alertRecipients_() {
+  if (ALERT_EMAILS.length) return ALERT_EMAILS;
+  var me = Session.getEffectiveUser().getEmail();
+  return me ? [me] : [];
+}
+
+// ===== 로그 (PRD 예외 7) ========================================
+
+function log_(level, target, message) {
+  try {
+    var sheet = getOrCreateSheet_(LOG_SHEET, LOG_HEADERS);
+    var tz = ss_().getSpreadsheetTimeZone();
+    sheet.appendRow([Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm:ss'), level, target, message]);
+  } catch (e) {
+    Logger.log('로그 실패: ' + e);
+  }
+}
+
+// ===== 작은 도우미 함수들 =======================================
+
+// 메뉴에서는 지금 열린 시트, 웹 앱에서는 최초 설정 때 저장한 시트
+function ss_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (ss) return ss;
+  var id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  return SpreadsheetApp.openById(id);
+}
+
+function ensureToken_() {
+  var props = PropertiesService.getScriptProperties();
+  var t = props.getProperty('TOKEN');
+  if (!t) {
+    t = Utilities.getUuid().replace(/-/g, '');
+    props.setProperty('TOKEN', t);
+  }
+  return t;
+}
+
+function label_(p) {
+  return p.country + ' · ' + p.name;
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// 날짜 칸 값(날짜 또는 글자)을 'yyyy-MM-dd'로
+function dayKey_(v, tz) {
+  if (v instanceof Date) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  return String(v).trim();
+}
+
+// 제품별 가장 최근 데이터 날짜 { pid: 'yyyy-MM-dd' }
+function latestByPid_() {
+  var ss = ss_();
+  var tz = ss.getSpreadsheetTimeZone();
+  var sheet = ss.getSheetByName(RAW_SHEET);
+  var out = {};
+  if (!sheet || sheet.getLastRow() < 2) return out;
+  sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).getValues().forEach(function (r) {
+    var d = dayKey_(r[0], tz);
+    var pid = String(r[3]);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && (!out[pid] || d > out[pid])) out[pid] = d;
+  });
+  return out;
+}
+
+// 틱톡샵 데이터는 하루 늦게 나오므로, 오늘 기준 STALE_DAYS일보다 오래되면 '오래됨'
+function isStale_(day) {
+  var tz = ss_().getSpreadsheetTimeZone();
+  var today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  var diff = (Date.parse(today + 'T00:00:00Z') - Date.parse(day + 'T00:00:00Z')) / 86400000;
+  return diff > STALE_DAYS;
+}

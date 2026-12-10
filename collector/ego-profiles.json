@@ -1,0 +1,6 @@
+{
+  "_도움말": "나라별로 쓸 ego lite 프로필 id. 비워 두면 Chrome(나라별 프로필)으로 수집합니다 — 지금은 모두 Chrome. id 목록: ego-browser nodejs -e \"console.log(await profiles())\"",
+  "US": "",
+  "UK": "",
+  "DE": ""
+}

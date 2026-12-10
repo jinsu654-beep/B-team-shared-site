@@ -1,0 +1,98 @@
+// Requests from the dashboard site, checked every 2 minutes by Windows Task Scheduler
+// "B팀 매출 대시보드 제품 추가 확인" (tools\run-requests-hidden.vbs → run-requests.cmd):
+//   1. products added on the admin page ('수집 대기') → read the last 90 days, send them, report done
+//      (the sheet then makes the product tab and the site shows it)
+//   2. the site's '지금 업데이트' button → run the daily collection now (collector/daily.mjs)
+//   3. the site's '로그인 창 열기' button → open that country's sign-in window on this PC (collector/login.mjs);
+//      after the sign-in, login.mjs updates that country and tells the site
+// With nothing to do it exits at once and prints nothing.
+import fs from "node:fs";
+import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { ROOT, REGIONS } from "./regions.mjs";
+import { DATA, LATEST, log, toast, callWebApp, sendRows, collectRegion, withLock, LoginNeeded } from "./common.mjs";
+
+let pending, days, update, logins;
+try {
+  const res = await callWebApp({ action: "pending" }, { tries: 2 });
+  pending = res.pending ?? [];
+  days = res.days ?? 90;
+  update = res.update ?? null;
+  logins = res.logins ?? [];
+} catch (err) {
+  // The PC may be offline for a moment; the next run (2 minutes later) tries again.
+  process.exit(0);
+}
+if (!pending.length && !update && !logins.length) process.exit(0);
+
+// ---- 3. sign-in windows asked for on the site (opened first: someone may be waiting at the PC) ----
+for (const req of logins) {
+  const r = REGIONS[req.country];
+  if (!r) continue;
+  const auto = req.mode === "auto" && !r.egoProfile; // '사이트에서 로그인': saved password + code typed on the site
+  log(`sign-in ${auto ? "from the site" : "window"} requested by ${req.by} → ${req.country} (${r.browserName})`);
+  await callWebApp({ action: "loginStatus", country: req.country, id: req.id, status: auto ? "signing" : "opened" }).catch(() => {});
+  // A separate process, so this 2-minute check is not held up while someone signs in (up to 20 minutes).
+  const out = fs.openSync(path.join(DATA, `login-${req.country}.log`), "a");
+  const child = spawn(process.execPath, ["--no-deprecation", path.join(ROOT, "collector", "login.mjs"), req.country, "--request", req.id, ...(auto ? ["--auto"] : [])], {
+    cwd: ROOT, detached: true, stdio: ["ignore", out, out], windowsHide: false,
+  });
+  child.unref();
+}
+if (!pending.length && !update) process.exit(0);
+
+// ---- 1. new products ----
+if (pending.length) {
+  await withLock(async () => {
+    log(`new products waiting: ${pending.map((p) => `${p.country} ${p.pid}`).join(", ")} · last ${days} days`);
+    const by = {};
+    for (const p of pending) (by[p.country] ??= []).push(p.pid);
+    for (const [key, pids] of Object.entries(by)) {
+      const r = REGIONS[key];
+      if (!r) continue;
+      try {
+        log(`${key} (${r.browserName}): collecting ${pids.length} new product(s)…`);
+        const out = await collectRegion(key, pids, days);
+        fs.writeFileSync(path.join(LATEST, `${key}-new.json`), JSON.stringify(out, null, 1));
+        const found = pids.filter((pid) => out.products?.[pid]);
+        const missing = pids.filter((pid) => !out.products?.[pid]);
+        if (found.length) {
+          const sent = await sendRows(out, found);
+          log(`${key}: ${found.length} found · ${sent.rows} rows → sheet: new ${sent.inserted}, updated ${sent.updated}`);
+        }
+        for (const pid of found) {
+          await callWebApp({ action: "done", pid, ok: true, title: out.products[pid].title ?? "" });
+          log(`${key} ${pid}: done (${out.products[pid].title ?? ""})`);
+        }
+        for (const pid of missing) {
+          const error = `${r.label} 상점에서 최근 ${days}일 동안 이 PID의 판매·콘텐츠 기록을 찾지 못했습니다. PID와 국가를 확인해 주세요.`;
+          await callWebApp({ action: "done", pid, ok: false, error });
+          log(`${key} ${pid}: not found in the shop`);
+        }
+      } catch (err) {
+        log(`${key}: FAILED — ${err.message}`);
+        const error = err instanceof LoginNeeded ? `수집 PC의 ${r.label}(${r.browserName}) 로그인이 풀렸습니다. 로그인_${r.label}.cmd 로 다시 로그인한 뒤 '다시 수집'을 눌러 주세요.` : err.message;
+        for (const pid of pids) await callWebApp({ action: "done", pid, ok: false, error }).catch(() => {});
+        toast(`매출 대시보드 제품 추가 실패 — ${r.label}`, error);
+      }
+    }
+    fs.appendFileSync(path.join(DATA, "sync-log.jsonl"), JSON.stringify({ kind: "new-products", at: new Date().toISOString(), pending }) + "\n");
+  });
+  // If the daily run is busy, the products stay '수집 대기' and the next run picks them up.
+}
+
+// ---- 2. '지금 업데이트' button ----
+if (update) {
+  const countries = (update.countries ?? []).filter((c) => REGIONS[c]);
+  log(`update requested on the site by ${update.by} → ${countries.join(", ") || "all"}`);
+  await callWebApp({ action: "updateStarted", id: update.id }).catch(() => {});
+  const runLog = fs.openSync(path.join(DATA, "sync-run.log"), "a");
+  fs.writeSync(runLog, `==== ${new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" })} site button (${update.by}) ====\n`);
+  // daily.mjs takes the browser lock itself, collects, sends, and reports the result for this request id.
+  spawnSync(process.execPath, ["--no-deprecation", path.join(ROOT, "collector", "daily.mjs"), ...countries, "--request", update.id], {
+    cwd: ROOT, stdio: ["ignore", runLog, runLog], windowsHide: true, timeout: 25 * 60_000,
+  });
+  fs.closeSync(runLog);
+  log(`update request ${update.id} finished`);
+}
+process.exit(0);

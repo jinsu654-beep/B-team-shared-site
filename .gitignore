@@ -1,0 +1,8 @@
+# 공유·업로드하면 안 되는 것
+collector/sheet-config.json
+data/
+node_modules/
+.claude/
+배포/
+*.log
+sheet
