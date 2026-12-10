@@ -1320,8 +1320,11 @@ function adminSetAdmins(list) {
 }
 
 // ===== 연동 시트 · 탭 관리 (관리자 페이지) ==========================
-// 지금은 이 대시보드 시트 하나. 나중에 다른 시트를 연결하면 sheets 배열에 더함.
+// 대시보드 시트(항상 맨 앞, 연결 해제 불가) + 관리자가 연결한 다른 시트들 (예: 초대장 시트).
+// 연결 목록은 Script Properties 'LINKED_SHEETS' = [{ id, name, by, at }]. 연결을 끊어도 시트 파일은 그대로 둠.
+// 사이트는 시트 주인 권한으로 실행되므로, 시트 주인 계정이 그 시트를 열 수 있어야 연결됨.
 var SYSTEM_TABS = [RAW_SHEET, LIST_SHEET, DASH_SHEET, SUMMARY_SHEET, LOG_SHEET, VIDEO_SHEET];
+var MAX_LINKED_SHEETS = 20;
 
 // 탭 하나의 종류: 시스템(대시보드가 씀, 삭제 불가) / 제품(사용·수집 대기 중이면 삭제 불가) / 기타
 function tabKind_(name, byTab) {
@@ -1334,66 +1337,153 @@ function tabKind_(name, byTab) {
   return { kind: '기타', locked: false, why: '' };
 }
 
-function sheetTabs_() {
-  var ss = ss_();
+function linkedSheets_() {
+  var list = readJsonProp_('LINKED_SHEETS');
+  return Array.isArray(list) ? list : [];
+}
+
+// 시트 주소(…/spreadsheets/d/<ID>/edit…) 또는 ID 만 → ID
+function sheetIdFrom_(input) {
+  var s = String(input || '').trim();
+  var m = s.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]{20,})/) || s.match(/^([a-zA-Z0-9_-]{20,})$/);
+  return m ? m[1] : '';
+}
+
+var NO_ACCESS_ = function () {
+  return '시트를 열 수 없습니다. 시트 주인(' + ownerEmail_() + ') 계정에 그 시트를 공유(편집자 권장)했는지 확인해 주세요.';
+};
+
+// 시트 하나의 탭 목록. 대시보드 시트는 시스템·제품 탭을 잠그고, 연결한 시트의 탭은 모두 '연동'
+function sheetInfo_(ss, primary, link) {
   var byTab = {};
-  allProducts_().forEach(function (p) { if (p.tab) byTab[p.tab] = p; });
+  if (primary) allProducts_().forEach(function (p) { if (p.tab) byTab[p.tab] = p; });
   return {
-    id: ss.getId(), name: ss.getName(), url: ss.getUrl(), primary: true,
+    id: ss.getId(), name: ss.getName(), url: ss.getUrl(), primary: primary,
+    by: link ? link.by || '' : '', at: link ? link.at || '' : '',
     tabs: ss.getSheets().map(function (sh) {
-      var k = tabKind_(sh.getName(), byTab);
+      var k = primary ? tabKind_(sh.getName(), byTab) : { kind: '연동', locked: false, why: '' };
       return { name: sh.getName(), gid: sh.getSheetId(), rows: Math.max(0, sh.getLastRow() - 1), hidden: sh.isSheetHidden(),
                kind: k.kind, locked: k.locked, why: k.why, product: k.product || '' };
     })
   };
 }
 
+// 대시보드 시트 + 연결한 시트 전부. 열 수 없는 시트도 목록에 남겨 이유를 보여 줌 (연결 해제는 가능)
+function allSheetTabs_() {
+  var out = [sheetInfo_(ss_(), true, null)];
+  linkedSheets_().forEach(function (l) {
+    try {
+      out.push(sheetInfo_(SpreadsheetApp.openById(l.id), false, l));
+    } catch (e) {
+      out.push({ id: l.id, name: l.name || '(이름 모름)', url: 'https://docs.google.com/spreadsheets/d/' + l.id + '/edit',
+                 primary: false, by: l.by || '', at: l.at || '', tabs: [], error: NO_ACCESS_() });
+    }
+  });
+  return out;
+}
+
 function getSheetTabs() {
   requireAdmin_();
   _productsCache = null;
-  return [sheetTabs_()];
+  return allSheetTabs_();
 }
 
-function adminAddTab(name) {
+// 시트 연결: 주소나 ID 를 넣으면 시트 주인 권한으로 열어 보고, 열리면 목록에 더함
+function adminLinkSheet(input) {
+  var me = requireAdmin_();
+  var id = sheetIdFrom_(input);
+  if (!id) throw new Error('구글 시트 주소(…/spreadsheets/d/…/edit) 또는 시트 ID를 넣어 주세요.');
+  if (id === ss_().getId()) throw new Error('대시보드 시트는 이미 맨 위에 연결돼 있습니다.');
+  var ext;
+  try { ext = SpreadsheetApp.openById(id); } catch (e) { throw new Error(NO_ACCESS_()); }
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.');
+  try {
+    var list = linkedSheets_();
+    if (list.some(function (l) { return l.id === id; })) throw new Error('이미 연결된 시트입니다: ' + ext.getName());
+    if (list.length >= MAX_LINKED_SHEETS) throw new Error('시트는 ' + MAX_LINKED_SHEETS + '개까지 연결할 수 있습니다. 안 쓰는 시트의 연결을 먼저 해제해 주세요.');
+    list.push({ id: id, name: ext.getName(), by: me, at: new Date().toISOString() });
+    writeJsonProp_('LINKED_SHEETS', list);
+    log_('정보', '관리자', me + ' — 시트 연결: ' + ext.getName() + ' (' + id + ')');
+  } finally {
+    lock.releaseLock();
+  }
+  return allSheetTabs_();
+}
+
+// 연결 해제: 목록에서만 뺌. 시트 파일과 탭은 그대로
+function adminUnlinkSheet(id) {
+  var me = requireAdmin_();
+  id = String(id || '');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.');
+  try {
+    var list = linkedSheets_();
+    var hit = list.filter(function (l) { return l.id === id; })[0];
+    if (!hit) throw new Error('연결된 시트가 아닙니다. 새로고침해 주세요.');
+    writeJsonProp_('LINKED_SHEETS', list.filter(function (l) { return l.id !== id; }));
+    log_('정보', '관리자', me + ' — 시트 연결 해제: ' + (hit.name || id) + ' (파일은 그대로)');
+  } finally {
+    lock.releaseLock();
+  }
+  return allSheetTabs_();
+}
+
+// 탭을 바꿀 시트: 비우면 대시보드 시트, 아니면 연결 목록에 있는 시트만
+function targetSheet_(sheetId) {
+  var primary = ss_();
+  sheetId = String(sheetId || '');
+  if (!sheetId || sheetId === primary.getId()) return { ss: primary, primary: true };
+  if (!linkedSheets_().some(function (l) { return l.id === sheetId; })) throw new Error('연결되지 않은 시트입니다. 새로고침해 주세요.');
+  try { return { ss: SpreadsheetApp.openById(sheetId), primary: false }; } catch (e) { throw new Error(NO_ACCESS_()); }
+}
+
+function adminAddTab(name, sheetId) {
   var me = requireAdmin_();
   name = String(name || '').trim();
   if (!name || name.length > 90) throw new Error('탭 이름은 1~90자로 입력해 주세요.');
   if (/[\[\]\*\?:\/\\]/.test(name)) throw new Error('탭 이름에는 [ ] * ? : / \\ 를 쓸 수 없습니다.');
+  var t = targetSheet_(sheetId);
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.');
   try {
-    var ss = ss_();
-    if (ss.getSheetByName(name)) throw new Error('같은 이름의 탭이 이미 있습니다: ' + name);
-    ss.insertSheet(name, ss.getSheets().length);
-    log_('정보', '관리자', me + ' — 탭 추가: ' + name);
+    if (t.ss.getSheetByName(name)) throw new Error('같은 이름의 탭이 이미 있습니다: ' + name);
+    try { t.ss.insertSheet(name, t.ss.getSheets().length); }
+    catch (e) { throw new Error('탭을 만들지 못했습니다 — 시트 주인 계정에 편집 권한이 있는지 확인해 주세요. (' + (e && e.message ? e.message : e) + ')'); }
+    log_('정보', '관리자', me + ' — 탭 추가: ' + t.ss.getName() + ' › ' + name);
   } finally {
     lock.releaseLock();
   }
-  return [sheetTabs_()];
+  return allSheetTabs_();
 }
 
-// 탭 삭제: 시스템 탭·사용 중인 제품 탭은 막음. gid 와 이름이 둘 다 맞아야 지움 (화면이 오래돼 다른 탭을 지우는 일 방지)
-function adminDeleteTab(gid, name) {
+// 탭 삭제: 대시보드 시트의 시스템 탭·사용 중인 제품 탭은 막음.
+// gid 와 이름이 둘 다 맞아야 지움 (화면이 오래돼 다른 탭을 지우는 일 방지)
+function adminDeleteTab(gid, name, sheetId) {
   var me = requireAdmin_();
+  var t = targetSheet_(sheetId);
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.');
   try {
     _productsCache = null;
-    var ss = ss_();
+    var ss = t.ss;
     var sh = ss.getSheets().filter(function (s) { return s.getSheetId() === Number(gid); })[0];
     if (!sh || sh.getName() !== String(name)) throw new Error('탭을 찾지 못했습니다. 새로고침한 뒤 다시 시도해 주세요.');
-    var byTab = {};
-    allProducts_().forEach(function (p) { if (p.tab) byTab[p.tab] = p; });
-    var k = tabKind_(sh.getName(), byTab);
-    if (k.locked) throw new Error('지울 수 없는 탭입니다: ' + k.why);
+    if (t.primary) {
+      var byTab = {};
+      allProducts_().forEach(function (p) { if (p.tab) byTab[p.tab] = p; });
+      var k = tabKind_(sh.getName(), byTab);
+      if (k.locked) throw new Error('지울 수 없는 탭입니다: ' + k.why);
+    }
     if (ss.getSheets().length < 2) throw new Error('마지막 탭은 지울 수 없습니다.');
     var rows = sh.getLastRow();
-    ss.deleteSheet(sh);
-    log_('정보', '관리자', me + ' — 탭 삭제: ' + name + ' (' + rows + '줄)');
+    try { ss.deleteSheet(sh); }
+    catch (e) { throw new Error('탭을 지우지 못했습니다 — 보호된 탭이거나 시트 주인 계정에 편집 권한이 없습니다. (' + (e && e.message ? e.message : e) + ')'); }
+    log_('정보', '관리자', me + ' — 탭 삭제: ' + ss.getName() + ' › ' + name + ' (' + rows + '줄)');
   } finally {
     lock.releaseLock();
   }
-  return [sheetTabs_()];
+  return allSheetTabs_();
 }
 
 // ===== 사이트에서 로그인: 인증번호 전달 =============================
