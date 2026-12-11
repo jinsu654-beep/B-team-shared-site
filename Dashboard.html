@@ -34,6 +34,22 @@
   .back:hover { background: var(--blue-soft); }
   .back[hidden] { display: none; }
   #view:focus { outline: none; }
+  /* 매출 / 콘텐츠 대시보드 탭 */
+  .dash-tabs { max-width: 1320px; margin: 0 auto; padding: 0 28px; display: flex; gap: 4px; }
+  .dtab { min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 15px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .2s, border-color .2s; }
+  .dtab:hover { color: var(--ink); }
+  .dtab[aria-current="page"] { color: var(--ink); border-bottom-color: var(--blue); }
+  .seg.wrap { flex-wrap: wrap; max-width: 100%; }
+  .seg label .n { margin-left: 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .ctable td, .ctable th { white-space: nowrap; }
+  .ctable td.memo { white-space: normal; min-width: 160px; max-width: 320px; text-align: left; color: var(--ink-2); font-size: 14px; }
+  .ctable th.memo { text-align: left; }
+  .ctable .rank { color: var(--muted); font-weight: 600; width: 36px; }
+  .ctable a { color: var(--blue); text-decoration: none; font-weight: 600; } .ctable a:hover { text-decoration: underline; }
+  .ctable .l { text-align: left; }
+  .ctable .tabname { text-align: left; color: var(--ink-2); font-size: 14px; }
+  .title-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  a.ghost { display: inline-flex; align-items: center; text-decoration: none; }
   .back svg { width: 22px; height: 22px; }
 
   /* 세그먼트 컨트롤 (애플식 회색 트랙 + 흰색 선택) */
@@ -144,25 +160,10 @@
   .ptable .mini-thumb { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; background: var(--surface-2); display: block; }
   .ptable .actions { display: flex; gap: 6px; justify-content: flex-end; }
   .mover { display: inline-flex; gap: 4px; }
-  .login-item { padding: 14px 0; border-bottom: 1px solid var(--line); }
-  .login-item:last-child { border-bottom: 0; }
-  .login-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .login-row .who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .login-row .sub, .login-panel .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
-  .login-row .sub.bad, .login-panel .sub.bad { color: var(--down); font-weight: 600; }
-  .login-row .acts { display: flex; gap: 6px; flex-wrap: wrap; }
-  .login-row .acts .primary { min-height: 36px; font-size: 13px; padding: 0 14px; border-radius: 10px; }
-  .acct { font-weight: 700; color: var(--ink); }
-  .login-panel { margin-top: 12px; padding: 14px 16px; border-radius: 14px; background: var(--blue-soft); color: var(--blue-strong); font-size: 14px; }
-  .login-panel.warn { background: #fff4e5; color: #8a4b00; }
-  .login-panel form { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-  .login-panel input { min-height: 40px; width: 160px; padding: 0 12px; border: 1px solid #d2d2d7; border-radius: 10px; font: inherit; font-size: 18px; letter-spacing: 4px; background: #fff; color: var(--ink); }
-  .login-panel .primary { min-height: 40px; }
-  .login-shot { display: block; max-width: 100%; margin-top: 10px; border-radius: 10px; border: 1px solid var(--line); }
-  .tab-kind { font-size: 12px; font-weight: 700; border-radius: 6px; padding: 2px 8px; background: #f0f0f3; color: var(--muted); }
-  .tab-kind.k-시스템 { background: var(--blue-soft); color: var(--blue-strong); }
-  .tab-kind.k-제품 { background: #e8f6ec; color: var(--up); }
-  .ptable a { color: var(--blue); text-decoration: none; font-weight: 600; } .ptable a:hover { text-decoration: underline; }
+  .login-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .login-row:last-child { border-bottom: 0; }
+  .login-row .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .login-row .sub.bad { color: var(--down); font-weight: 600; }
   .grip { width: 36px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 10px; background: transparent;
           color: #a1a1a6; cursor: grab; touch-action: none; transition: background-color .15s, color .15s; }
   .grip:hover, .grip:focus-visible { background: var(--blue-soft); color: var(--blue); }
@@ -184,10 +185,106 @@
   .inline-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
   .inline-form .field { flex: 1 1 260px; }
 
+  /* 수집 PC 로그인: 연결 상태 · 로그인 계정 · 사이트에서 로그인 */
+  .login-row { flex-wrap: wrap; align-items: flex-start; }
+  .login-row .who { flex: 1 1 300px; min-width: 0; }
+  .login-row .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+  .conn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-left: 8px; vertical-align: 1px; white-space: nowrap; }
+  .conn::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .conn.ok { background: #e8f6ec; color: var(--up); }
+  .conn.lost { background: #fdecee; color: var(--down); }
+  .conn.busy { background: var(--blue-soft); color: var(--blue-strong); }
+  .conn.warn { background: #fff4e5; color: #8a4b00; }
+  .conn.unk { background: #f0f0f3; color: var(--muted); }
+  .acct { font-size: 14px; color: var(--ink-2); margin-top: 6px; overflow-wrap: anywhere; }
+  .acct b { font-weight: 700; color: var(--ink); }
+  .acct .when { color: var(--muted); font-size: 12px; }
+  .primary.sm { min-height: 36px; padding: 0 14px; font-size: 13px; border-radius: 10px; }
+  .login-flow { flex: 1 1 100%; margin-top: 4px; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); font-size: 14px; color: var(--ink-2); }
+  .login-flow .step { font-weight: 700; color: var(--blue-strong); }
+  .login-flow .step.bad { color: var(--down); }
+  .login-flow .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .login-flow .sub.bad { color: var(--down); font-size: 13px; font-weight: 600; }
+  .login-flow .inline-form { margin-top: 12px; }
+  .login-flow .field { flex: 0 1 240px; }
+  .login-flow .field input { letter-spacing: .15em; font-variant-numeric: tabular-nums; }
+  .login-shot { display: block; max-width: min(100%, 520px); margin-top: 12px; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+
+  /* 연동 시트 · 탭 */
+  .sheet { border: 1px solid var(--line); border-radius: 16px; margin-bottom: 12px; overflow: hidden; }
+  .sheet > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; cursor: pointer; list-style: none; min-height: 44px; }
+  .sheet > summary::-webkit-details-marker { display: none; }
+  .sheet > summary .nm { font-weight: 700; overflow-wrap: anywhere; }
+  .sheet .sub { color: var(--muted); font-size: 12px; }
+  .sheet .chev { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform .2s; }
+  .sheet[open] > summary { border-bottom: 1px solid var(--line); background: var(--surface-2); }
+  .sheet[open] > summary .chev { transform: rotate(90deg); }
+  .sheet .body { padding: 4px 16px 16px; }
+  .sheet a { color: var(--blue); text-decoration: none; font-weight: 600; }
+  .sheet a:hover { text-decoration: underline; }
+  .ttable td, .ttable th { text-align: left; padding: 10px 8px; font-size: 14px; vertical-align: middle; }
+  .ttable .num { text-align: right; }
+  .ttable .actions { display: flex; justify-content: flex-end; }
+  .kind { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: #f0f0f3; color: var(--muted); white-space: nowrap; }
+  .kind.k-시스템 { background: var(--blue-soft); color: var(--blue-strong); }
+  .kind.k-제품 { background: #e8f6ec; color: var(--up); }
+  .badge.bad { color: var(--down); background: #fdecee; }
+
   /* 월 이동 ‹ 2026년 12월 › */
   .title-row, .section-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .section-row { margin: 40px 0 16px; }
   .section-row h2 { margin: 0; }
+  /* 초대·수락 */
+  .stats.inv { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: -6px; }
+  .stats.inv .rate { color: var(--ink-2); }
+  .kpi .delta.rate { color: var(--ink-2); font-weight: 600; }
+  .inv-note { margin: 10px 0 0; }
+  @media (min-width: 900px) { .kpis.eight { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .itable td, .itable th { white-space: nowrap; }
+  .itable .l { text-align: left; }
+  .itable .camp { white-space: normal; min-width: 180px; }
+  .itable .camp b { font-weight: 600; overflow-wrap: anywhere; }
+  .itable .sub { color: var(--muted); font-size: 12px; }
+  .itable td.memo { white-space: normal; min-width: 200px; max-width: 340px; text-align: left; }
+  .sort-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 6px; margin: 0 -6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .sort-btn:hover { color: var(--blue); }
+  .istatus { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+  .istatus.on { background: #e8f6ec; color: var(--up); }
+  .istatus.done { background: #f0f0f3; color: var(--muted); }
+  .memo-row { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+  .memo-row .txt { color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; }
+  .memo-row .by { display: block; color: var(--muted); font-size: 11px; }
+  .memo-edit { display: flex; gap: 6px; align-items: center; }
+  .memo-edit input { flex: 1; min-width: 140px; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 14px; }
+  .inv-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .inv-sum { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; color: var(--ink-2); font-size: 14px; }
+  .inv-sum b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  /* 관리자 접기·펴기 */
+  .asec { margin-top: 32px; }
+  .asec > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; list-style: none; border-radius: 12px; }
+  .asec > summary::-webkit-details-marker { display: none; }
+  .asec > summary h2 { margin: 0; }
+  .asec > summary .cnt { color: var(--muted); font-size: 14px; font-weight: 600; }
+  .asec > summary .chev { width: 20px; height: 20px; flex: none; color: var(--muted); transition: transform .2s; }
+  .asec[open] > summary .chev { transform: rotate(90deg); }
+  .asec > summary:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; }
+  .asec > .card { margin-top: 12px; }
+  .dgroup + .dgroup { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .dgroup h3 { margin: 0 0 6px; font-size: 16px; font-weight: 700; }
+  .dlink { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 10px 0; }
+  .dlink .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .dlink .line { font-size: 14px; color: var(--ink-2); margin-top: 6px; overflow-wrap: anywhere; }
+  .dlink a, .dgroup a { color: var(--blue); text-decoration: none; font-weight: 600; }
+  .dlink a:hover, .dgroup a:hover { text-decoration: underline; }
+  .kind.k-데이터 { background: #f3ecfe; color: #7b3fd6; }
+  .form.stack { grid-template-columns: 1fr; }
+  /* 콘텐츠 썸네일 */
+  .vthumb { display: block; width: 44px; height: 58px; border-radius: 8px; object-fit: cover; background: var(--surface-2); }
+  .ctable td.th { width: 52px; padding-top: 6px; padding-bottom: 6px; }
+  .cprod { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+  .cprod img { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--surface-2); flex: none; }
+  .cprod .t { color: var(--ink-2); font-size: 13px; }
+  .tabname .mini { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; vertical-align: -6px; margin-right: 6px; background: var(--surface-2); }
   .title-row .page-title { margin-bottom: 4px; }
   .tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .month-nav { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: #e8e8ed; }
@@ -224,7 +321,7 @@
   .alert.ok { background: #e8f6ec; color: #11602b; }
   .alert .body { flex: 1; min-width: 0; }
   .alert .sub { font-size: 12px; opacity: .8; margin-top: 2px; }
-  .alert .act { flex: none; }
+  .alert .act { flex: none; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
   .alert .act button { min-height: 36px; padding: 0 14px; border-radius: 10px; border: 0; background: rgba(255,255,255,.75); color: inherit; font-weight: 700; cursor: pointer; }
   .alert .act button:hover { background: #fff; }
   @media (prefers-reduced-motion: reduce) { .update-btn.busy svg { animation: none; } }
@@ -249,7 +346,7 @@
         전체 제품
       </button>
       <div>
-        <h1>담당품목 매출 대시보드</h1>
+        <h1>담당품목 대시보드</h1>
         <p id="asof">데이터를 불러오는 중…</p>
       </div>
     </div>
@@ -270,6 +367,10 @@
       </button>
     </div>
   </div>
+  <nav class="dash-tabs" aria-label="대시보드 선택">
+    <button class="dtab" id="tab-sales" type="button" aria-current="page">매출 대시보드</button>
+    <button class="dtab" id="tab-content" type="button">콘텐츠 대시보드</button>
+  </nav>
 </header>
 
 <main>
@@ -280,7 +381,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
-const COLORS = { gmv: '#0071e3', videos: '#5ac8fa', units: '#1c3d7a', lives: '#ff9500' };
+const COLORS = { gmv: '#0071e3', videos: '#5ac8fa', units: '#1c3d7a', lives: '#ff9500', invites: '#8e5cf7', accepted: '#2fb36a', newInv: '#c4a6fb', newAcc: '#8fd9ad' };
 const SERIES = [
   { key: 'gmv',    idx: 4, label: 'GMV' },
   { key: 'videos', idx: 2, label: '콘텐츠 수' },
@@ -288,7 +389,7 @@ const SERIES = [
   { key: 'lives',  idx: 3, label: '라이브 수' },
 ];
 const SYMBOL = { USD: '$', GBP: '£', EUR: '€' };
-const state = { data: null, period: 'month', range: 'month', pid: null, view: null, admin: null, adminTimer: null, month: null, cardMonth: {}, charts: {} };
+const state = { data: null, period: 'month', range: 'month', pid: null, view: null, admin: null, adminTimer: null, month: null, cardMonth: {}, charts: {}, inv: {}, thumbs: {} };
 const fmtInt = new Intl.NumberFormat('ko-KR');
 const money = (v, cur) => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(v || 0);
 const money2 = (v, cur) => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(v || 0);
@@ -498,20 +599,30 @@ function goBack() {
   google.script.history.replace({ pid: null }, {});
   show(null);
 }
+function goContent() {
+  google.script.history.push({ view: 'content' }, { view: 'content' });
+  show(null, 'content');
+}
 function routeOf(loc) {
   const q = (loc && loc.parameter) || {};
-  return { pid: q.product || null, view: q.view === 'admin' ? 'admin' : null };
+  return { pid: q.product || null, view: q.view === 'admin' || q.view === 'content' ? q.view : null };
 }
 function show(pid, view) {
-  state.view = view === 'admin' ? 'admin' : null;
+  state.view = view === 'admin' || view === 'content' ? view : null;
   state.pid = !state.view && pid && product(pid) ? pid : null;
-  const sub = Boolean(state.pid || state.view);
+  const sub = Boolean(state.pid || state.view === 'admin');
   document.getElementById('back').hidden = !sub;
-  document.getElementById('period-seg').hidden = state.view === 'admin';
+  document.getElementById('period-seg').hidden = Boolean(state.view);
+  // 위쪽 탭: 콘텐츠 화면이면 콘텐츠, 관리자 화면이면 둘 다 아님, 나머지(목록·제품)는 매출
+  const tabOf = state.view === 'content' ? 'content' : state.view === 'admin' ? null : 'sales';
+  for (const k of ['sales', 'content']) {
+    const b = document.getElementById('tab-' + k);
+    if (tabOf === k) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  }
   document.getElementById('admin-btn').hidden = !state.data.isAdmin || state.view === 'admin';
   clearTimeout(state.adminTimer);
   destroyCharts();
-  if (state.view === 'admin') renderAdmin(); else if (state.pid) renderProduct(); else renderList();
+  if (state.view === 'admin') renderAdmin(); else if (state.view === 'content') renderContent(); else if (state.pid) renderProduct(); else renderList();
   window.scrollTo({ top: 0 });
   document.getElementById('view').focus({ preventScroll: true });
 }
@@ -529,6 +640,8 @@ function renderAdmin() {
     return;
   }
   view.replaceChildren(el('h2', { class: 'page-title', text: '관리자' }), el('div', { class: 'loading', text: '불러오는 중…' }));
+  state.sheets = null; // 관리자 페이지를 열 때마다 시트·탭 목록을 새로 읽음
+  state.dataLinks = null;
   call('getAdminData').then(drawAdmin).catch(adminFail);
 }
 function adminFail(err) {
@@ -598,6 +711,22 @@ function drawAdmin(a, flash, keepInputs) {
         call('adminRecollect', p.pid).then((d) => drawAdmin(d, ['ok', p.label + ' 을(를) 수집 대기로 바꿨습니다.'])).catch(adminFail);
       }));
     }
+    // 완전 삭제: 두 번 눌러야 실행. 제품목록 줄 · 제품 탭 · 원본데이터 기록 · 초대장 연동까지 지움
+    const purge = act('완전 삭제', () => {
+      if (!purge.classList.contains('confirm')) {
+        purge.classList.add('confirm'); purge.textContent = '정말 완전 삭제 (되돌릴 수 없음)';
+        setTimeout(() => { if (!purge.disabled) { purge.classList.remove('confirm'); purge.textContent = '완전 삭제'; } }, 5000);
+        return;
+      }
+      purge.disabled = true; purge.textContent = '삭제하는 중…';
+      call('adminPurgeProduct', p.pid).then((d) => {
+        refreshData(); state.sheets = null; state.dataLinks = null;
+        drawAdmin(d, ['ok', p.label + ' 을(를) 완전히 삭제했습니다 (원본데이터 ' + fmtInt.format(d.purged ? d.purged.rows : 0) + '줄 포함).']);
+      }).catch(adminFail);
+    }, 'danger');
+    purge.setAttribute('aria-label', p.label + ' 완전 삭제 — 제품목록 줄, 제품 탭, 원본데이터 기록을 모두 지웁니다');
+    purge.title = '제품목록 줄 · 제품 탭 · 원본데이터 기록을 모두 지웁니다. 되돌릴 수 없습니다.';
+    box.append(purge);
     return box;
   };
   // 목록은 실제 표시 순서(제품목록 탭의 줄 순서). ⠿ 를 끌어서 놓으면 사이트·전체요약·대시보드에 그대로 반영
@@ -650,25 +779,20 @@ function drawAdmin(a, flash, keepInputs) {
 
   view.replaceChildren(
     el('h2', { class: 'page-title', text: '관리자' }),
-    el('p', { class: 'page-sub', text: '제품 추가·제외와 관리자 관리 · 로그인: ' + a.me }),
-    el('section', { class: 'card', 'aria-labelledby': 'h-add' }, el('h3', { id: 'h-add', class: 'toolbar', style: 'margin:0 0 16px;font-size:18px', text: '제품 추가' }), form, msg, pcNote),
-    el('h2', { text: '수집 PC 로그인' }),
-    el('section', { class: 'card', id: 'login-card' }),
-    el('h2', { text: '연동 시트 · 탭' }),
-    el('section', { class: 'card', id: 'sheet-card' }, el('div', { class: 'loading', style: 'padding:20px 0', text: '탭 목록 불러오는 중…' })),
-    el('h2', { text: '제품 목록' + (pending.length ? ' · 수집 대기 ' + pending.length + '개' : '') }),
-    el('section', { class: 'card' }, el('p', { class: 'meta', style: 'margin:0 0 8px', text: '왼쪽 ⠿ 를 끌어서 놓으면 순서가 바로 저장됩니다. (키보드: ⠿ 에서 ↑ ↓)' }),
-      el('div', { class: 'msg', id: 'order-msg', 'aria-live': 'polite' }), table),
-    el('h2', { text: '관리자' }),
-    el('section', { class: 'card' }, adminBox));
+    el('p', { class: 'page-sub', text: '제품 추가·삭제, 수집 PC 로그인, 데이터 연동, 연동 시트·탭, 관리자 관리 · 제목을 누르면 접고 펼칩니다 · 로그인: ' + a.me }),
+    adminSection('add', '제품 추가', null, el('section', { class: 'card' }, form, msg, pcNote)),
+    adminSection('login', '수집 PC 로그인', null, el('section', { class: 'card', id: 'login-card' })),
+    adminSection('products', '제품 목록', rows.length + '개' + (pending.length ? ' · 수집 대기 ' + pending.length + '개' : ''),
+      el('section', { class: 'card' }, el('p', { class: 'meta', style: 'margin:0 0 8px', text: '왼쪽 ⠿ 를 끌어서 놓으면 순서가 바로 저장됩니다. (키보드: ⠿ 에서 ↑ ↓) · 제외: 사이트에서만 숨김(데이터 유지) · 완전 삭제: 제품목록 줄·제품 탭·원본데이터 기록까지 지움(되돌릴 수 없음)' }),
+        el('div', { class: 'msg', id: 'order-msg', 'aria-live': 'polite' }), table)),
+    adminSection('data', '데이터 연동', '콘텐츠 시트 · 초대장', el('section', { class: 'card', id: 'data-card' })),
+    adminSection('sheets', '연동 시트 · 탭', null, el('section', { class: 'card', id: 'sheets-card' })),
+    adminSection('admins', '관리자', a.admins.length + '명', el('section', { class: 'card' }, adminBox)));
   for (const [id, v] of prev) { const f = document.getElementById(id); if (f && v) f.value = v; }
   enableReorder(document.getElementById('prow-body'));
   drawLoginCard();
-  // 탭 목록은 따로 불러옴 (관리자 화면을 다시 그릴 때마다 읽으면 느려서, 이미 읽은 게 있으면 그대로 씀)
-  // 이미 읽은 목록을 먼저 보이고, 제품 추가·제외로 잠금이 바뀌었을 수 있으니 새로 읽어 바꿈
-  if (state.sheets) drawSheetCard(state.sheets);
-  call('getSheetTabs').then((d) => { state.sheets = d; drawSheetCard(d); })
-    .catch((x) => { const b = document.getElementById('sheet-card'); if (b) b.replaceChildren(el('div', { class: 'error', text: '탭 목록을 불러오지 못했습니다: ' + (x && x.message ? x.message : x) })); });
+  drawDataCard();
+  drawSheetsCard();
 
   // 수집 대기 중이면 15초마다 상태 새로고침, 끝나면 사이트 데이터도 다시 읽음
   clearTimeout(state.adminTimer);
@@ -750,154 +874,348 @@ function enableReorder(tbody) {
   });
 }
 
-// 관리자 페이지: 나라별 로그인 계정 · 연동 상태 · 로그인 (실패하기 전에도 미리 다시 로그인할 수 있게)
-//   사이트에서 로그인 = 수집 PC가 브라우저에 저장된 비밀번호로 로그인 → 인증번호가 필요하면 여기 입력칸이 뜸
-//   PC에 창 열기   = 수집 PC에 로그인 창만 띄움 (PC 앞에서 직접 로그인)
-// '로그인 창이 열려 있어 건너뜀'은 끊긴 게 아니라 로그인하는 중
-const LINK_STATE = (s) => !s ? ['기록 없음', 's-제외'] : s.ok ? ['연동됨', 's-사용']
-  : /로그인 창이 수집 PC에 열려/.test(s.error || '') ? ['로그인 중', 's-수집']
-  : /로그인/.test(s.error || '') ? ['끊김', 's-실패'] : ['수집 오류', 's-실패'];
+// ===== 관리자 페이지: 수집 PC 로그인 =====
+// 나라별로 ① 연결 상태(연결됨 / 끊김 / 진행 중) ② 수집 PC에 로그인된 TikTok 계정(이메일 @ 앞부분)
+// ③ 끊겼을 때 이 사이트에서 바로 로그인: PC가 저장된 비밀번호로 로그인하고, 인증번호는 여기서 입력
+const errText = (err) => (err && err.message ? err.message : String(err));
+const LOGIN_STATE_TEXT = {
+  requested: '요청됨 — 수집 PC가 2분 안에 시작합니다',
+  opened: '수집 PC에 로그인 창이 열렸습니다 — PC 앞에서 로그인해 주세요 (20분 동안 기다림)',
+  signing: '수집 PC가 저장된 비밀번호로 로그인하는 중입니다',
+  needCode: 'TikTok 인증번호가 필요합니다 — 아래에 입력해 주세요',
+  codeSent: '인증번호를 수집 PC에 전달했습니다 — 확인하는 중',
+  needPc: '수집 PC 앞에서 확인이 필요합니다',
+  updating: '로그인 완료 — 데이터를 업데이트하는 중 (약 1분)',
+};
+// 연결 상태: 진행 중인 로그인 > 마지막 로그인 성공 > 마지막 수집 결과 순서로 판단
+function connOf(c) {
+  const u = state.update || {};
+  const s = (u.collect || {})[c], lr = (u.login || {})[c];
+  const t = (iso) => (iso ? new Date(iso).getTime() : 0);
+  if (loginActive(lr)) return { cls: 'busy', text: '로그인 진행 중' };
+  if (lr && lr.status === 'done' && t(lr.doneAt || lr.at) >= t(s && s.at)) return { cls: 'ok', text: '연결됨' };
+  if (!s) return { cls: 'unk', text: '확인 전' };
+  if (s.ok) return { cls: 'ok', text: '연결됨' };
+  if (/로그인/.test(s.error || '')) return { cls: 'lost', text: '끊김', lost: true };
+  return { cls: 'warn', text: '수집 오류' };
+}
 function drawLoginCard() {
   const box = document.getElementById('login-card');
   if (!box) return;
-  // 10초마다 다시 그리므로, 입력 중인 인증번호와 커서를 지켜 둠
-  const kept = {};
-  box.querySelectorAll('input').forEach((i) => { kept[i.id] = i.value; });
-  const focusId = box.contains(document.activeElement) ? document.activeElement.id : null;
+  // 10초마다 다시 그려도 입력 중인 인증번호·커서가 그대로 남게
+  const keep = {};
+  box.querySelectorAll('input[id]').forEach((i) => { keep[i.id] = i.value; });
+  const focused = box.contains(document.activeElement) ? document.activeElement.id : '';
   const u = state.update || {};
-  const collect = u.collect || {}, logins = u.login || {}, accounts = u.accounts || {};
-  const STEP = { requested: 'PC가 곧 시작', opened: '창 열림 — PC에서 로그인', signing: '자동 로그인 중', needCode: '인증번호 필요', codeSent: '인증번호 전달함', needPc: 'PC 확인 필요', updating: '로그인 완료 · 업데이트 중' };
-  state.shots = state.shots || {};
   box.replaceChildren(
-    el('p', { class: 'meta', style: 'margin:0 0 4px', text: '「사이트에서 로그인」은 수집 PC 브라우저에 저장된 비밀번호로 로그인하고, 인증번호가 필요하면 이 화면에 입력칸이 뜹니다 (비밀번호는 사이트를 거치지 않음). 처음 한 번은 「PC에 창 열기」로 PC 앞에서 로그인하고 비밀번호 저장을 눌러 두세요. 보안 퍼즐이 뜨면 PC 앞에서 풀어야 합니다.' }),
-    el('div', {}, ['US', 'UK', 'DE'].map((c) => {
-      const s = collect[c], lr = logins[c], acc = accounts[c];
-      const active = loginActive(lr);
-      const [linkText, linkCls] = LINK_STATE(s);
-      const broken = s && !s.ok;
-      const who = acc && (acc.id || acc.name) ? [el('span', { class: 'acct', text: acc.id || acc.name }), acc.id && acc.name ? ' (' + acc.name + ')' : '']
-                                              : ['확인 전 — 다음 수집·로그인 때 표시'];
-      const detail = !s ? '아직 수집 기록 없음'
-        : s.ok ? '마지막 수집 ' + when(s.at) + (s.through ? ' · ' + s.through + '까지' : '')
-               : '마지막 시도 ' + when(s.at) + ' · 마지막 성공 ' + when(s.lastOkAt) + (s.through ? ' · 데이터 ' + s.through + '까지' : '');
-      const acts = el('div', { class: 'acts' });
-      if (active) {
-        acts.append(el('span', { class: 'status s-수집', text: STEP[lr.status] || lr.status }));
-      } else {
-        acts.append(
-          el('button', { class: broken ? 'primary' : 'ghost', type: 'button', text: '사이트에서 로그인', onclick: (e) => requestLogin(c, e.currentTarget, 'auto') }),
-          el('button', { class: 'ghost', type: 'button', text: 'PC에 창 열기', onclick: (e) => requestLogin(c, e.currentTarget, 'window') }));
-      }
-      return el('div', { class: 'login-item' },
-        el('div', { class: 'login-row' },
-          el('div', {},
-            el('div', { class: 'who' }, el('b', { text: COUNTRY_NAME[c] }), el('span', { class: 'status ' + linkCls, text: linkText })),
-            el('div', { class: 'sub' }, '로그인 계정: ', ...who),
-            el('div', { class: 'sub' + (broken ? ' bad' : ''), text: detail }),
-            lr && lr.status === 'failed' && !active ? el('div', { class: 'sub bad', text: '지난 로그인 시도: ' + (lr.error || '실패') }) : null),
-          acts),
-        active ? loginPanel(c, lr) : null);
-    })));
-  for (const [id, v] of Object.entries(kept)) { const f = document.getElementById(id); if (f && v) f.value = v; }
-  if (focusId) document.getElementById(focusId)?.focus();
+    el('p', { class: 'meta', style: 'margin:0 0 4px', text: '「사이트에서 로그인」은 수집 PC가 브라우저에 저장된 비밀번호로 로그인하고, TikTok 인증번호는 이 화면에서 입력합니다. 「로그인 창 열기」는 수집 PC에 로그인 창만 띄우고 PC 앞에서 직접 로그인합니다. 어느 쪽이든 로그인되면 바로 업데이트됩니다.' }),
+    el('div', {}, ['US', 'UK', 'DE'].map((c) => loginRow(c, (u.collect || {})[c], (u.login || {})[c], (u.accounts || {})[c]))));
+  for (const [id, v] of Object.entries(keep)) { const i = document.getElementById(id); if (i && v) i.value = v; }
+  if (focused) document.getElementById(focused)?.focus();
 }
-
-// 진행 중인 로그인 안내 (인증번호 입력칸 · PC 화면 보기)
-function loginPanel(c, lr) {
-  const warn = lr.status === 'needPc';
-  const panel = el('div', { class: 'login-panel' + (warn ? ' warn' : ''), 'aria-live': 'polite' });
-  panel.append(el('div', { text: LOGIN_STEP[lr.status] ? LOGIN_STEP[lr.status](c) : lr.status }));
-  if (lr.hint && lr.status !== 'updating') panel.append(el('div', { class: 'sub', text: lr.hint }));
-  if (lr.error) panel.append(el('div', { class: 'sub bad', text: lr.error }));
+function loginRow(c, s, lr, acc) {
+  const conn = connOf(c);
+  const active = loginActive(lr);
+  const loginLost = s && !s.ok && /로그인/.test(s.error || '');
+  const detail = s
+    ? (s.ok ? '마지막 수집 ' + when(s.at) + (s.through ? ' · ' + s.through + '까지' : '')
+            : (loginLost ? '로그인이 풀려 수집하지 못함' : '수집 실패: ' + (s.error || '알 수 없는 오류')) + ' · ' + when(s.at) +
+              (s.lastOkAt ? ' · 마지막 성공 ' + when(s.lastOkAt) : ''))
+    : '아직 수집 기록 없음';
+  const name = acc && (acc.id || acc.name);
+  const who = name
+    ? el('div', { class: 'acct' }, conn.lost ? '마지막 로그인 계정 ' : '로그인 계정 ', el('b', { text: acc.id || acc.name }),
+        acc.id && acc.name ? ' (' + acc.name + ')' : '', el('span', { class: 'when', text: ' · ' + when(acc.at) + ' 확인' }))
+    : el('div', { class: 'acct' }, el('span', { class: 'when', text: '로그인 계정: 아직 모름 — 다음 수집 때 표시됩니다' }));
+  const btn = (label, mode, primary) => el('button', { class: primary ? 'primary sm' : 'ghost', type: 'button', text: label,
+    'aria-label': COUNTRY_NAME[c].split(' ')[0] + ' ' + label, onclick: (e) => requestLogin(c, e.currentTarget, mode) });
+  return el('div', { class: 'login-row' },
+    el('div', { class: 'who' },
+      el('div', {}, el('b', { text: COUNTRY_NAME[c] }), el('span', { class: 'conn ' + conn.cls, text: conn.text })),
+      who,
+      el('div', { class: 'sub' + (s && !s.ok ? ' bad' : ''), text: detail }),
+      lr && lr.status === 'failed' && !active ? el('div', { class: 'sub bad', text: '지난 로그인 시도 (' + when(lr.failedAt || lr.at) + '): ' + (lr.error || '실패') }) : null),
+    active ? null : el('div', { class: 'acts' },
+      btn('사이트에서 로그인', 'auto', conn.lost),
+      btn('로그인 창 열기 (PC에서)', 'window', false)),
+    active ? loginFlow(c, lr) : null);
+}
+// 진행 중인 로그인: 단계 안내 + 인증번호 입력칸(needCode) + 수집 PC 화면 캡처(사이트에서 로그인일 때)
+function loginFlow(c, lr) {
+  const box = el('div', { class: 'login-flow', role: 'status' },
+    el('div', { class: 'step' + (lr.status === 'needPc' ? ' bad' : ''), text: LOGIN_STATE_TEXT[lr.status] || lr.status }),
+    lr.hint ? el('div', { style: 'margin-top:4px', text: lr.hint }) : null,
+    lr.error ? el('div', { class: 'sub bad', text: lr.error }) : null,
+    el('div', { class: 'sub', text: (lr.mode === 'auto' ? '사이트에서 로그인' : '로그인 창') + ' · ' + (lr.by || '') + ' · ' + when(lr.at) + ' 요청' }));
   if (lr.status === 'needCode') {
-    const input = el('input', { id: 'code-' + c, inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '8', placeholder: '인증번호', 'aria-label': COUNTRY_NAME[c] + ' 인증번호' });
-    const err = el('div', { class: 'sub bad', 'aria-live': 'polite', text: (state.codeErr || {})[c] || '' });
+    const id = 'code-' + c;
+    const input = el('input', { id, inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '8', placeholder: '인증번호', 'aria-describedby': id + '-err' });
+    const err = el('div', { class: 'err', id: id + '-err', 'aria-live': 'polite', text: (state.codeErr || {})[c] || '' });
     if (state.codeErr) delete state.codeErr[c];
-    // 보내는 중에 화면이 다시 그려져도 버튼이 다시 눌리지 않게 나라별로 기억
+    // 보내는 동안 화면이 다시 그려져도(5초마다) 버튼이 다시 눌리지 않게 나라별로 기억
     state.codeBusy = state.codeBusy || {};
     const busy = state.codeBusy[c] === lr.id;
-    const btn = el('button', { class: 'primary', type: 'submit', text: busy ? '보내는 중…' : '보내기', disabled: busy });
-    panel.append(el('form', { novalidate: true, onsubmit: (e) => {
-      e.preventDefault(); err.textContent = '';
-      if (state.codeBusy[c] === lr.id) return;
-      const v = input.value.replace(/\s/g, '');
-      if (!/^[0-9A-Za-z]{4,8}$/.test(v)) { err.textContent = '인증번호 4~8자리를 입력해 주세요.'; return; }
-      state.codeBusy[c] = lr.id; btn.disabled = true; btn.textContent = '보내는 중…';
-      call('submitLoginCode', c, lr.id, v).then((u) => { delete state.codeBusy[c]; const f = document.getElementById('code-' + c); if (f) f.value = ''; renderStatus(u); })
-        .catch((x) => { delete state.codeBusy[c]; state.codeErr = state.codeErr || {}; state.codeErr[c] = x && x.message ? x.message : String(x); drawLoginCard(); });
-    } }, input, btn), err);
+    const go = el('button', { class: 'primary', type: 'submit', text: busy ? '보내는 중…' : '인증번호 보내기', disabled: busy });
+    box.append(el('form', { class: 'inline-form', novalidate: true, onsubmit: (e) => {
+        e.preventDefault();
+        err.textContent = '';
+        if (state.codeBusy[c] === lr.id) return;
+        const v = input.value.replace(/\s/g, '');
+        if (!/^[0-9A-Za-z]{4,8}$/.test(v)) { err.textContent = '인증번호 4~8자리를 입력해 주세요.'; input.focus(); return; }
+        state.codeBusy[c] = lr.id;
+        go.disabled = true; go.textContent = '보내는 중…';
+        call('submitLoginCode', c, lr.id, v)
+          .then((u) => { delete state.codeBusy[c]; const f = document.getElementById(id); if (f) f.value = ''; input.value = ''; renderStatus(u); })
+          .catch((ex) => {
+            delete state.codeBusy[c];
+            state.codeErr = state.codeErr || {};
+            state.codeErr[c] = errText(ex);
+            drawLoginCard(); // 그 사이 다시 그려졌을 수 있으니 오류는 새 화면에 표시
+          });
+      } },
+      el('div', { class: 'field' }, el('label', { for: id, text: COUNTRY_NAME[c].split(' ')[0] + ' TikTok 인증번호' }), input, err),
+      el('div', { class: 'field submit', style: 'flex:0 0 auto' }, go)));
   }
-  // 수집 PC 화면: 열어 두면 PC가 새 화면을 보낼 때마다 바뀜
-  if (lr.shotAt) {
-    const sh = state.shots[c];
-    const open = sh && sh.open;
-    panel.append(el('div', { style: 'margin-top:10px' }, el('button', { class: 'ghost', type: 'button', text: open ? 'PC 화면 닫기' : 'PC 화면 보기', onclick: () => {
-      state.shots[c] = { open: !open }; drawLoginCard();
-    } })));
-    if (open) {
-      if (sh.src) panel.append(el('img', { class: 'login-shot', src: sh.src, alt: COUNTRY_NAME[c] + ' 수집 PC 로그인 화면' }), el('div', { class: 'sub', text: '캡처 시각 ' + when(sh.at) }));
-      if (sh.loadedFor !== lr.shotAt && !sh.loading) {
-        sh.loading = true;
-        call('getLoginShot', c).then((r) => { state.shots[c] = { open: true, src: r && r.src, at: r && r.at, loadedFor: lr.shotAt }; drawLoginCard(); })
-          .catch(() => { sh.loading = false; });
-      }
-    }
+  if (lr.mode === 'auto' && lr.shotAt) {
+    const shot = (state.shots || {})[c];
+    if (!shot || shot.at !== lr.shotAt) loadShot(c, lr.shotAt);
+    if (shot) box.append(el('img', { class: 'login-shot', src: shot.src, alt: COUNTRY_NAME[c].split(' ')[0] + ' 수집 PC 로그인 화면' }),
+      el('div', { class: 'sub', text: '수집 PC 화면 · ' + when(shot.at) }));
   }
-  return panel;
+  return box;
+}
+function loadShot(c, at) {
+  state.shots = state.shots || {};
+  state.shotLoading = state.shotLoading || {};
+  if (state.shotLoading[c] === at) return;
+  state.shotLoading[c] = at;
+  call('getLoginShot', c).then((s) => { if (s && s.src) { state.shots[c] = { at, src: s.src }; drawLoginCard(); } }).catch(() => {});
 }
 
-// ===== 연동 시트 · 탭 (관리자) =====
-// 지금은 대시보드 시트 하나. 나중에 다른 시트가 연결되면 같은 표가 시트마다 생김
-function drawSheetCard(sheets, flash) {
-  state.sheets = sheets;
-  const box = document.getElementById('sheet-card');
+// ===== 관리자 페이지: 연동 시트 · 탭 =====
+// 대시보드 시트(맨 위) + 연결한 다른 시트. 시트마다 탭 목록을 보고 탭을 추가·삭제, 다른 시트는 연결·해제
+// 관리자 섹션: 제목을 누르면 접고 펼침. 마지막 상태는 이 브라우저에 기억
+const ADMIN_OPEN_DEFAULT = { add: true, login: true, products: true, data: false, sheets: false, admins: false };
+function adminOpenState() {
+  if (!state.adminOpen) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('bteam.adminOpen') || '{}') || {}; } catch (e) { saved = {}; }
+    state.adminOpen = Object.assign({}, ADMIN_OPEN_DEFAULT, saved);
+  }
+  return state.adminOpen;
+}
+function adminSection(id, title, count, ...body) {
+  const chev = svgChevron();
+  chev.setAttribute('class', 'chev');
+  const d = el('details', { class: 'asec', 'data-sec': id, open: adminOpenState()[id] || null },
+    el('summary', {}, chev, el('h2', { text: title }), count ? el('span', { class: 'cnt', text: count }) : null), ...body);
+  d.addEventListener('toggle', () => {
+    adminOpenState()[id] = d.open;
+    try { localStorage.setItem('bteam.adminOpen', JSON.stringify(state.adminOpen)); } catch (e) { /* 저장 못 해도 이번 화면에서는 유지 */ }
+  });
+  return d;
+}
+
+// ===== 데이터 연동: 콘텐츠 대시보드 시트 · 제품별 초대장 시트 =====
+function drawDataCard(flash) {
+  const box = document.getElementById('data-card');
   if (!box) return;
-  const msg = el('div', { class: 'msg', id: 'tab-msg', 'aria-live': 'polite' });
-  if (flash) { msg.className = 'msg ' + flash[0]; msg.textContent = flash[1]; }
-  const fail = (x) => { msg.className = 'msg bad'; msg.textContent = x && x.message ? x.message : String(x); };
-  box.replaceChildren(...sheets.map((sh) => {
-    const rows = sh.tabs.map((t) => {
-      const del = t.locked ? el('span', { class: 'sub', text: t.why }) : (() => {
-        const b = el('button', { class: 'ghost danger', type: 'button', text: '삭제' });
-        let timer = null;
-        b.onclick = () => {
-          if (!b.classList.contains('confirm')) {
-            b.classList.add('confirm'); b.textContent = '정말 삭제';
-            timer = setTimeout(() => { b.classList.remove('confirm'); b.textContent = '삭제'; }, 4000);
-            return;
-          }
-          clearTimeout(timer);
-          b.disabled = true; b.textContent = '삭제하는 중…';
-          call('adminDeleteTab', t.gid, t.name).then((d) => drawSheetCard(d, ['ok', '「' + t.name + '」 탭을 삭제했습니다. (되돌리려면 시트의 버전 기록)']))
-            .catch((x) => { b.disabled = false; b.classList.remove('confirm'); b.textContent = '삭제'; fail(x); });
-        };
-        return b;
-      })();
-      return el('tr', {},
-        el('td', {}, el('a', { href: sh.url + '#gid=' + t.gid, target: '_blank', rel: 'noopener', text: t.name }), t.hidden ? el('span', { class: 'sub', text: ' · 숨김' }) : null),
-        el('td', {}, el('span', { class: 'tab-kind k-' + t.kind, text: t.kind }), t.product ? el('div', { class: 'sub', text: t.product }) : null),
-        el('td', { class: 'sub', text: t.rows.toLocaleString('ko-KR') + '줄' }),
-        el('td', {}, el('div', { class: 'actions' }, del)));
-    });
-    const name = el('input', { id: 'f-tab', autocomplete: 'off', maxlength: '90', placeholder: '새 탭 이름' });
-    const add = el('button', { class: 'primary', type: 'submit', text: '탭 추가' });
-    return el('div', {},
-      el('p', { class: 'meta', style: 'margin:0 0 8px' }, '연동된 시트: ', el('a', { href: sh.url, target: '_blank', rel: 'noopener', text: sh.name }),
-        ' · 탭 ' + sh.tabs.length + '개 · 시스템 탭과 사용 중인 제품 탭은 지울 수 없습니다.'),
-      el('div', { class: 'table-wrap' }, el('table', { class: 'ptable' },
-        el('thead', {}, el('tr', {}, ['탭', '종류', '데이터', ''].map((h) => el('th', { scope: 'col', text: h })))),
-        el('tbody', {}, rows))),
-      el('form', { class: 'inline-form', style: 'margin-top:14px', novalidate: true, onsubmit: (e) => {
-          e.preventDefault();
-          const v = name.value.trim();
-          if (!v) { fail('탭 이름을 입력해 주세요.'); return; }
-          add.disabled = true;
-          call('adminAddTab', v).then((d) => drawSheetCard(d, ['ok', '「' + v + '」 탭을 추가했습니다.'])).catch((x) => { add.disabled = false; fail(x); });
-        } },
-        el('div', { class: 'field' }, el('label', { for: 'f-tab', text: '탭 추가' }), name),
-        el('div', { class: 'field submit', style: 'flex:0 0 auto' }, add)),
-      msg);
-  }));
+  if (!state.dataLinks) {
+    box.replaceChildren(el('div', { class: 'meta', style: 'padding:12px 0', text: '연동 정보를 불러오는 중… (주간 트래킹 탭을 실제로 읽어 확인합니다)' }));
+    call('getDataLinks').then((d) => { state.dataLinks = d; drawDataCard(flash); })
+      .catch((err) => box.replaceChildren(el('div', { class: 'msg bad', text: '연동 정보를 불러오지 못했습니다: ' + errText(err) })));
+    return;
+  }
+  const d = state.dataLinks;
+  const keep = {};
+  box.querySelectorAll('input[id], select[id]').forEach((i) => { keep[i.id] = i.value; });
+  const msg = el('div', { class: 'msg' + (flash ? ' ' + flash[0] : ''), 'aria-live': 'polite', text: flash ? flash[1] : '' });
+  const done = (okText, after) => (nd) => {
+    state.dataLinks = nd;
+    if (after) after(nd);
+    drawDataCard(['ok', typeof okText === 'function' ? okText(nd) : okText]);
+  };
+  const fail = (btn, label) => (err) => { btn.disabled = false; btn.textContent = label; msg.className = 'msg bad'; msg.textContent = errText(err); };
+  const sheetsChanged = () => { state.sheets = null; drawSheetsCard(); };
+  const link = (x) => x.error ? el('span', { class: 'err', text: x.error })
+    : el('a', { href: x.url, target: '_blank', rel: 'noopener', text: x.name + (x.tab ? ' › ' + x.tab : '') + ' ↗' });
+
+  // 1) 콘텐츠 대시보드 시트
+  const cIn = el('input', { id: 'd-content', autocomplete: 'off', placeholder: 'https://docs.google.com/spreadsheets/d/…/edit' });
+  const cBtn = el('button', { class: 'primary', type: 'submit', text: '바꾸기' });
+  const content = el('div', { class: 'dgroup' },
+    el('h3', { text: '콘텐츠 대시보드 시트' }),
+    el('div', { class: 'line' }, '지금: ', link(d.content), d.content.isDefault ? el('span', { class: 'badge', text: '기본' }) : null),
+    el('form', { class: 'inline-form', novalidate: true, style: 'margin-top:12px', onsubmit: (e) => {
+        e.preventDefault();
+        if (!cIn.value.trim()) { cIn.focus(); return; }
+        cBtn.disabled = true; cBtn.textContent = '확인하는 중…';
+        call('adminSetContentSheet', cIn.value.trim())
+          .then(done((nd) => '콘텐츠 시트를 「' + nd.content.name + '」 로 바꿨습니다.', () => { cIn.value = ''; state.content = null; sheetsChanged(); }))
+          .catch(fail(cBtn, '바꾸기'));
+      } },
+      el('div', { class: 'field' }, el('label', { for: 'd-content', text: '다른 시트로 바꾸기 (주소 또는 ID)' }), cIn,
+        el('div', { class: 'help', text: '숨기지 않은 탭마다 URL 열이 있는 시트여야 합니다. 시트 주인(' + ((state.admin && state.admin.owner) || '') + ') 계정이 열 수 있어야 합니다.' })),
+      el('div', { class: 'field submit', style: 'flex:0 0 auto' }, cBtn)));
+
+  // 2) 제품별 초대장
+  const items = d.invites.map((x) => {
+    const edit = el('button', { class: 'ghost', type: 'button', text: '수정', onclick: () => {
+      pSel.value = x.pid; wIn.value = x.weekly.url || ''; mIn.value = x.match || ''; vIn.value = x.invites.url || '';
+      wIn.focus(); wIn.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    } });
+    const un = el('button', { class: 'ghost danger', type: 'button', text: '연동 해제', 'aria-label': x.label + ' 초대장 연동 해제', onclick: () => {
+      if (!un.classList.contains('confirm')) {
+        un.classList.add('confirm'); un.textContent = '정말 해제';
+        setTimeout(() => { if (!un.disabled) { un.classList.remove('confirm'); un.textContent = '연동 해제'; } }, 4000);
+        return;
+      }
+      un.disabled = true; un.textContent = '해제하는 중…';
+      call('adminRemoveInviteLink', x.pid).then(done(x.label + ' 초대장 연동을 해제했습니다. 시트는 그대로입니다.', () => { refreshData(); sheetsChanged(); }))
+        .catch(fail(un, '연동 해제'));
+    } });
+    const pv = x.preview;
+    return el('div', { class: 'dlink' },
+      el('div', { class: 'top' }, el('b', { text: x.label }), el('div', { class: 'actions' }, edit, un)),
+      el('div', { class: 'line' }, '주간 트래킹: ', link(x.weekly), ' · 블록 「' + (x.match || '') + '」'),
+      el('div', { class: 'line' }, '초대장 추이: ', link(x.invites)),
+      x.error ? el('div', { class: 'line err', text: x.error })
+        : pv ? el('div', { class: 'line meta', text: '최근 집계 ' + pv.week + ' · 총 초대 ' + fmtInt.format(pv.total) + ' · 수락 ' + fmtInt.format(pv.accepted) + ' (' + pctText(pv.accepted, pv.total) + ') · ' + pv.weeks + '주 치' }) : null);
+  });
+  const pSel = el('select', { id: 'd-pid' }, el('option', { value: '', text: '제품 선택' }), d.products.map((p) => el('option', { value: p.pid, text: p.label })));
+  const wIn = el('input', { id: 'd-weekly', autocomplete: 'off', placeholder: '…/spreadsheets/d/…/edit#gid=숫자' });
+  const mIn = el('input', { id: 'd-match', autocomplete: 'off', maxlength: '80', placeholder: '예: [US] 다크서클 커버 아이크림' });
+  const vIn = el('input', { id: 'd-invites', autocomplete: 'off', placeholder: '…/spreadsheets/d/…/edit#gid=숫자' });
+  const sBtn = el('button', { class: 'primary', type: 'submit', text: '확인하고 저장' });
+  const form = el('form', { class: 'form', novalidate: true, style: 'margin-top:14px', onsubmit: (e) => {
+      e.preventDefault();
+      if (!pSel.value) { pSel.focus(); msg.className = 'msg bad'; msg.textContent = '제품을 선택해 주세요.'; return; }
+      sBtn.disabled = true; sBtn.textContent = '두 탭을 읽어 확인하는 중…';
+      call('adminSaveInviteLink', { pid: pSel.value, weeklyUrl: wIn.value.trim(), match: mIn.value.trim(), invitesUrl: vIn.value.trim() })
+        .then(done((nd) => nd.saved.label + ' 초대장 연동을 저장했습니다 (주간 ' + nd.saved.weeks + '주 · 캠페인 ' + nd.saved.campaigns + '개).',
+          () => { [pSel, wIn, mIn, vIn].forEach((x) => { x.value = ''; }); state.inv = {}; refreshData(); sheetsChanged(); }))
+        .catch(fail(sBtn, '확인하고 저장'));
+    } },
+    el('div', { class: 'field' }, el('label', { for: 'd-pid', text: '제품' }), pSel),
+    el('div', { class: 'field' }, el('label', { for: 'd-weekly', text: '주간 트래킹 탭 주소' }), wIn, el('div', { class: 'help', text: '총 초대 수·수락 수·신규를 읽는 탭 (예: 제품주간트래킹)' })),
+    el('div', { class: 'field' }, el('label', { for: 'd-match', text: '블록 제목 글자' }), mIn, el('div', { class: 'help', text: '그 탭에서 이 제품 블록 제목에 들어 있는 글자' })),
+    el('div', { class: 'field' }, el('label', { for: 'd-invites', text: '초대장 탭 주소' }), vIn, el('div', { class: 'help', text: '초대장 추이 표를 만드는 탭 (캠페인 명·요청일·마감일·수락여부)' })),
+    el('div', { class: 'field submit' }, sBtn));
+  const invites = el('div', { class: 'dgroup' },
+    el('h3', { text: '초대·수락 (제품별)' }),
+    el('p', { class: 'meta', style: 'margin:0', text: '탭을 연 상태의 주소(…/edit#gid=숫자)를 그대로 붙여 넣으세요. 저장하기 전에 두 탭을 실제로 읽어 확인합니다. 같은 제품을 다시 저장하면 바뀝니다.' }),
+    items.length ? items : el('div', { class: 'meta', style: 'margin:10px 0', text: '연동된 제품이 없습니다.' }),
+    form);
+  box.replaceChildren(content, invites, msg);
+  for (const [id, v] of Object.entries(keep)) { const f = document.getElementById(id); if (f && v) f.value = v; }
+}
+
+function drawSheetsCard() {
+  const box = document.getElementById('sheets-card');
+  if (!box) return;
+  if (state.sheets) { renderSheets(); return; }
+  box.replaceChildren(el('div', { class: 'meta', style: 'padding:12px 0', text: '시트·탭 목록을 불러오는 중…' }));
+  call('getSheetTabs').then((s) => { state.sheets = s; renderSheets(); })
+    .catch((err) => box.replaceChildren(el('div', { class: 'msg bad', text: '시트·탭 목록을 불러오지 못했습니다: ' + errText(err) })));
+}
+function renderSheets(flash) {
+  const box = document.getElementById('sheets-card');
+  if (!box || !state.sheets) return;
+  const keep = {};
+  box.querySelectorAll('input[id]').forEach((i) => { keep[i.id] = i.value; });
+  const open = new Set([...box.querySelectorAll('details.sheet[open]')].map((d) => d.dataset.id));
+  // 서버 작업 → 성공하면 새 목록으로 다시 그림 (clearId: 성공 후 비울 입력칸)
+  const act = (fn, args, okText, clearId) => call(fn, ...args)
+    .then((s) => {
+      state.sheets = s;
+      const done = clearId && document.getElementById(clearId);
+      if (done) done.value = ''; // 다시 그릴 때 입력값을 되살리므로, 그 전에 비움
+      renderSheets(['ok', typeof okText === 'function' ? okText(s) : okText]);
+    })
+    .catch((err) => renderSheets(['bad', errText(err)]));
+  const busy = (b, text) => { b.disabled = true; b.textContent = text; };
+  // 지우기·연결 해제는 두 번 눌러야 실행 (첫 번째 누르면 '정말 …'로 바뀌고 4초 뒤 원래대로)
+  const twoStep = (label, sure, aria, run) => {
+    const b = el('button', { class: 'ghost danger', type: 'button', text: label, 'aria-label': aria, onclick: () => {
+      if (!b.classList.contains('confirm')) {
+        b.classList.add('confirm'); b.textContent = sure;
+        setTimeout(() => { if (!b.disabled) { b.classList.remove('confirm'); b.textContent = label; } }, 4000);
+        return;
+      }
+      busy(b, '처리하는 중…');
+      run();
+    } });
+    return b;
+  };
+  const cards = state.sheets.map((s, i) => {
+    const sid = s.primary ? '' : s.id;
+    const base = String(s.url || '').replace(/[#?].*$/, '');
+    const tabRows = (s.tabs || []).map((t) => el('tr', {},
+      el('td', {}, el('a', { href: base + '#gid=' + t.gid, target: '_blank', rel: 'noopener', text: t.name }),
+        t.hidden ? el('span', { class: 'badge', text: '숨김' }) : null,
+        t.product ? el('div', { class: 'sub', text: t.product }) : null),
+      el('td', {}, el('span', { class: 'kind k-' + t.kind, text: t.kind })),
+      el('td', { class: 'num', text: fmtInt.format(t.rows) }),
+      el('td', {}, el('div', { class: 'actions' }, t.locked
+        ? el('span', { class: 'sub', text: '삭제 불가 · ' + t.why })
+        : twoStep('삭제', '정말 삭제', s.name + ' 의 ' + t.name + ' 탭 삭제',
+            () => act('adminDeleteTab', [t.gid, t.name, sid], s.name + ' › 「' + t.name + '」 탭을 삭제했습니다.'))))));
+    const inputId = 'tab-new-' + (s.primary ? 'main' : s.id);
+    const tabName = el('input', { id: inputId, autocomplete: 'off', maxlength: '90', placeholder: '새 탭 이름' });
+    const addBtn = el('button', { class: 'primary', type: 'submit', text: '탭 추가' });
+    const addForm = el('form', { class: 'inline-form', novalidate: true, style: 'margin-top:12px', onsubmit: (e) => {
+        e.preventDefault();
+        const v = tabName.value.trim();
+        if (!v) { tabName.focus(); return; }
+        busy(addBtn, '추가하는 중…');
+        act('adminAddTab', [v, sid], s.name + ' 에 「' + v + '」 탭을 추가했습니다.', inputId);
+      } },
+      el('div', { class: 'field' }, el('label', { for: inputId, text: '이 시트에 탭 추가' }), tabName),
+      el('div', { class: 'field submit', style: 'flex:0 0 auto' }, addBtn));
+    const chev = svgChevron();
+    chev.setAttribute('class', 'chev');
+    const summary = el('summary', {},
+      el('div', { style: 'min-width:0' },
+        el('span', { class: 'nm', text: s.name }),
+        s.primary ? el('span', { class: 'badge', text: '대시보드 시트' }) : null,
+        (s.roles || []).length ? el('span', { class: 'badge', text: '데이터 연동' }) : null,
+        s.error ? el('span', { class: 'badge bad', text: '열 수 없음' }) : null,
+        el('div', { class: 'sub', text: [s.error ? '' : '탭 ' + s.tabs.length + '개',
+          (s.roles || []).length ? s.roles.join(', ') : '',
+          s.linked ? '연결: ' + [s.by, s.at && when(s.at)].filter(Boolean).join(' · ') : ''].filter(Boolean).join(' · ') })),
+      chev);
+    const body = el('div', { class: 'body' },
+      el('div', { class: 'toolbar', style: 'margin:12px 0 4px' },
+        el('a', { href: s.url, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }),
+        s.primary ? el('span', { class: 'sub', text: '시스템 탭과 사용 중인 제품 탭은 지울 수 없습니다.' })
+          : !s.linked ? el('span', { class: 'sub', text: '데이터 연동 시트 — 바꾸려면 위 「데이터 연동」에서 바꿉니다. 연동에 쓰는 탭은 지울 수 없습니다.' })
+                  : twoStep('연결 해제', '정말 연결 해제', s.name + ' 연결 해제',
+                      () => act('adminUnlinkSheet', [s.id], s.name + ' 연결을 해제했습니다. 시트 파일과 탭은 그대로입니다.'))),
+      s.error ? el('div', { class: 'msg bad', text: s.error })
+        : el('div', { class: 'table-wrap' }, el('table', { class: 'ttable' },
+            el('thead', {}, el('tr', {}, el('th', { scope: 'col', text: '탭' }), el('th', { scope: 'col', text: '종류' }),
+              el('th', { scope: 'col', class: 'num', text: '데이터 줄' }), el('th', { scope: 'col', 'aria-label': '삭제' }))),
+            el('tbody', {}, tabRows))),
+      s.error ? null : addForm);
+    return el('details', { class: 'sheet', 'data-id': s.id, open: open.has(s.id) || null }, summary, body);
+  });
+  const linkIn = el('input', { id: 'sheet-link', autocomplete: 'off', placeholder: 'https://docs.google.com/spreadsheets/d/…/edit', 'aria-describedby': 'sheet-link-help' });
+  const linkBtn = el('button', { class: 'primary', type: 'submit', text: '시트 연결' });
+  const linkForm = el('form', { class: 'inline-form', novalidate: true, style: 'margin-top:16px', onsubmit: (e) => {
+      e.preventDefault();
+      const v = linkIn.value.trim();
+      if (!v) { linkIn.focus(); return; }
+      busy(linkBtn, '확인하는 중…');
+      act('adminLinkSheet', [v], (list) => '「' + (list[list.length - 1] || {}).name + '」 시트를 연결했습니다.', 'sheet-link');
+    } },
+    el('div', { class: 'field' }, el('label', { for: 'sheet-link', text: '다른 시트 연결 (주소 또는 ID)' }), linkIn,
+      el('div', { class: 'help', id: 'sheet-link-help', text: '시트 주인(' + ((state.admin && state.admin.owner) || '') + ') 계정이 열 수 있는 시트만 연결됩니다. 탭을 추가·삭제하려면 그 계정에 편집 권한이 있어야 합니다.' })),
+    el('div', { class: 'field submit', style: 'flex:0 0 auto' }, linkBtn));
+  const msg = el('div', { class: 'msg' + (flash ? ' ' + flash[0] : ''), 'aria-live': 'polite', text: flash ? flash[1] : '' });
+  box.replaceChildren(
+    el('p', { class: 'meta', style: 'margin:0 0 12px', text: '시트 이름을 누르면 그 시트의 탭 목록이 펼쳐집니다. 탭 이름을 누르면 그 탭이 새 창에서 열립니다. 연결 해제는 목록에서만 빼고 시트 파일은 그대로 둡니다.' }),
+    ...cards, linkForm, msg);
+  for (const [id, v] of Object.entries(keep)) { const f = document.getElementById(id); if (f && v) f.value = v; }
 }
 
 // 사이트 데이터 다시 읽기 (제품 추가·제외 후)
@@ -920,27 +1238,40 @@ function svgIcon(d) {
 const ICON_WARN = ['M12 9v4', 'M12 17h.01', 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'];
 const ICON_SYNC = ['M21 12a9 9 0 1 1-2.64-6.36', 'M21 3v6h-6'];
 const ICON_OK = ['M20 6 9 17l-5-5'];
-// 로그인 창 요청 상태: requested(PC가 곧 엶) → opened(PC에 창 열림) → updating(로그인 후 업데이트 중) → done / failed
-// 사이트에서 로그인: requested → signing(저장된 비밀번호로 로그인) → needCode(사이트에서 인증번호 입력) → codeSent → updating → done
-//                   중간에 보안 퍼즐 등으로 막히면 needPc (PC 앞에서 처리하면 이어서 진행)
+// 로그인 요청 상태: requested(PC가 곧 시작) → opened(PC에 창 열림, 사람이 로그인) 또는
+// signing(저장된 비밀번호로 로그인) → needCode(사이트에서 인증번호 입력) → codeSent → … / needPc(PC 앞 확인 필요)
+// → updating(로그인 후 업데이트 중) → done / failed
 const loginActive = (s) => s && /^(requested|opened|signing|needCode|codeSent|needPc|updating)$/.test(s.status) && Date.now() - new Date(s.at).getTime() < 25 * 60000;
 const LOGIN_STEP = {
-  requested: (c) => '수집 PC가 2분 안에 ' + COUNTRY_NAME[c] + ' 로그인을 시작합니다.',
-  signing: (c) => '수집 PC가 저장된 비밀번호로 ' + COUNTRY_NAME[c].split(' ')[0] + ' 로그인을 진행하고 있습니다…',
-  needCode: (c) => 'TikTok이 보낸 ' + COUNTRY_NAME[c].split(' ')[0] + ' 계정 인증번호를 입력해 주세요 (관리자 페이지).',
-  codeSent: (c) => '인증번호를 수집 PC로 보냈습니다. 곧 입력합니다…',
-  needPc: (c) => '자동 로그인이 멈췄습니다 — 수집 PC 앞에서 ' + COUNTRY_NAME[c].split(' ')[0] + ' 로그인 창을 확인해 주세요.',
+  requested: (c, s) => s && s.mode === 'auto' ? '수집 PC가 2분 안에 ' + COUNTRY_NAME[c] + ' 로그인을 시작합니다.' : '수집 PC가 2분 안에 ' + COUNTRY_NAME[c] + ' 로그인 창을 엽니다.',
   opened: (c) => '수집 PC에 ' + COUNTRY_NAME[c] + ' 로그인 창이 열렸습니다. PC 앞에서 로그인해 주세요 (20분 동안 기다림). 로그인하면 창이 저절로 닫히고 바로 업데이트됩니다.',
+  signing: (c) => '수집 PC가 ' + COUNTRY_NAME[c].split(' ')[0] + ' 계정에 저장된 비밀번호로 로그인하는 중입니다.',
+  needCode: (c) => COUNTRY_NAME[c].split(' ')[0] + ' TikTok 인증번호가 필요합니다. 관리자 페이지 「수집 PC 로그인」에서 입력해 주세요.',
+  codeSent: (c) => '인증번호를 수집 PC에 전달했습니다. ' + COUNTRY_NAME[c].split(' ')[0] + ' 로그인을 확인하는 중입니다.',
+  needPc: (c, s) => (s && s.hint) || '수집 PC 앞에서 확인이 필요합니다.',
   updating: (c) => '로그인 확인 완료 — ' + COUNTRY_NAME[c].split(' ')[0] + ' 데이터를 업데이트하는 중입니다 (약 1분).',
 };
+const loginStepText = (c, s) => (LOGIN_STEP[s.status] ? LOGIN_STEP[s.status](c, s) : '');
+// mode 'auto' = 사이트에서 로그인 (관리자만), 'window' = 수집 PC에 로그인 창 열기
 function requestLogin(c, btn, mode) {
   const label = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = '요청하는 중…'; }
   state.loginWatch = state.loginWatch || {};
-  call('requestLogin', c, mode || 'window').then((u) => { state.loginWatch[c] = u.login && u.login[c] && u.login[c].id; renderStatus(u); if (state.view === 'admin') drawLoginCard(); })
-    .catch((err) => { if (btn) { btn.disabled = false; btn.textContent = label; } state.flash = el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body', text: '로그인 창을 요청하지 못했습니다: ' + (err && err.message ? err.message : err) })); renderStatus(); });
+  call('requestLogin', c, mode === 'auto' ? 'auto' : 'window').then((u) => { state.loginWatch[c] = u.login && u.login[c] && u.login[c].id; renderStatus(u); if (state.view === 'admin') drawLoginCard(); })
+    .catch((err) => { if (btn) { btn.disabled = false; btn.textContent = label; } state.flash = el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body', text: '로그인을 요청하지 못했습니다: ' + errText(err) })); renderStatus(); });
 }
 const updateBusy = (req) => req && req.status !== 'done' && Date.now() - new Date(req.startedAt || req.at).getTime() < 30 * 60000;
+
+// 위쪽 알림: 진행 중인 로그인. 인증번호·PC 확인이 필요하면 관리자에게 관리자 페이지로 가는 버튼
+function loginProgressAlert(c, lr) {
+  const needsYou = lr.status === 'needCode' || lr.status === 'needPc';
+  const toAdmin = needsYou && state.data && state.data.isAdmin && state.view !== 'admin';
+  return el('div', { class: 'alert ' + (needsYou ? 'warn' : 'info') }, svgIcon(needsYou ? ICON_WARN : ICON_SYNC), el('div', { class: 'body' },
+      el('b', { text: COUNTRY_NAME[c] + (lr.status === 'needCode' ? ' 인증번호 필요' : lr.status === 'needPc' ? ' — 수집 PC 확인 필요' : ' 로그인 진행 중') }),
+      el('div', { text: loginStepText(c, lr) }),
+      el('div', { class: 'sub', text: (lr.mode === 'auto' ? '사이트에서 로그인 · ' : '') + (lr.by || '') + ' · ' + when(lr.at) + ' 요청' })),
+    toAdmin ? el('div', { class: 'act' }, el('button', { type: 'button', text: lr.status === 'needCode' ? '인증번호 입력' : '관리자 페이지에서 보기', onclick: goAdmin })) : null);
+}
 
 function renderStatus(u) {
   state.update = u || state.update || {};
@@ -970,32 +1301,30 @@ function renderStatus(u) {
     const login = /로그인/.test(s.error || '');
     const lr = logins[c];
     if (login && loginActive(lr)) {
-      items.push(el('div', { class: 'alert info' }, svgIcon(ICON_SYNC), el('div', { class: 'body' },
-        el('b', { text: COUNTRY_NAME[c] + ' 로그인 진행 중' }),
-        el('div', { text: LOGIN_STEP[lr.status](c) }),
-        el('div', { class: 'sub', text: (lr.by || '') + ' · ' + when(lr.at) + ' 요청' }))));
+      items.push(loginProgressAlert(c, lr));
       continue;
     }
+    const isAdmin = state.data && state.data.isAdmin;
+    const acc = (state.update.accounts || {})[c];
     items.push(el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body' },
-      el('b', { text: COUNTRY_NAME[c] + ' 데이터가 업데이트되지 않았습니다' + (login ? ' — 로그인 필요' : '') }),
+      el('b', { text: COUNTRY_NAME[c] + ' 데이터가 업데이트되지 않았습니다' + (login ? ' — 로그인 끊김' : '') }),
       el('div', { text: login
-        ? (state.data.isAdmin
-            ? '틱톡샵 로그인이 풀렸습니다. 「사이트에서 로그인」을 누르면 수집 PC가 저장된 비밀번호로 로그인하고, 인증번호는 관리자 페이지에서 입력합니다.'
+        ? (isAdmin
+            ? '틱톡샵 로그인이 풀렸습니다. 「사이트에서 로그인」을 누르면 수집 PC가 저장된 비밀번호로 로그인하고, 인증번호는 관리자 페이지에서 입력합니다. 「로그인 창 열기」는 PC 앞에서 직접 로그인할 때 씁니다.'
             : '틱톡샵 로그인이 풀렸습니다. 「로그인 창 열기」를 누르면 수집 PC에 로그인 창이 뜹니다. PC 앞에서 로그인하면 자동으로 업데이트돼요. (또는 수집 PC에서 ' + LOGIN_FILE[c] + ')')
         : (s.error || '알 수 없는 오류') }),
+      login && acc && (acc.id || acc.name) ? el('div', { class: 'sub', text: '마지막 로그인 계정: ' + (acc.id || acc.name) }) : null,
       lr && lr.status === 'failed' ? el('div', { class: 'sub', text: '지난 로그인 시도: ' + (lr.error || '실패') }) : null,
       el('div', { class: 'sub', text: '마지막 시도 ' + when(s.at) + ' · 마지막 성공 ' + when(s.lastOkAt) + (s.through ? ' · 데이터 ' + s.through + '까지' : '') })),
       el('div', { class: 'act' }, login
-        ? (state.data.isAdmin
-            ? el('button', { type: 'button', text: '사이트에서 로그인', onclick: (e) => { const b = e.currentTarget; if (state.view !== 'admin') goAdmin(); requestLogin(c, b, 'auto'); } })
-            : el('button', { type: 'button', text: '로그인 창 열기', onclick: (e) => requestLogin(c, e.currentTarget) }))
+        ? [isAdmin ? el('button', { type: 'button', text: '사이트에서 로그인', onclick: (e) => { requestLogin(c, e.currentTarget, 'auto'); if (state.view !== 'admin') goAdmin(); } }) : null,
+           el('button', { type: 'button', text: '로그인 창 열기', onclick: (e) => requestLogin(c, e.currentTarget, 'window') })]
         : busy ? null : el('button', { type: 'button', text: '지금 업데이트', onclick: startUpdate }))));
   }
   // 실패 알림이 없어도(관리자 페이지에서 미리 요청 등) 진행 중인 로그인은 보여 줌
   for (const c of Object.keys(logins)) {
     if (failed.includes(c) || !loginActive(logins[c])) continue;
-    items.push(el('div', { class: 'alert info' }, svgIcon(ICON_SYNC), el('div', { class: 'body' },
-      el('b', { text: COUNTRY_NAME[c] + ' 로그인 진행 중' }), el('div', { text: LOGIN_STEP[logins[c].status](c) }))));
+    items.push(loginProgressAlert(c, logins[c]));
   }
   const poll = state.update.lastPollMinutes;
   if (poll === null || poll > 10) {
@@ -1051,6 +1380,33 @@ function pollUpdate() {
 }
 
 // ===== 목록 페이지 =====
+// ===== 초대·수락 (주간 트래킹의 누적 집계) =====
+// 주 단위 누적이라, 기간 끝 날짜까지의 마지막 집계 = 총 초대·수락, 기간 시작 전 마지막 집계와의 차이 = 신규
+const invOf = (pid) => (state.data.invites && state.data.invites[pid]) || null;
+const pctText = (a, b) => (a != null && b) ? (a / b * 100).toFixed(1) + '%' : '—';
+function invAt(pid, date) {
+  let hit = null;
+  for (const w of (invOf(pid) || {}).weeks || []) if (w.week <= date) hit = w;
+  return hit;
+}
+function invTotals(pid, g) {
+  const inv = invOf(pid);
+  if (!inv) return null;
+  if (inv.error) return { error: inv.error };
+  if (!g || g.empty) return { none: true };
+  const end = invAt(pid, g.end), before = invAt(pid, addDays(g.start, -1));
+  const pEnd = invAt(pid, g.prevEnd), pBefore = invAt(pid, addDays(g.prevStart, -1));
+  const diff = (a, b, k) => (a && b ? a[k] - b[k] : null);
+  return {
+    week: end ? end.week : null,
+    invites: end ? end.total : null, accepted: end ? end.accepted : null,
+    prevInvites: pEnd ? pEnd.total : null, prevAccepted: pEnd ? pEnd.accepted : null,
+    newInv: diff(end, before, 'total'), newAcc: diff(end, before, 'accepted'),
+    prevNewInv: diff(pEnd, pBefore, 'total'), prevNewAcc: diff(pEnd, pBefore, 'accepted'),
+  };
+}
+const fmtMaybe = (v) => (v == null ? '—' : fmtInt.format(v));
+
 function renderList() {
   const view = document.getElementById('view');
   const byCur = {}, sums = { videos: [0, 0], units: [0, 0], lives: [0, 0] };
@@ -1100,10 +1456,22 @@ function buildCard(p) {
           el('div', { class: 'meta', text: (t.g && !t.g.empty ? t.g.start + ' ~ ' + t.g.end : '이 기간 데이터 없음') + ' · ' + p.currency + ' (' + SYMBOL[p.currency] + ')' })),
         state.period === 'month' ? monthNav(p.pid, true) : null),
       el('div', { class: 'stats' }, SERIES.map(stat)),
+      cardInvites(p, t),
       el('div', { class: 'chart-box' }, el('canvas', { id: 'c-' + p.pid, role: 'img', 'aria-label': p.label + ' 일별 GMV, 콘텐츠 수, 판매 수, 라이브 수 그래프' })),
       el('button', { class: 'more', type: 'button', onclick: () => go(p.pid) }, '상세 · 영상 보기', svgChevron()));
     return card;
   }
+}
+
+// 카드의 총 초대 수 · 수락 수 (초대장이 연동된 제품만)
+function cardInvites(p, t) {
+  const it = invTotals(p.pid, t.g);
+  if (!it) return null;
+  const box = (key, label, value, sub) => el('div', { class: 'stat' }, el('div', { class: 'k' }, dot(key), label), el('div', { class: 'v', text: value }), sub);
+  if (it.error) return el('div', { class: 'stats inv' }, box('invites', '총 초대 수', '—', el('div', { class: 'delta', text: '초대 데이터 오류' })), box('accepted', '수락 수', '—', null));
+  return el('div', { class: 'stats inv' },
+    box('invites', '총 초대 수', fmtMaybe(it.invites), it.invites == null ? el('div', { class: 'delta', text: '이 기간 집계 없음' }) : deltaEl(it.invites, it.prevInvites, true)),
+    box('accepted', '수락 수', fmtMaybe(it.accepted), el('div', { class: 'delta rate', text: '수락률 ' + pctText(it.accepted, it.invites) })));
 }
 
 function drawCardChart(p, animate) {
@@ -1164,17 +1532,133 @@ function renderProduct() {
     el('div', { class: 'section-row' },
       el('h2', { text: (state.period === 'month' ? monthLabel(viewMonth(p.pid)) : PERIOD[state.period]) + (t.g && !t.g.empty ? ' · ' + t.g.start + ' ~ ' + t.g.end : ' · 데이터 없음') }),
       state.period === 'month' ? monthNav(p.pid) : null),
-    el('div', { class: 'kpis' }, SERIES.map(tile)),
+    el('div', { class: 'kpis' + (invTiles(p, t).length ? ' eight' : '') }, SERIES.map(tile), invTiles(p, t)),
+    invNote(p, t),
     el('h2', { text: '일별 추이' }),
     el('div', { class: 'card' },
       el('div', { class: 'toolbar' }, el('h3', { text: 'GMV · 콘텐츠 · 판매 · 라이브' + (state.range === 'month' ? ' · ' + monthLabel(viewMonth(p.pid)) : '') }), chartTools),
       el('div', { class: 'chart-box big-chart' }, el('canvas', { id: 'detail-chart', role: 'img', 'aria-label': p.label + ' 일별 그래프' }))),
+    invOf(p.pid) ? el('h2', { text: '초대장 추이' }) : null,
+    invOf(p.pid) ? el('section', { class: 'card', id: 'inv-box', 'aria-label': '초대장 추이' }) : null,
     el('h2', { text: '최근 14일 데이터' }),
     el('div', { class: 'card' }, table),
     el('h2', { text: '영상' }),
     videoList(state.data.videos.filter((v) => v.pid === p.pid),
       '아직 등록된 영상이 없습니다. 시트의 "영상목록" 탭에 이 제품(' + p.label + ')의 틱톡 영상 링크를 추가하면 여기에 보입니다.'));
   drawProductChart(p);
+  if (invOf(p.pid)) loadInvites(p.pid);
+}
+
+// 제품 페이지 아래 4칸: 총 초대 수 · 수락 수 · 신규 초대 · 신규 수락 (기간별 수치와 비율)
+function invTiles(p, t) {
+  const it = invTotals(p.pid, t.g);
+  if (!it || it.error) return [];
+  const tile = (key, label, value, ...lines) => el('div', { class: 'card kpi' },
+    el('div', { class: 'label' }, dot(key), label), el('div', { class: 'value', text: fmtMaybe(value) }), ...lines);
+  const rate = (label, a, b) => el('div', { class: 'delta rate', text: label + ' ' + pctText(a, b) });
+  const d = (cur, prev) => (cur == null ? el('div', { class: 'delta', text: '이 기간 집계 없음' }) : deltaEl(cur, prev));
+  return [
+    tile('invites', '총 초대 수', it.invites, d(it.invites, it.prevInvites)),
+    tile('accepted', '수락 수', it.accepted, rate('수락률', it.accepted, it.invites), d(it.accepted, it.prevAccepted)),
+    tile('newInv', '신규 초대', it.newInv, d(it.newInv, it.prevNewInv)),
+    tile('newAcc', '신규 수락', it.newAcc, rate('신규 수락률', it.newAcc, it.newInv), d(it.newAcc, it.prevNewAcc)),
+  ];
+}
+function invNote(p, t) {
+  const it = invTotals(p.pid, t.g);
+  if (!it) return null;
+  if (it.error) return el('div', { class: 'notice', text: '초대·수락 데이터를 읽지 못했습니다: ' + it.error });
+  const inv = invOf(p.pid);
+  const last = (inv.weeks || []).at(-1);
+  return el('p', { class: 'meta inv-note', text: '초대·수락: 주간 트래킹 누적 집계 기준' + (it.week ? ' (' + it.week + ' 집계)' : '') +
+    ' · 신규 = 기간 시작 전 마지막 집계와의 차이' + (last ? ' · 최근 집계 ' + last.week : '') });
+}
+
+// ===== 초대장 추이 (제품 초대장 탭, 캠페인별) =====
+const PENCIL = ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'];
+function loadInvites(pid, fresh) {
+  if (state.inv[pid] && !fresh) { drawInvites(pid); return; }
+  state.invBusy = true; state.invErr = null;
+  drawInvites(pid);
+  call('getInviteDetail', pid, Boolean(fresh))
+    .then((d) => { state.inv[pid] = d; })
+    .catch((x) => { state.invErr = errText(x); })
+    .finally(() => { state.invBusy = false; if (state.pid === pid) drawInvites(pid); });
+}
+function drawInvites(pid) {
+  const box = document.getElementById('inv-box');
+  if (!box) return;
+  const d = state.inv[pid];
+  if (!d) {
+    box.replaceChildren(state.invErr
+      ? el('div', {}, el('div', { class: 'msg bad', text: '초대장 탭을 읽지 못했습니다: ' + state.invErr }),
+          el('button', { class: 'ghost', type: 'button', style: 'margin-top:10px', text: '다시 시도', onclick: () => loadInvites(pid, true) }))
+      : el('div', { class: 'meta', style: 'padding:8px 0', text: '초대장 탭을 불러오는 중…' }));
+    return;
+  }
+  const statusOf = (c) => (c.end && c.end < d.today ? 'complete' : 'on going');
+  const all = d.campaigns.map((c) => Object.assign({ status: statusOf(c) }, c));
+  const filt = ['on going', 'complete'].includes(state.invFilter) ? state.invFilter : 'all';
+  const dir = state.invSort === 'asc' ? 'asc' : 'desc';
+  const list = all.filter((c) => filt === 'all' || c.status === filt)
+    .sort((a, b) => (dir === 'asc' ? 1 : -1) * ((a.date || '').localeCompare(b.date || '') || (a.campaign || '').localeCompare(b.campaign || '')));
+  const count = (s) => all.filter((c) => s === 'all' || c.status === s).length;
+  const radio = (v, label) => el('label', {}, el('input', { type: 'radio', name: 'ifilt', value: v, checked: filt === v || null,
+    onchange: () => { state.invFilter = v; drawInvites(pid); } }), label, el('span', { class: 'n', text: String(count(v)) }));
+  const tools = el('div', { class: 'toolbar' },
+    el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '초대장 상태' }, radio('all', '전체'), radio('on going', 'on going'), radio('complete', 'complete')),
+    el('div', { class: 'inv-tools' },
+      el('a', { class: 'ghost', href: d.url, target: '_blank', rel: 'noopener', text: '초대장 탭 열기 ↗', style: 'display:inline-flex;align-items:center;text-decoration:none' }),
+      el('button', { class: 'ghost', type: 'button', text: state.invBusy ? '불러오는 중…' : '새로 고침', disabled: state.invBusy || null, onclick: () => loadInvites(pid, true) })));
+  const sumT = list.reduce((n, c) => n + c.total, 0), sumA = list.reduce((n, c) => n + c.accepted, 0);
+  const sum = el('div', { class: 'inv-sum' },
+    el('span', {}, '캠페인 ', el('b', { text: fmtInt.format(list.length) }), '개'),
+    el('span', {}, '초대 ', el('b', { text: fmtInt.format(sumT) }), '명'),
+    el('span', {}, '수락 ', el('b', { text: fmtInt.format(sumA) }), '명 (' + pctText(sumA, sumT) + ')'),
+    el('span', { class: 'meta', text: d.sheetName + ' › ' + d.tabName }));
+
+  const memoCell = (c) => {
+    const m = d.memos[c.key];
+    if (state.invEdit === c.key) {
+      const inp = el('input', { maxlength: '300', value: m ? m.text : '', 'aria-label': (c.campaign || c.date) + ' 메모', placeholder: '메모 (300자까지)' });
+      const err = el('div', { class: 'err', 'aria-live': 'polite' });
+      const saveBtn = el('button', { class: 'primary sm', type: 'button', text: '저장' });
+      const save = () => {
+        saveBtn.disabled = true; saveBtn.textContent = '저장 중…';
+        call('saveInviteMemo', pid, c.key, inp.value)
+          .then((memos) => { d.memos = memos; state.invEdit = null; drawInvites(pid); })
+          .catch((x) => { saveBtn.disabled = false; saveBtn.textContent = '저장'; err.textContent = errText(x); });
+      };
+      const cancel = () => { state.invEdit = null; drawInvites(pid); };
+      saveBtn.addEventListener('click', save);
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') cancel(); });
+      setTimeout(() => inp.focus(), 0);
+      return el('td', { class: 'memo' }, el('div', { class: 'memo-edit' }, inp, saveBtn,
+        el('button', { class: 'ghost', type: 'button', text: '취소', onclick: cancel })), err);
+    }
+    return el('td', { class: 'memo' }, el('div', { class: 'memo-row' },
+      el('span', { class: 'txt' }, m ? m.text : '', m ? el('span', { class: 'by', text: [m.by && m.by.split('@')[0], m.at && when(m.at)].filter(Boolean).join(' · ') }) : null),
+      el('button', { class: 'ghost icon', type: 'button', title: '메모 쓰기', 'aria-label': (c.campaign || c.date) + ' 메모 ' + (m ? '고치기' : '쓰기'),
+        onclick: () => { state.invEdit = c.key; drawInvites(pid); } }, svgIcon(PENCIL))));
+  };
+  const sortHead = el('th', { scope: 'col', class: 'l', 'aria-sort': dir === 'asc' ? 'ascending' : 'descending' },
+    el('button', { class: 'sort-btn', type: 'button', title: '전송 날짜 순서 바꾸기', onclick: () => { state.invSort = dir === 'asc' ? 'desc' : 'asc'; drawInvites(pid); } },
+      '전송 날짜', el('span', { 'aria-hidden': 'true', text: dir === 'asc' ? '▲' : '▼' })));
+  const table = list.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'itable' },
+    el('thead', {}, el('tr', {}, sortHead,
+      ['캠페인', '초대장 상태', '총 초대인원', '수락 수', '수락율', '메모'].map((h, i) => el('th', { scope: 'col', class: i < 2 || h === '메모' ? 'l' : null, text: h })))),
+    el('tbody', {}, list.map((c) => el('tr', {},
+      el('td', { class: 'l', text: c.date || '—' }),
+      el('td', { class: 'l camp' }, el('b', { text: c.campaign || '(캠페인 이름 없음)' }),
+        el('div', { class: 'sub', text: [c.owner && '담당 ' + c.owner, c.end && '마감 ' + c.end].filter(Boolean).join(' · ') })),
+      el('td', { class: 'l' }, el('span', { class: 'istatus ' + (c.status === 'complete' ? 'done' : 'on'), text: c.status })),
+      el('td', { text: fmtInt.format(c.total) }),
+      el('td', { text: fmtInt.format(c.accepted) }),
+      el('td', { text: pctText(c.accepted, c.total) }),
+      memoCell(c))))))
+    : el('div', { class: 'empty', text: filt === 'all' ? '초대장 탭에 아직 캠페인이 없습니다.' : filt + ' 상태인 캠페인이 없습니다.' });
+  box.replaceChildren(tools, sum, state.invErr ? el('div', { class: 'msg bad', text: '새로 읽지 못했습니다: ' + state.invErr }) : '', table,
+    el('p', { class: 'meta', style: 'margin:12px 0 0', text: '상태: 마감일이 지나면 complete, 그 전에는 on going · 메모는 이 사이트에만 저장됩니다 (팀 시트는 바뀌지 않음).' }));
 }
 function drawProductChart(p) {
   const last = latestOf(p.pid);
@@ -1208,6 +1692,119 @@ function videoList(list, emptyText) {
   return sorted.length ? el('div', { class: 'videos' }, sorted.map(videoCard)) : el('div', { class: 'empty', text: emptyText });
 }
 
+// ===== 콘텐츠 대시보드 (B-주간 콘텐츠 모음 시트) =====
+// 시트의 탭(제품·나라)별 영상: 위에서 탭을 고르고, 합계와 영상 표를 보여 줌. 서버는 5분 동안 캐시, '새로 고침'은 바로 다시 읽음
+const CONTENT_SORT = [['gmv', 'GMV'], ['views', '조회수'], ['sold', '판매 수'], ['date', '최신']];
+function renderContent(fresh) {
+  if (state.content && !fresh) { drawContent(); return; }
+  if (!state.content) document.getElementById('view').replaceChildren(el('div', { class: 'loading', text: '콘텐츠 시트를 불러오는 중…' }));
+  state.contentBusy = true;
+  if (state.content) drawContent();
+  call('getContentData', Boolean(fresh))
+    .then((d) => { state.content = d; state.contentErr = null; })
+    .catch((x) => { state.contentErr = errText(x); })
+    .finally(() => { state.contentBusy = false; if (state.view === 'content') drawContent(); });
+}
+function drawContent() {
+  const view = document.getElementById('view');
+  const d = state.content;
+  if (!d) {
+    view.replaceChildren(el('div', { class: 'error', text: '콘텐츠 시트를 불러오지 못했습니다: ' + (state.contentErr || '알 수 없는 오류') }),
+      el('button', { class: 'ghost', type: 'button', text: '다시 시도', onclick: () => renderContent(true) }));
+    return;
+  }
+  const tabs = d.tabs;
+  const sel = tabs.some((t) => t.name === state.contentTab) ? state.contentTab : '';
+  const shown = sel ? tabs.filter((t) => t.name === sel) : tabs;
+  const sortKey = state.contentSort || 'gmv';
+  const rows = shown.flatMap((t) => t.videos.map((v) => Object.assign({ tab: t }, v)));
+  rows.sort((a, b) => sortKey === 'date' ? (b.date || '').localeCompare(a.date || '') || (b.gmv || 0) - (a.gmv || 0)
+                                         : (b[sortKey] || 0) - (a[sortKey] || 0));
+  const all = tabs.reduce((n, t) => n + t.videos.length, 0);
+  const dates = rows.map((r) => r.date).filter(Boolean).sort();
+  const byCur = {};
+  let views = 0, sold = 0;
+  for (const r of rows) { views += r.views || 0; sold += r.sold || 0; byCur[r.tab.currency] = (byCur[r.tab.currency] || 0) + (r.gmv || 0); }
+
+  const radio = (name, value, checked, label, n, onpick) => el('label', {},
+    el('input', { type: 'radio', name, value, checked: checked || null, onchange: onpick }), label, n == null ? null : el('span', { class: 'n', text: String(n) }));
+  const tabSeg = el('div', { class: 'seg wrap', role: 'radiogroup', 'aria-label': '콘텐츠 시트 탭' },
+    radio('ctab', '', !sel, '전체', all, () => { state.contentTab = ''; drawContent(); }),
+    tabs.map((t) => radio('ctab', t.name, sel === t.name, t.name, t.videos.length, () => { state.contentTab = t.name; drawContent(); })));
+  const sortSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' },
+    CONTENT_SORT.map(([k, label]) => radio('csort', k, sortKey === k, label, null, () => { state.contentSort = k; drawContent(); })));
+
+  const kpi = (label, value) => el('div', { class: 'card kpi' }, el('div', { class: 'label', text: label }), el('div', { class: 'value', text: value }));
+  const curs = ['USD', 'GBP', 'EUR'].filter((c) => byCur[c] != null);
+  const gmvTile = el('div', { class: 'card kpi' }, el('div', { class: 'label', text: 'GMV · 나라별 통화' }),
+    curs.length ? curs.map((c) => el('div', { class: 'money-row' }, el('span', { class: 'amt', text: money(byCur[c], c) }), el('span', { class: 'cur', text: c })))
+                : el('div', { class: 'value', text: '—' }));
+
+  const showTab = !sel && tabs.length > 1;
+  const head = ['#', '영상', '크리에이터'].concat(showTab ? ['탭'] : [], ['게시일', 'VIEW', 'GMV', '판매', '특이사항']);
+  const table = rows.length
+    ? el('section', { class: 'card' }, el('div', { class: 'table-wrap' }, el('table', { class: 'ctable' },
+        el('thead', {}, el('tr', {}, head.map((h) => el('th', { scope: 'col', class: h === '특이사항' ? 'memo' : h === '크리에이터' || h === '탭' ? 'l' : null, text: h })))),
+        el('tbody', {}, rows.map((r, i) => el('tr', {},
+          el('td', { class: 'rank', text: String(i + 1) }),
+          el('td', { class: 'th' }, thumbFor(r)),
+          el('td', { class: 'l' }, el('a', { href: r.url, target: '_blank', rel: 'noopener', text: r.creator ? '@' + r.creator : '영상 열기', 'aria-label': (r.creator ? '@' + r.creator + ' ' : '') + '영상 새 창에서 열기' })),
+          showTab ? el('td', { class: 'tabname' }, r.tab.image ? el('img', { class: 'mini', src: r.tab.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null, r.tab.name) : null,
+          el('td', { text: r.date ? md(r.date) : '—' }),
+          el('td', { text: r.views == null ? '—' : fmtInt.format(r.views) }),
+          el('td', { text: r.gmv == null ? '—' : money2(r.gmv, r.tab.currency) }),
+          el('td', { text: r.sold == null ? '—' : fmtInt.format(r.sold) }),
+          el('td', { class: 'memo', text: r.memo || '' }))))))) 
+    : el('div', { class: 'empty', text: sel ? '「' + sel + '」 탭에는 아직 영상이 없습니다.' : '콘텐츠 시트에 아직 영상이 없습니다.' });
+
+  const errs = shown.filter((t) => t.error).map((t) => el('div', { class: 'notice', text: t.name + ': ' + t.error }));
+  const selTab = sel && tabs.find((t) => t.name === sel);
+  const sheetLink = d.sheet.url + (selTab ? '#gid=' + selTab.gid : '');
+  view.replaceChildren(...[
+    el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: '콘텐츠 대시보드' }),
+      el('div', { class: 'title-actions' },
+        el('a', { class: 'ghost', href: sheetLink, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }),
+        el('button', { class: 'ghost', type: 'button', text: state.contentBusy ? '불러오는 중…' : '새로 고침', disabled: state.contentBusy || null, onclick: () => renderContent(true) }))),
+    el('p', { class: 'page-sub', text: d.sheet.name + ' · 탭 ' + tabs.length + '개 · 영상 ' + all + '개' +
+      (dates.length ? ' · 게시일 ' + dates[0] + ' ~ ' + dates.at(-1) : '') + ' · 불러온 시각 ' + d.generatedAt }),
+    state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
+    tabSeg,
+    selTab && (selTab.product || selTab.pid) ? el('div', { class: 'cprod' },
+      selTab.image ? el('img', { src: selTab.image, alt: '', referrerpolicy: 'no-referrer' }) : null,
+      el('div', { style: 'min-width:0' }, el('b', { text: selTab.product || 'PID ' + selTab.pid }),
+        selTab.title ? el('div', { class: 't', text: selTab.title }) : null,
+        el('div', { class: 'meta', text: (selTab.pid ? 'PID ' + selTab.pid + ' · ' : '') + '제품 정보: 셀러센터' }))) : null,
+    el('div', { class: 'kpis', style: 'margin-top:20px' }, kpi('영상 수', fmtInt.format(rows.length)), kpi('조회수 (VIEW)', fmtInt.format(views)), gmvTile, kpi('판매 수', fmtInt.format(sold))),
+    ...errs,
+    el('div', { class: 'section-row' }, el('h2', { text: '영상 ' + rows.length + '개' }), sortSeg),
+    table].filter(Boolean)); // replaceChildren은 null을 글자로 넣으므로 뺌
+  loadThumbs(rows);
+}
+
+// 영상 썸네일: 수집 PC가 틱톡 영상 페이지에서 커버를 가져와 시트에 저장해 둠.
+// 없는 것은 서버가 수집 PC에 부탁하고(2분마다 확인), 화면은 1분 뒤 한 번 더, 최대 4번 다시 물어봄
+const videoIdOf = (url) => (String(url || '').match(/\/video\/(\d{8,})/) || [])[1] || '';
+function thumbFor(r) {
+  const id = videoIdOf(r.url);
+  const src = id && state.thumbs[id];
+  return el('img', { class: 'vthumb', 'data-vid': id || null, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', src: src || null,
+    onerror: (e) => { e.target.removeAttribute('src'); } });
+}
+function loadThumbs(rows, round = 0) {
+  const urls = [...new Map(rows.map((r) => [videoIdOf(r.url), r.url])).entries()].filter(([id]) => id && !state.thumbs[id]).map(([, u]) => u);
+  if (!urls.length || state.thumbBusy) return;
+  state.thumbBusy = true;
+  clearTimeout(state.thumbTimer);
+  call('getVideoThumbs', urls)
+    .then((res) => {
+      Object.assign(state.thumbs, res.thumbs || {});
+      document.querySelectorAll('img.vthumb[data-vid]').forEach((img) => { const s = state.thumbs[img.dataset.vid]; if (s && !img.getAttribute('src')) img.src = s; });
+      if (res.waiting && round < 4) state.thumbTimer = setTimeout(() => { if (state.view === 'content') loadThumbs(rows, round + 1); }, 60000);
+    })
+    .catch(() => {})
+    .finally(() => { state.thumbBusy = false; });
+}
+
 // ===== 시작 =====
 function start(data) {
   state.data = data;
@@ -1216,6 +1813,8 @@ function start(data) {
   document.getElementById('view').setAttribute('tabindex', '-1');
   document.getElementById('back').addEventListener('click', goBack);
   document.getElementById('admin-btn').addEventListener('click', goAdmin);
+  document.getElementById('tab-sales').addEventListener('click', () => { if (state.view || state.pid) goBack(); });
+  document.getElementById('tab-content').addEventListener('click', () => { if (state.view !== 'content') goContent(); });
   document.getElementById('update-btn').addEventListener('click', startUpdate);
   if (updateBusy(data.update && data.update.request)) state.watching = data.update.request.id;
   renderStatus(data.update);
