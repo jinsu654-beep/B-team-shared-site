@@ -953,11 +953,11 @@ function drawAdmin(a, flash, keepInputs) {
   view.replaceChildren(
     el('h2', { class: 'page-title', text: '관리자' }),
     el('p', { class: 'page-sub', text: '제품을 추가하면 운영현황·콘텐츠 시트가 자동으로 연결됩니다 · 제목을 누르면 접고 펼칩니다 · 로그인: ' + a.me }),
+    adminSection('login', '수집 PC 로그인', pcOk ? '연결됨' : '응답 없음', el('section', { class: 'card', id: 'login-card' })),
     adminSection('add', '제품 추가', null, el('section', { class: 'card' }, form, msg, pcNote)),
     adminSection('products', '제품 목록', rows.length + '개' + (pending.length ? ' · 수집 대기 ' + pending.length + '개' : ''),
       el('section', { class: 'card' }, el('p', { class: 'meta', style: 'margin:0 0 8px', text: '⠿ 를 끌어 순서 바꾸기 · 연결: 시트 바로 열기 · 제외: 사이트에서만 숨김(데이터 유지) · 완전 삭제: 되돌릴 수 없음' }),
         el('div', { class: 'msg', id: 'order-msg', 'aria-live': 'polite' }), table)),
-    adminSection('login', '수집 PC 로그인', pcOk ? '연결됨' : '응답 없음', el('section', { class: 'card', id: 'login-card' })),
     adminSection('data', '시트 설정', '운영현황 · 콘텐츠 시트', el('section', { class: 'card', id: 'data-card' })),
     adminSection('sheets', '시트 · 탭 정리', null, el('section', { class: 'card', id: 'sheets-card' })),
     adminSection('admins', '관리자', a.admins.length + '명', el('section', { class: 'card' }, adminBox)));
@@ -1168,7 +1168,7 @@ function loadShot(c, at) {
 // ===== 관리자 페이지: 연동 시트 · 탭 =====
 // 대시보드 시트(맨 위) + 연결한 다른 시트. 시트마다 탭 목록을 보고 탭을 추가·삭제, 다른 시트는 연결·해제
 // 관리자 섹션: 제목을 누르면 접고 펼침. 마지막 상태는 이 브라우저에 기억
-const ADMIN_OPEN_DEFAULT = { add: true, login: false, products: true, data: false, sheets: false, admins: false };
+const ADMIN_OPEN_DEFAULT = { login: true, add: true, products: true, data: false, sheets: false, admins: false };
 function adminOpenState() {
   if (!state.adminOpen) {
     let saved = {};
