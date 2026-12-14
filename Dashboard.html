@@ -141,6 +141,22 @@
   .field input:focus-visible, .field select:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 40%, transparent); border-color: var(--blue); }
   .field .help { font-size: 12px; color: var(--muted); margin-top: 6px; }
   .field .err { font-size: 13px; color: var(--down); margin-top: 6px; }
+  .form .field.wide { grid-column: 1 / -2; }
+  .picker-row { display: flex; gap: 8px; }
+  .picker-row input { flex: 1 1 auto; min-width: 0; }
+  .picker-row button { flex: none; min-height: 44px; }
+  .picker select { margin-top: 8px; }
+  .psheet { display: flex; flex-direction: column; gap: 4px; min-width: 150px; max-width: 260px; }
+  .ptable button { white-space: nowrap; }
+  .psheet a { color: var(--blue); text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
+  .psheet a:hover { text-decoration: underline; }
+  .ptable tr.editrow td { background: var(--surface-2); }
+  .sheet-edit { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; padding: 6px 0; }
+  .sheet-edit .acts { display: flex; gap: 8px; }
+  .stable-wrap { max-height: 560px; overflow: auto; }
+  .stable { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .stable th, .stable td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+  .stable thead th { position: sticky; top: 0; background: var(--surface-2); font-weight: 700; z-index: 1; }
   .primary { min-height: 44px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--blue); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; transition: background-color .2s; white-space: nowrap; }
   .primary:hover { background: var(--blue-strong); }
   .primary:disabled { background: #a1c4ee; cursor: progress; }
@@ -200,6 +216,7 @@
   .acct b { font-weight: 700; color: var(--ink); }
   .acct .when { color: var(--muted); font-size: 12px; }
   .primary.sm { min-height: 36px; padding: 0 14px; font-size: 13px; border-radius: 10px; }
+  .ghost.sm { min-height: 32px; padding: 0 10px; font-size: 13px; }
   .login-flow { flex: 1 1 100%; margin-top: 4px; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); font-size: 14px; color: var(--ink-2); }
   .login-flow .step { font-weight: 700; color: var(--blue-strong); }
   .login-flow .step.bad { color: var(--down); }
@@ -326,7 +343,7 @@
   .alert .act button:hover { background: #fff; }
   @media (prefers-reduced-motion: reduce) { .update-btn.busy svg { animation: none; } }
 
-  @media (max-width: 900px) { .form { grid-template-columns: 1fr 1fr; } .form .field.submit { padding-top: 0; } }
+  @media (max-width: 900px) { .form { grid-template-columns: 1fr 1fr; } .form .field.submit { padding-top: 0; } .form .field.wide { grid-column: 1 / -1; } .sheet-edit { grid-template-columns: 1fr; } }
   @media (max-width: 720px) {
     .top-inner, main { padding-left: 16px; padding-right: 16px; }
     .page-title { font-size: 26px; }
@@ -632,6 +649,54 @@ const COUNTRIES = [['US', '미국'], ['UK', '영국'], ['DE', '독일']];
 function call(fn, ...args) {
   return new Promise((resolve, reject) => google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args));
 }
+// 구글 시트 주소 + 탭 고르기: 주소를 넣고 '탭 불러오기'(또는 붙여 넣기·칸 벗어나기)하면 탭 목록이 드롭다운에 채워짐.
+// 주소에 #gid= 가 있으면 그 탭을 골라 둠. value() → { sheetUrl, gid } (주소가 비면 sheetUrl '')
+function sheetPicker(idp, init) {
+  const url = el('input', { id: idp + '-url', autocomplete: 'off', placeholder: 'https://docs.google.com/spreadsheets/d/…/edit', 'aria-describedby': idp + '-err' });
+  const tab = el('select', { id: idp + '-tab', disabled: true, 'aria-label': '연동할 탭' }, el('option', { value: '', text: '먼저 탭 불러오기' }));
+  const load = el('button', { class: 'ghost', type: 'button', text: '탭 불러오기' });
+  const err = el('div', { class: 'err', id: idp + '-err', 'aria-live': 'polite' });
+  const info = el('div', { class: 'help' });
+  let loadedFor = '';
+  const fill = (s, want) => {
+    loadedFor = url.value.trim();
+    tab.replaceChildren(el('option', { value: '', text: '탭 선택' }),
+      ...s.tabs.map((t) => el('option', { value: String(t.gid), text: t.name + (t.hidden ? ' (숨김)' : '') + ' · ' + fmtInt.format(t.rows) + '줄' })));
+    tab.disabled = false;
+    const g = want != null ? want : s.gid;
+    if (g != null && s.tabs.some((t) => t.gid === Number(g))) tab.value = String(g);
+    info.textContent = '시트: ' + s.name + ' · 탭 ' + s.tabs.length + '개';
+  };
+  const doLoad = (want) => {
+    const v = url.value.trim();
+    err.textContent = '';
+    if (!v) { url.focus(); err.textContent = '시트 주소를 넣어 주세요.'; return Promise.resolve(); }
+    load.disabled = true; load.textContent = '불러오는 중…';
+    return call('adminSheetTabsFor', v).then((s) => fill(s, want))
+      .catch((x) => { err.textContent = errText(x); tab.disabled = true; loadedFor = ''; info.textContent = ''; })
+      .finally(() => { load.disabled = false; load.textContent = '탭 불러오기'; });
+  };
+  load.addEventListener('click', () => doLoad());
+  url.addEventListener('input', () => {
+    if (url.value.trim() !== loadedFor) { tab.disabled = true; tab.replaceChildren(el('option', { value: '', text: '먼저 탭 불러오기' })); info.textContent = ''; }
+  });
+  url.addEventListener('change', () => { if (/\/spreadsheets\/d\//.test(url.value) && url.value.trim() !== loadedFor) doLoad(); });
+  if (init && init.url) { url.value = init.url; doLoad(init.gid); }
+  return {
+    node: el('div', { class: 'picker' }, el('div', { class: 'picker-row' }, url, load), tab, info, err),
+    url, tab,
+    // 확인: 주소가 있으면 탭까지 골라야 함. 문제가 있으면 글을 돌려줌
+    check() {
+      const v = url.value.trim();
+      if (!v) return '';
+      if (v !== loadedFor) return '\'탭 불러오기\'를 눌러 탭을 골라 주세요.';
+      if (!tab.value) return '연동할 탭을 골라 주세요.';
+      return '';
+    },
+    value() { return { sheetUrl: url.value.trim(), gid: tab.value === '' ? null : Number(tab.value) }; },
+    showErr(t) { err.textContent = t; },
+  };
+}
 function renderAdmin() {
   const view = document.getElementById('view');
   if (!state.data.isAdmin) {
@@ -666,16 +731,22 @@ function drawAdmin(a, flash, keepInputs) {
   const msg = el('div', { class: 'msg', 'aria-live': 'polite' });
   if (flash) { msg.className = 'msg ' + flash[0]; msg.textContent = flash[1]; }
   const submit = el('button', { class: 'primary', type: 'submit', text: '추가하고 데이터 가져오기' });
+  // 연동 시트(선택): 다시 그릴 때 입력 중이던 주소·탭을 되살림
+  const keepPick = keepInputs && state.addPick ? state.addPick.value() : null;
+  const pick = sheetPicker('f-sheet', keepPick && keepPick.sheetUrl ? { url: keepPick.sheetUrl, gid: keepPick.gid } : null);
+  state.addPick = pick;
   const form = el('form', { class: 'form', novalidate: true, onsubmit: (e) => {
       e.preventDefault();
-      pidErr.textContent = ''; countryErr.textContent = ''; msg.textContent = '';
+      pidErr.textContent = ''; countryErr.textContent = ''; msg.textContent = ''; pick.showErr('');
       const v = pid.value.replace(/\D/g, '');
       let bad = false;
       if (!country.value) { countryErr.textContent = '국가를 선택해 주세요.'; bad = true; }
       if (!/^\d{15,22}$/.test(v)) { pidErr.textContent = 'PID는 15~22자리 숫자입니다.'; bad = true; }
+      const pe = pick.check();
+      if (pe) { pick.showErr(pe); bad = true; }
       if (bad) return;
       submit.disabled = true; submit.textContent = '추가하는 중…';
-      call('adminAddProduct', { country: country.value, pid: v, name: name.value })
+      call('adminAddProduct', Object.assign({ country: country.value, pid: v, name: name.value }, pick.value()))
         .then((d) => drawAdmin(d, ['ok', '추가했습니다. 수집 PC가 ' + d.newDays + '일 치 데이터를 가져오면 탭이 생기고 사이트에 나타납니다 (보통 2~3분).']))
         .catch((err) => { submit.disabled = false; submit.textContent = '추가하고 데이터 가져오기'; msg.className = 'msg bad'; msg.textContent = err && err.message ? err.message : String(err); });
     } },
@@ -683,6 +754,8 @@ function drawAdmin(a, flash, keepInputs) {
     el('div', { class: 'field' }, el('label', { for: 'f-pid', text: '제품 PID' }), pid,
       el('div', { class: 'help', id: 'f-pid-help', text: '틱톡샵 제품 주소 …/product/ 뒤의 숫자' }), pidErr),
     el('div', { class: 'field' }, el('label', { for: 'f-name', text: '팀 제품명 (선택)' }), name, el('div', { class: 'help', text: '탭 이름은 제품명 + 국가 (예: TX크림US)' })),
+    el('div', { class: 'field wide' }, el('label', { for: 'f-sheet-url', text: '연동 시트 (선택) — 구글 시트 주소와 탭' }), pick.node,
+      el('div', { class: 'help', text: '이 제품과 함께 볼 시트 탭. 제품 목록에 함께 보이고, 사이트 제품 페이지에 그 탭 내용이 표로 나옵니다. 시트 주인 계정이 열 수 있어야 합니다.' })),
     el('div', { class: 'field submit' }, submit));
 
   const pollMin = a.lastPollMinutes;
@@ -740,18 +813,69 @@ function drawAdmin(a, flash, keepInputs) {
     }
     return el('button', { class: 'grip', type: 'button', 'aria-label': p.label + ' 순서 바꾸기 — 끌어서 옮기거나, 누른 뒤 위·아래 화살표 키', title: '끌어서 순서 바꾸기' }, s);
   };
+  // 연동 시트 칸: 시트 › 탭 링크 + 연동/수정/해제. 수정은 그 줄 아래에 편집 줄을 엶
+  const sheetCell = (p) => {
+    const editing = state.sheetEdit === p.pid;
+    const btn = (label, fn, cls) => el('button', { class: 'ghost sm' + (cls ? ' ' + cls : ''), type: 'button', text: label, onclick: fn });
+    const open = () => { state.sheetEdit = p.pid; drawAdmin(state.admin, null, true); setTimeout(() => document.getElementById('e-sheet-url')?.focus(), 0); };
+    const box = el('div', { class: 'psheet' });
+    if (p.sheet) {
+      box.append(el('a', { href: p.sheet.url, target: '_blank', rel: 'noopener', text: (p.sheet.name || '시트') + ' › ' + (p.sheet.tab || '탭') + ' ↗',
+        'aria-label': p.label + ' 연동 시트 ' + (p.sheet.name || '') + ' ' + (p.sheet.tab || '') + ' 새 창에서 열기' }));
+      if (!editing) {
+        const un = btn('해제', () => {
+          if (!un.classList.contains('confirm')) {
+            un.classList.add('confirm'); un.textContent = '정말 해제';
+            setTimeout(() => { if (!un.disabled) { un.classList.remove('confirm'); un.textContent = '해제'; } }, 4000);
+            return;
+          }
+          un.disabled = true; un.textContent = '해제하는 중…';
+          call('adminSetProductSheet', p.pid, '', null).then((d) => { refreshData(); state.sheets = null; drawAdmin(d, ['ok', p.label + ' 의 연동 시트를 해제했습니다. 시트 파일은 그대로입니다.'], true); }).catch(adminFail);
+        }, 'danger');
+        un.setAttribute('aria-label', p.label + ' 연동 시트 해제');
+        box.append(el('div', { class: 'actions', style: 'justify-content:flex-start' }, btn('수정', open), un));
+      }
+    } else {
+      box.append(el('span', { class: 'sub', text: '—' }));
+      if (!editing) box.append(el('div', { class: 'actions', style: 'justify-content:flex-start' }, btn('시트 연동', open)));
+    }
+    return box;
+  };
+  const editRow = (p) => {
+    // 15초마다 다시 그려져도 입력 중이던 주소·탭을 되살림
+    const prevPk = state.editPick && state.editPick.pid === p.pid ? state.editPick.pk.value() : null;
+    const pk = sheetPicker('e-sheet', prevPk && prevPk.sheetUrl ? { url: prevPk.sheetUrl, gid: prevPk.gid } : p.sheet ? { url: p.sheet.url } : null);
+    state.editPick = { pid: p.pid, pk };
+    const save = el('button', { class: 'primary', type: 'button', text: '확인하고 저장' });
+    const cancel = el('button', { class: 'ghost', type: 'button', text: '취소', onclick: () => { state.sheetEdit = null; drawAdmin(state.admin, null, true); } });
+    save.addEventListener('click', () => {
+      const pe = pk.check() || (pk.value().sheetUrl ? '' : '시트 주소를 넣어 주세요. 연동을 없애려면 \'해제\'를 누르세요.');
+      if (pe) { pk.showErr(pe); return; }
+      save.disabled = true; save.textContent = '탭을 확인하는 중…';
+      const v = pk.value();
+      call('adminSetProductSheet', p.pid, v.sheetUrl, v.gid)
+        .then((d) => { state.sheetEdit = null; refreshData(); state.sheets = null; drawAdmin(d, ['ok', p.label + ' 연동 시트를 「' + d.sheetSaved.link.name + ' › ' + d.sheetSaved.link.tab + '」 로 저장했습니다.'], true); })
+        .catch((x) => { save.disabled = false; save.textContent = '확인하고 저장'; pk.showErr(errText(x)); });
+    });
+    return el('tr', { class: 'editrow' }, el('td', { colspan: '9' },
+      el('div', { class: 'sheet-edit' },
+        el('div', { class: 'field' }, el('label', { for: 'e-sheet-url', text: p.label + ' — 연동 시트 주소와 탭' }), pk.node),
+        el('div', { class: 'acts' }, save, cancel))));
+  };
   const table = el('div', { class: 'table-wrap' }, el('table', { class: 'ptable' },
-    el('thead', {}, el('tr', {}, ['순서', '', '제품', 'PID', '상태', '최근 데이터', '추가', ''].map((h) => el('th', { scope: 'col', text: h })))),
-    el('tbody', { id: 'prow-body' }, rows.map((p) => el('tr', { 'data-pid': p.pid },
+    el('thead', {}, el('tr', {}, ['순서', '', '제품', 'PID', '연동 시트', '상태', '최근 데이터', '추가', ''].map((h) => el('th', { scope: 'col', text: h })))),
+    el('tbody', { id: 'prow-body' }, rows.flatMap((p) => [el('tr', { 'data-pid': p.pid },
       el('td', {}, grip(p)),
       el('td', {}, el('img', { class: 'mini-thumb', src: p.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })),
       el('td', {}, el('div', {}, el('span', { class: 'chip', text: p.country }), el('b', { text: p.name || '(이름은 수집 후 채워짐)' })),
         p.tab ? el('div', { class: 'sub', text: '탭: ' + p.tab }) : null),
       el('td', { class: 'sub', text: p.pid }),
+      el('td', {}, sheetCell(p)),
       el('td', {}, statusChip(p.status), p.note ? el('div', { class: 'sub', text: p.note }) : null),
       el('td', { class: 'sub', text: p.latest || '—' }),
       el('td', { class: 'sub', text: [p.addedBy, p.addedAt].filter(Boolean).join(' · ') || '—' }),
-      el('td', {}, actionsFor(p)))))));
+      el('td', {}, actionsFor(p))),
+      state.sheetEdit === p.pid ? editRow(p) : null].filter(Boolean)))));
 
   // 3) 관리자 목록 (시트 주인만 바꿀 수 있음)
   const others = a.admins.filter((e) => e !== a.owner);
@@ -783,7 +907,7 @@ function drawAdmin(a, flash, keepInputs) {
     adminSection('add', '제품 추가', null, el('section', { class: 'card' }, form, msg, pcNote)),
     adminSection('login', '수집 PC 로그인', null, el('section', { class: 'card', id: 'login-card' })),
     adminSection('products', '제품 목록', rows.length + '개' + (pending.length ? ' · 수집 대기 ' + pending.length + '개' : ''),
-      el('section', { class: 'card' }, el('p', { class: 'meta', style: 'margin:0 0 8px', text: '왼쪽 ⠿ 를 끌어서 놓으면 순서가 바로 저장됩니다. (키보드: ⠿ 에서 ↑ ↓) · 제외: 사이트에서만 숨김(데이터 유지) · 완전 삭제: 제품목록 줄·제품 탭·원본데이터 기록까지 지움(되돌릴 수 없음)' }),
+      el('section', { class: 'card' }, el('p', { class: 'meta', style: 'margin:0 0 8px', text: '왼쪽 ⠿ 를 끌어서 놓으면 순서가 바로 저장됩니다. (키보드: ⠿ 에서 ↑ ↓) · 연동 시트: 시트 연동·수정·해제(시트 파일은 그대로) · 제외: 사이트에서만 숨김(데이터 유지) · 완전 삭제: 제품목록 줄·제품 탭·원본데이터 기록까지 지움(되돌릴 수 없음)' }),
         el('div', { class: 'msg', id: 'order-msg', 'aria-live': 'polite' }), table)),
     adminSection('data', '데이터 연동', '콘텐츠 시트 · 초대장', el('section', { class: 'card', id: 'data-card' })),
     adminSection('sheets', '연동 시트 · 탭', null, el('section', { class: 'card', id: 'sheets-card' })),
@@ -814,7 +938,7 @@ function drawAdmin(a, flash, keepInputs) {
 function enableReorder(tbody) {
   if (!tbody) return;
   let drag = null, keyTimer = null;
-  const order = () => [...tbody.children].map((r) => r.dataset.pid);
+  const order = () => [...tbody.children].map((r) => r.dataset.pid).filter(Boolean);
   const msg = (cls, text) => { const m = document.getElementById('order-msg'); if (m) { m.className = 'msg ' + cls; m.textContent = text; } };
   const save = (before, movedPid) => {
     const now = order();
@@ -828,7 +952,7 @@ function enableReorder(tbody) {
   };
   tbody.addEventListener('pointerdown', (e) => {
     const g = e.target.closest('.grip');
-    if (!g || tbody.classList.contains('saving') || e.button > 0) return;
+    if (!g || tbody.classList.contains('saving') || e.button > 0 || state.sheetEdit) return;
     e.preventDefault();
     drag = { tr: g.closest('tr'), before: order() };
     drag.tr.classList.add('dragging');
@@ -839,7 +963,7 @@ function enableReorder(tbody) {
     const y = e.clientY;
     let target = null;
     for (const r of tbody.children) {
-      if (r === drag.tr) continue;
+      if (r === drag.tr || !r.dataset.pid) continue;
       const b = r.getBoundingClientRect();
       if (y < b.top + b.height / 2) { target = r; break; }
     }
@@ -861,7 +985,7 @@ function enableReorder(tbody) {
   state.reorderCleanup = () => { for (const [ev, fn] of hooks) window.removeEventListener(ev, fn); };
   tbody.addEventListener('keydown', (e) => {
     const g = e.target.closest('.grip');
-    if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || tbody.classList.contains('saving')) return;
+    if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || tbody.classList.contains('saving') || state.sheetEdit) return;
     e.preventDefault();
     const tr = g.closest('tr');
     if (!keyTimer) tbody.dataset.before = order().join(',');
@@ -1040,21 +1164,57 @@ function drawDataCard(flash) {
   const link = (x) => x.error ? el('span', { class: 'err', text: x.error })
     : el('a', { href: x.url, target: '_blank', rel: 'noopener', text: x.name + (x.tab ? ' › ' + x.tab : '') + ' ↗' });
 
-  // 1) 콘텐츠 대시보드 시트
+  // 1) 콘텐츠 대시보드 시트 (여러 개): 추가 · 수정(다른 시트로 바꾸기) · 연동 해제
+  //    제품마다 연동한 시트는 여기 말고 「제품 목록」의 연동 시트 칸에서 관리
+  const cItems = d.content.map((x) => {
+    if (state.contentEdit === x.id) {
+      const eIn = el('input', { id: 'd-content-edit', autocomplete: 'off', placeholder: '바꿀 시트 주소 또는 ID', 'aria-label': (x.name || x.id) + ' 대신 연동할 시트 주소' });
+      const eBtn = el('button', { class: 'primary', type: 'submit', text: '확인하고 바꾸기' });
+      setTimeout(() => eIn.focus(), 0);
+      return el('div', { class: 'dlink' },
+        el('div', { class: 'top' }, el('b', { text: x.name || x.id }), x.isDefault ? el('span', { class: 'badge', text: '기본' }) : null),
+        el('form', { class: 'inline-form', novalidate: true, style: 'margin-top:8px', onsubmit: (e) => {
+            e.preventDefault();
+            if (!eIn.value.trim()) { eIn.focus(); return; }
+            eBtn.disabled = true; eBtn.textContent = '확인하는 중…';
+            call('adminReplaceContentSheet', x.id, eIn.value.trim())
+              .then(done((nd) => '콘텐츠 시트를 「' + nd.contentSaved + '」 로 바꿨습니다.', () => { state.contentEdit = null; state.content = null; sheetsChanged(); }))
+              .catch(fail(eBtn, '확인하고 바꾸기'));
+          } },
+          el('div', { class: 'field' }, el('label', { for: 'd-content-edit', text: '다른 시트로 바꾸기' }), eIn),
+          el('div', { class: 'field submit', style: 'flex:0 0 auto;display:flex;gap:8px' }, eBtn,
+            el('button', { class: 'ghost', type: 'button', text: '취소', onclick: () => { state.contentEdit = null; drawDataCard(); } }))));
+    }
+    const edit = el('button', { class: 'ghost', type: 'button', text: '수정', 'aria-label': (x.name || x.id) + ' 콘텐츠 시트 수정',
+      onclick: () => { state.contentEdit = x.id; drawDataCard(); } });
+    const un = el('button', { class: 'ghost danger', type: 'button', text: '연동 해제', 'aria-label': (x.name || x.id) + ' 콘텐츠 시트 연동 해제', onclick: () => {
+      if (!un.classList.contains('confirm')) {
+        un.classList.add('confirm'); un.textContent = '정말 해제';
+        setTimeout(() => { if (!un.disabled) { un.classList.remove('confirm'); un.textContent = '연동 해제'; } }, 4000);
+        return;
+      }
+      un.disabled = true; un.textContent = '해제하는 중…';
+      call('adminRemoveContentSheet', x.id).then(done((x.name || '시트') + ' 콘텐츠 연동을 해제했습니다. 시트 파일은 그대로입니다.', () => { state.content = null; sheetsChanged(); }))
+        .catch(fail(un, '연동 해제'));
+    } });
+    return el('div', { class: 'dlink' },
+      el('div', { class: 'top' }, el('div', {}, link(x), x.isDefault ? el('span', { class: 'badge', text: '기본' }) : null), el('div', { class: 'actions' }, edit, un)));
+  });
   const cIn = el('input', { id: 'd-content', autocomplete: 'off', placeholder: 'https://docs.google.com/spreadsheets/d/…/edit' });
-  const cBtn = el('button', { class: 'primary', type: 'submit', text: '바꾸기' });
+  const cBtn = el('button', { class: 'primary', type: 'submit', text: '추가' });
   const content = el('div', { class: 'dgroup' },
     el('h3', { text: '콘텐츠 대시보드 시트' }),
-    el('div', { class: 'line' }, '지금: ', link(d.content), d.content.isDefault ? el('span', { class: 'badge', text: '기본' }) : null),
+    el('p', { class: 'meta', style: 'margin:0', text: '여러 시트를 연동하면 콘텐츠 대시보드에 모두 합쳐 보입니다. 제품별 연동 시트는 「제품 목록」에서 관리합니다.' }),
+    cItems.length ? cItems : el('div', { class: 'meta', style: 'margin:10px 0', text: '연동된 콘텐츠 시트가 없습니다. 콘텐츠 대시보드가 비어 보입니다.' }),
     el('form', { class: 'inline-form', novalidate: true, style: 'margin-top:12px', onsubmit: (e) => {
         e.preventDefault();
         if (!cIn.value.trim()) { cIn.focus(); return; }
         cBtn.disabled = true; cBtn.textContent = '확인하는 중…';
-        call('adminSetContentSheet', cIn.value.trim())
-          .then(done((nd) => '콘텐츠 시트를 「' + nd.content.name + '」 로 바꿨습니다.', () => { cIn.value = ''; state.content = null; sheetsChanged(); }))
-          .catch(fail(cBtn, '바꾸기'));
+        call('adminAddContentSheet', cIn.value.trim())
+          .then(done((nd) => '콘텐츠 시트 「' + nd.contentSaved + '」 를 추가했습니다.', () => { cIn.value = ''; state.content = null; sheetsChanged(); }))
+          .catch(fail(cBtn, '추가'));
       } },
-      el('div', { class: 'field' }, el('label', { for: 'd-content', text: '다른 시트로 바꾸기 (주소 또는 ID)' }), cIn,
+      el('div', { class: 'field' }, el('label', { for: 'd-content', text: '콘텐츠 시트 추가 (주소 또는 ID)' }), cIn,
         el('div', { class: 'help', text: '숨기지 않은 탭마다 URL 열이 있는 시트여야 합니다. 시트 주인(' + ((state.admin && state.admin.owner) || '') + ') 계정이 열 수 있어야 합니다.' })),
       el('div', { class: 'field submit', style: 'flex:0 0 auto' }, cBtn)));
 
@@ -1520,7 +1680,7 @@ function renderProduct() {
       el('td', { text: r[0] }), el('td', { text: money2(r[4], p.currency) }),
       el('td', { text: fmtInt.format(r[2] || 0) }), el('td', { text: fmtInt.format(r[1] || 0) }), el('td', { text: fmtInt.format(r[3] || 0) }))))));
 
-  view.replaceChildren(
+  view.replaceChildren(...[
     el('section', { class: 'card hero', 'aria-label': '제품 정보' },
       el('img', { src: p.image, alt: p.name, referrerpolicy: 'no-referrer' }),
       el('div', { style: 'min-width:0' },
@@ -1540,13 +1700,60 @@ function renderProduct() {
       el('div', { class: 'chart-box big-chart' }, el('canvas', { id: 'detail-chart', role: 'img', 'aria-label': p.label + ' 일별 그래프' }))),
     invOf(p.pid) ? el('h2', { text: '초대장 추이' }) : null,
     invOf(p.pid) ? el('section', { class: 'card', id: 'inv-box', 'aria-label': '초대장 추이' }) : null,
+    p.sheet ? el('h2', { text: '연동 시트 · ' + (p.sheet.tab || '') }) : null,
+    p.sheet ? el('section', { class: 'card', id: 'psheet-box', 'aria-label': '연동 시트' }) : null,
     el('h2', { text: '최근 14일 데이터' }),
     el('div', { class: 'card' }, table),
     el('h2', { text: '영상' }),
     videoList(state.data.videos.filter((v) => v.pid === p.pid),
-      '아직 등록된 영상이 없습니다. 시트의 "영상목록" 탭에 이 제품(' + p.label + ')의 틱톡 영상 링크를 추가하면 여기에 보입니다.'));
+      '아직 등록된 영상이 없습니다. 시트의 "영상목록" 탭에 이 제품(' + p.label + ')의 틱톡 영상 링크를 추가하면 여기에 보입니다.')
+  ].filter(Boolean)); // replaceChildren은 null을 글자로 넣으므로 뺌
   drawProductChart(p);
   if (invOf(p.pid)) loadInvites(p.pid);
+  if (p.sheet) loadProductSheet(p.pid);
+}
+
+// ===== 제품 연동 시트 (관리자 제품 목록에서 고른 탭) =====
+// 탭 내용을 보이는 글자 그대로 표로 보여 줌. 서버가 5분 동안 캐시, '새로 고침'은 바로 다시 읽음
+function loadProductSheet(pid, fresh) {
+  state.psheet = state.psheet || {};
+  if (state.psheet[pid] && !fresh) { drawProductSheet(pid); return; }
+  state.psheetBusy = true; state.psheetErr = null;
+  drawProductSheet(pid);
+  call('getProductSheetData', pid, Boolean(fresh))
+    .then((d) => { state.psheet[pid] = d; })
+    .catch((x) => { state.psheetErr = errText(x); })
+    .finally(() => { state.psheetBusy = false; if (state.pid === pid) drawProductSheet(pid); });
+}
+function drawProductSheet(pid) {
+  const box = document.getElementById('psheet-box');
+  if (!box) return;
+  const p = product(pid);
+  const d = (state.psheet || {})[pid];
+  const openLink = el('a', { class: 'ghost', href: (d && d.url) || p.sheet.url, target: '_blank', rel: 'noopener', text: '시트 열기 ↗', style: 'display:inline-flex;align-items:center;text-decoration:none' });
+  const reload = el('button', { class: 'ghost', type: 'button', text: state.psheetBusy ? '불러오는 중…' : '새로 고침', disabled: state.psheetBusy || null, onclick: () => loadProductSheet(pid, true) });
+  const tools = el('div', { class: 'toolbar' },
+    el('div', { class: 'meta', text: (p.sheet.name || '') + ' › ' + (p.sheet.tab || '') + (d ? ' · ' + fmtInt.format(d.total) + '줄 · 불러온 시각 ' + d.readAt : '') }),
+    el('div', { class: 'inv-tools' }, openLink, reload));
+  if (!d) {
+    box.replaceChildren(tools, state.psheetErr
+      ? el('div', { class: 'msg bad', text: '연동 시트를 읽지 못했습니다: ' + state.psheetErr })
+      : el('div', { class: 'meta', style: 'padding:8px 0', text: '연동 시트를 불러오는 중…' }));
+    return;
+  }
+  if (!d.rows.length) { box.replaceChildren(tools, el('div', { class: 'empty', text: '이 탭에는 아직 데이터가 없습니다.' })); return; }
+  const width = Math.max(d.header.length, ...d.rows.map((r) => r.length));
+  const cols = [...Array(width).keys()];
+  const table = el('div', { class: 'table-wrap stable-wrap' }, el('table', { class: 'stable' },
+    el('thead', {}, el('tr', {}, cols.map((i) => el('th', { scope: 'col', text: d.header[i] || '' })))),
+    el('tbody', {}, d.rows.map((r) => el('tr', {}, cols.map((i) => {
+      const v = r[i] || '';
+      // 틱톡·시트 주소는 누를 수 있게 (글자로만 넣고 HTML로 해석하지 않음)
+      return el('td', { title: v.length > 40 ? v : null }, /^https?:\/\//.test(v) ? el('a', { href: v, target: '_blank', rel: 'noopener', text: v }) : v);
+    }))))));
+  const more = d.rows.length < d.total || d.truncated
+    ? el('p', { class: 'meta', style: 'margin:10px 0 0', text: '처음 ' + fmtInt.format(d.rows.length) + '줄만 보여 줍니다. 전체는 「시트 열기」에서 보세요.' }) : null;
+  box.replaceChildren(...[tools, table, more].filter(Boolean));
 }
 
 // 제품 페이지 아래 4칸: 총 초대 수 · 수락 수 · 신규 초대 · 신규 수락 (기간별 수치와 비율)
@@ -1713,9 +1920,9 @@ function drawContent() {
       el('button', { class: 'ghost', type: 'button', text: '다시 시도', onclick: () => renderContent(true) }));
     return;
   }
-  const tabs = d.tabs;
-  const sel = tabs.some((t) => t.name === state.contentTab) ? state.contentTab : '';
-  const shown = sel ? tabs.filter((t) => t.name === sel) : tabs;
+  const tabs = d.tabs.map((t) => Object.assign({ key: t.name }, t)); // key: 시트가 여럿이면 '시트 › 탭'
+  const sel = tabs.some((t) => t.key === state.contentTab) ? state.contentTab : '';
+  const shown = sel ? tabs.filter((t) => t.key === sel) : tabs;
   const sortKey = state.contentSort || 'gmv';
   const rows = shown.flatMap((t) => t.videos.map((v) => Object.assign({ tab: t }, v)));
   rows.sort((a, b) => sortKey === 'date' ? (b.date || '').localeCompare(a.date || '') || (b.gmv || 0) - (a.gmv || 0)
@@ -1730,7 +1937,7 @@ function drawContent() {
     el('input', { type: 'radio', name, value, checked: checked || null, onchange: onpick }), label, n == null ? null : el('span', { class: 'n', text: String(n) }));
   const tabSeg = el('div', { class: 'seg wrap', role: 'radiogroup', 'aria-label': '콘텐츠 시트 탭' },
     radio('ctab', '', !sel, '전체', all, () => { state.contentTab = ''; drawContent(); }),
-    tabs.map((t) => radio('ctab', t.name, sel === t.name, t.name, t.videos.length, () => { state.contentTab = t.name; drawContent(); })));
+    tabs.map((t) => radio('ctab', t.key, sel === t.key, t.key, t.videos.length, () => { state.contentTab = t.key; drawContent(); })));
   const sortSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' },
     CONTENT_SORT.map(([k, label]) => radio('csort', k, sortKey === k, label, null, () => { state.contentSort = k; drawContent(); })));
 
@@ -1749,23 +1956,25 @@ function drawContent() {
           el('td', { class: 'rank', text: String(i + 1) }),
           el('td', { class: 'th' }, thumbFor(r)),
           el('td', { class: 'l' }, el('a', { href: r.url, target: '_blank', rel: 'noopener', text: r.creator ? '@' + r.creator : '영상 열기', 'aria-label': (r.creator ? '@' + r.creator + ' ' : '') + '영상 새 창에서 열기' })),
-          showTab ? el('td', { class: 'tabname' }, r.tab.image ? el('img', { class: 'mini', src: r.tab.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null, r.tab.name) : null,
+          showTab ? el('td', { class: 'tabname' }, r.tab.image ? el('img', { class: 'mini', src: r.tab.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null, r.tab.key) : null,
           el('td', { text: r.date ? md(r.date) : '—' }),
           el('td', { text: r.views == null ? '—' : fmtInt.format(r.views) }),
           el('td', { text: r.gmv == null ? '—' : money2(r.gmv, r.tab.currency) }),
           el('td', { text: r.sold == null ? '—' : fmtInt.format(r.sold) }),
           el('td', { class: 'memo', text: r.memo || '' }))))))) 
-    : el('div', { class: 'empty', text: sel ? '「' + sel + '」 탭에는 아직 영상이 없습니다.' : '콘텐츠 시트에 아직 영상이 없습니다.' });
+    : el('div', { class: 'empty', text: sel ? '「' + sel + '」 탭에는 아직 영상이 없습니다.' : okSheets.length ? '콘텐츠 시트에 아직 영상이 없습니다.' : '연동된 콘텐츠 시트가 없습니다. 관리자 → 데이터 연동에서 추가하세요.' });
 
-  const errs = shown.filter((t) => t.error).map((t) => el('div', { class: 'notice', text: t.name + ': ' + t.error }));
-  const selTab = sel && tabs.find((t) => t.name === sel);
-  const sheetLink = d.sheet.url + (selTab ? '#gid=' + selTab.gid : '');
+  const errs = shown.filter((t) => t.error).map((t) => el('div', { class: 'notice', text: t.key + ': ' + t.error }))
+    .concat((d.sheets || []).filter((x) => x.error).map((x) => el('div', { class: 'notice', text: x.name + ': ' + x.error })));
+  const selTab = sel && tabs.find((t) => t.key === sel);
+  const okSheets = (d.sheets || [d.sheet]).filter((x) => x && !x.error);
+  const sheetLink = selTab ? (selTab.url || (d.sheet && d.sheet.url) + '#gid=' + selTab.gid) : okSheets.length === 1 ? okSheets[0].url : '';
   view.replaceChildren(...[
     el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: '콘텐츠 대시보드' }),
       el('div', { class: 'title-actions' },
-        el('a', { class: 'ghost', href: sheetLink, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }),
+        sheetLink ? el('a', { class: 'ghost', href: sheetLink, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }) : null,
         el('button', { class: 'ghost', type: 'button', text: state.contentBusy ? '불러오는 중…' : '새로 고침', disabled: state.contentBusy || null, onclick: () => renderContent(true) }))),
-    el('p', { class: 'page-sub', text: d.sheet.name + ' · 탭 ' + tabs.length + '개 · 영상 ' + all + '개' +
+    el('p', { class: 'page-sub', text: (okSheets.map((x) => x.name).join(' · ') || '연동된 콘텐츠 시트 없음') + ' · 탭 ' + tabs.length + '개 · 영상 ' + all + '개' +
       (dates.length ? ' · 게시일 ' + dates[0] + ' ~ ' + dates.at(-1) : '') + ' · 불러온 시각 ' + d.generatedAt }),
     state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
     tabSeg,
