@@ -2648,6 +2648,8 @@ function opsMatch_(o, products, assign, res) {
       if (!s) { s = opsAppendSlot_(o, slots, info.blocks); slots.push(s); info = null; }
       var name = p.name + (/\((미국|영국|독일)\)$/.test(p.name) ? '' : '(' + COUNTRY_INFO[p.country].label + ')');
       o.assign.getRange(s.row, 2, 1, 6).setValues([[p.country, name, '', Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'), '대시보드에서 추가', 'PID ' + p.pid]]);
+      // 시트 쓰기는 모아 두었다가 나중에 반영되므로, 보호 범위 오류가 여기(이 제품)에서 나도록 바로 반영
+      SpreadsheetApp.flush();
       // 빈 슬롯 블록에 남아 있던 숫자는 그대로 둠 (매출은 빈 칸에만 채워지고, 새 주는 마지막 날짜 아래에 이어 씀)
       s.name = name; s.market = p.country;
       res.added.push(label_(p) + ' → 담당배정 ' + s.no + '번');
@@ -2855,7 +2857,7 @@ function syncProductSheets_(opt) {
           try { inv = inviteWeeks_(readInviteRows_(invRef[x.p.pid]), today); }
           catch (e) { res.errors.push(label_(x.p) + ' 초대장 탭: ' + errMsg_(e)); }
         }
-        try { opsFillBlock_(o, x.b, x.p, gmv[x.p.pid], tz, res, inv); } catch (e) { res.errors.push(label_(x.p) + ': ' + errMsg_(e)); }
+        try { opsFillBlock_(o, x.b, x.p, gmv[x.p.pid], tz, res, inv); SpreadsheetApp.flush(); } catch (e) { res.errors.push(label_(x.p) + ': ' + errMsg_(e)); }
         clearInviteCache_(x.p.pid);
       });
     }
