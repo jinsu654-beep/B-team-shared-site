@@ -193,7 +193,7 @@ async function collectInvitations() {
 function buildRows(results) {
   const groups = [];
   for (const x of results) {
-    const parts = x.name.split("_").filter(Boolean); // "PJH_DCC_0919_" ends with "_"
+    const parts = x.name.split(/[_/]/).filter(Boolean); // "PJH_DCC_0919_" ends with "_"; some names use "/" (A/8SCGLB/0604/01)
     const owner = parts[0];
     const dateTok = parts.find((p) => /^\d{4}$/.test(p)) || "";
     // request date has no year: this year, or last year if MMDD is still ahead of today (e.g. 1203 seen in January)
