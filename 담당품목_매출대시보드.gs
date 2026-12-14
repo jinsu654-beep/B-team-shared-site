@@ -48,9 +48,8 @@ var DASH_SHEET    = '대시보드';
 var SUMMARY_SHEET = '전체요약';
 var LOG_SHEET     = '로그';
 var LOG_HEADERS   = ['시각', '구분', '대상', '내용'];
-// 대시보드 사이트에 보일 영상: 사람이 한 줄씩 추가 (제품은 드롭다운에서 선택)
-var VIDEO_SHEET   = '영상목록';
-var VIDEO_HEADERS = ['등록일', '제품', '영상 링크', '크리에이터', '메모'];
+// 예전 '영상목록' 탭 (사이트에서 뺌). 남아 있으면 「지금 맞추기」·메뉴 다시 만들기 때 지움
+var OLD_VIDEO_SHEET = '영상목록';
 
 // 자동 점검: 매일 오전 10시(한국 시간)에 데이터가 끊기지 않았는지 확인 (PRD 4절)
 var TRIGGER_HANDLER = 'dailyCheck';
@@ -122,7 +121,7 @@ function menuSetup() {
   PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', ss.getId());
   ensureAllSheets_();
   ensureProductList_();
-  ensureVideoSheet_();
+  removeOldVideoSheet_();
   buildProductTabs_();
   buildSummary_();
   buildDashboard_();
@@ -141,7 +140,7 @@ function menuSetup() {
 function menuRebuild() {
   ensureAllSheets_();
   ensureProductList_();
-  ensureVideoSheet_();
+  removeOldVideoSheet_();
   buildProductTabs_();
   buildSummary_();
   buildDashboard_();
@@ -237,7 +236,7 @@ function doGet() {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-// 사이트가 부르는 함수: 제품·일별 수치·영상 목록 (최근 180일, 금액은 나라별 통화 그대로)
+// 사이트가 부르는 함수: 제품·일별 수치 (최근 180일, 금액은 나라별 통화 그대로)
 function getDashboardData() {
   var viewer = requireCompany_();
   var PRODUCTS = products_();
@@ -260,24 +259,6 @@ function getDashboardData() {
   }
   Object.keys(rows).forEach(function (pid) { rows[pid].sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }); });
 
-  var byLabel = {};
-  allProducts_().forEach(function (p) { byLabel[label_(p)] = p.pid; });
-  var videos = [];
-  var vs = ss.getSheetByName(VIDEO_SHEET);
-  if (vs && vs.getLastRow() > 1) {
-    vs.getRange(2, 1, vs.getLastRow() - 1, VIDEO_HEADERS.length).getValues().forEach(function (r) {
-      var url = String(r[2] || '').trim();
-      if (!url) return;
-      videos.push({
-        date: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0] || ''),
-        pid: byLabel[String(r[1])] || '',
-        url: url,
-        creator: String(r[3] || ''),
-        memo: String(r[4] || '')
-      });
-    });
-  }
-
   return {
     products: PRODUCTS.map(function (p) {
       return { pid: p.pid, country: p.country, name: p.name, label: label_(p), currency: CURRENCY[p.country],
@@ -285,7 +266,6 @@ function getDashboardData() {
                sheet: p.sheet ? { url: p.sheet.url, name: p.sheet.name, tab: p.sheet.tab } : null, links: links[p.pid] || null };
     }),
     rows: rows,
-    videos: videos,
     viewer: viewer,
     isAdmin: isAdmin_(viewer),
     update: updateStatus_(),
@@ -777,7 +757,7 @@ function rebuildViews_() {
   _productsCache = null;
   buildSummary_();
   buildDashboard_();
-  ensureVideoSheet_();
+  removeOldVideoSheet_();
 }
 
 // ===== 탭·헤더 준비 (PRD 예외 6: 없으면 스스로 만듦) ===============
@@ -879,19 +859,12 @@ function buildProductTab_(p) {
   })();
 }
 
-// ===== 영상목록 탭 (대시보드 사이트에 보일 영상) ==================
-
-function ensureVideoSheet_() {
-  var sheet = getOrCreateSheet_(VIDEO_SHEET, VIDEO_HEADERS);
-  var rows = Math.max(sheet.getMaxRows() - 1, 1);
-  sheet.getRange(2, 1, rows, 1).setNumberFormat('yyyy-mm-dd');
-  var labels = products_().map(label_);
-  if (labels.length) sheet.getRange(2, 2, rows, 1).setDataValidation(
-    SpreadsheetApp.newDataValidation().requireValueInList(labels, true).setAllowInvalid(true).build());
-  sheet.getRange('C1').setNote('틱톡 영상 주소를 붙여넣으세요.\n예: https://www.tiktok.com/@아이디/video/7123456789012345678');
-  sheet.setColumnWidth(2, 220);
-  sheet.setColumnWidth(3, 420);
-  sheet.setColumnWidth(5, 260);
+// ===== 예전 영상목록 탭 지우기 =====
+function removeOldVideoSheet_() {
+  var sh = ss_().getSheetByName(OLD_VIDEO_SHEET);
+  if (!sh) return false;
+  ss_().deleteSheet(sh);
+  return true;
 }
 
 // ===== 전체요약 탭 ===============================================
@@ -1503,7 +1476,7 @@ function adminSetAdmins(list) {
 // 연결 목록은 Script Properties 'LINKED_SHEETS' = [{ id, name, by, at }]. 연결을 끊어도 시트 파일은 그대로 둠.
 // 사이트는 시트 주인 권한으로 실행되므로, 시트 주인 계정이 그 시트를 열 수 있어야 연결됨.
 var CONTENT_SUMMARY_SHEET = '콘텐츠요약';
-var SYSTEM_TABS = [RAW_SHEET, LIST_SHEET, DASH_SHEET, SUMMARY_SHEET, LOG_SHEET, VIDEO_SHEET, '썸네일', CONTENT_SUMMARY_SHEET];
+var SYSTEM_TABS = [RAW_SHEET, LIST_SHEET, DASH_SHEET, SUMMARY_SHEET, LOG_SHEET, OLD_VIDEO_SHEET, '썸네일', CONTENT_SUMMARY_SHEET];
 var MAX_LINKED_SHEETS = 20;
 
 // 탭 하나의 종류: 시스템(대시보드가 씀, 삭제 불가) / 제품(사용·수집 대기 중이면 삭제 불가) / 기타
@@ -3008,6 +2981,7 @@ function adminRebuildSheets() {
     buildSummary_();
     buildDashboard_();
     writeContentSummary_();
+    removeOldVideoSheet_();
   } finally {
     lock.releaseLock();
   }

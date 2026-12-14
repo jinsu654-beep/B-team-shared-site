@@ -116,12 +116,6 @@
   tbody tr:last-child td { border-bottom: 0; }
   .table-wrap { overflow-x: auto; }
 
-  .videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px; }
-  .video { margin: 0; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
-  .video iframe { display: block; width: 100%; aspect-ratio: 9 / 16; border: 0; background: #000; }
-  .video .cap { padding: 12px 14px; font-size: 13px; color: var(--muted); }
-  .video .cap b { color: var(--ink); }
-  .video a.link { display: block; padding: 28px 14px; text-align: center; color: var(--blue); word-break: break-all; }
   .empty { background: var(--surface); border-radius: var(--radius); padding: 28px; color: var(--muted); text-align: center; border: 1px dashed #d2d2d7; }
   .error { background: #fff1f0; color: var(--down); border-radius: var(--radius); padding: 18px 22px; margin-bottom: 20px; }
   .loading { color: var(--muted); padding: 60px 0; text-align: center; }
@@ -1629,10 +1623,7 @@ function renderList() {
     el('p', { class: 'page-sub', text: PERIOD[state.period] + ' 기준 · 금액은 나라별 통화 그대로 표시합니다.' }),
     el('div', { class: 'kpis' }, gmvTile, SERIES.slice(1).map(tile)),
     el('div', { class: 'section-row' }, el('h2', { text: '제품별' + (isMonth ? ' · ' + monthLabel(viewMonth()) : '') }), isMonth ? monthNav() : null),
-    el('div', { class: 'grid' }, cards),
-    el('h2', { text: '최근 등록된 영상' }),
-    videoList(state.data.videos.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 8),
-      '아직 등록된 영상이 없습니다. 시트의 "영상목록" 탭에 제품과 틱톡 영상 링크를 한 줄씩 추가하세요.'));
+    el('div', { class: 'grid' }, cards));
   for (const p of state.data.products) drawCardChart(p, false);
 }
 
@@ -1710,13 +1701,6 @@ function renderProduct() {
         onchange: () => { state.range = v === 'month' ? 'month' : Number(v); const y = window.scrollY; show(state.pid, state.view); window.scrollTo({ top: y }); } }), ' ' + txt)));
   const chartTools = el('div', { class: 'tools' }, state.range === 'month' ? monthNav(p.pid) : null, rangeSeg);
 
-  const rows = (state.data.rows[p.pid] || []).slice(-14).reverse();
-  const table = el('div', { class: 'table-wrap' }, el('table', {},
-    el('thead', {}, el('tr', {}, ['날짜', 'GMV', '콘텐츠 수', '판매 수', '라이브 수'].map((h) => el('th', { scope: 'col', text: h })))),
-    el('tbody', {}, rows.map((r) => el('tr', {},
-      el('td', { text: r[0] }), el('td', { text: money2(r[4], p.currency) }),
-      el('td', { text: fmtInt.format(r[2] || 0) }), el('td', { text: fmtInt.format(r[1] || 0) }), el('td', { text: fmtInt.format(r[3] || 0) }))))));
-
   view.replaceChildren(...[
     el('section', { class: 'card hero', 'aria-label': '제품 정보' },
       el('img', { src: p.image, alt: p.name, referrerpolicy: 'no-referrer' }),
@@ -1742,11 +1726,6 @@ function renderProduct() {
     invOf(p.pid) && invOf(p.pid).tab !== false ? el('section', { class: 'card', id: 'inv-box', 'aria-label': '초대장 추이' }) : null,
     p.sheet ? el('h2', { text: '연동 시트 · ' + (p.sheet.tab || '') }) : null,
     p.sheet ? el('section', { class: 'card', id: 'psheet-box', 'aria-label': '연동 시트' }) : null,
-    el('h2', { text: '최근 14일 데이터' }),
-    el('div', { class: 'card' }, table),
-    el('h2', { text: '영상' }),
-    videoList(state.data.videos.filter((v) => v.pid === p.pid),
-      '아직 등록된 영상이 없습니다. 시트의 "영상목록" 탭에 이 제품(' + p.label + ')의 틱톡 영상 링크를 추가하면 여기에 보입니다.')
   ].filter(Boolean)); // replaceChildren은 null을 글자로 넣으므로 뺌
   drawProductChart(p);
   if (invOf(p.pid) && invOf(p.pid).tab !== false) loadInvites(p.pid);
@@ -1917,28 +1896,6 @@ function drawProductChart(p) {
   comboChart('detail-chart', p, days, days.map(md), null, animate);
 }
 
-// ===== 영상 =====
-function videoCard(v) {
-  const p = product(v.pid);
-  let url = null;
-  try { url = new URL(v.url); } catch (e) { url = null; }
-  const ok = url && url.protocol === 'https:';
-  const id = ok && /(^|\.)tiktok\.com$/.test(url.hostname) ? (url.pathname.match(/\/video\/(\d+)/) || [])[1] : null;
-  const media = id
-    ? el('iframe', { src: 'https://www.tiktok.com/player/v1/' + id + '?description=1&music_info=0', loading: 'lazy',
-                     allow: 'fullscreen; encrypted-media; picture-in-picture', title: '틱톡 영상 ' + id })
-    : ok ? el('a', { class: 'link', href: url.href, target: '_blank', rel: 'noopener', text: '영상 열기 ↗ ' + url.href })
-         : el('div', { class: 'link', text: '링크 형식 확인 필요: ' + v.url });
-  return el('figure', { class: 'video' }, media,
-    el('figcaption', { class: 'cap' },
-      el('div', {}, el('b', { text: v.creator ? '@' + v.creator.replace(/^@/, '') : '크리에이터 미입력' })),
-      el('div', { text: [p ? p.label : '', v.date].filter(Boolean).join(' · ') }),
-      v.memo ? el('div', { text: v.memo }) : null));
-}
-function videoList(list, emptyText) {
-  const sorted = list.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  return sorted.length ? el('div', { class: 'videos' }, sorted.map(videoCard)) : el('div', { class: 'empty', text: emptyText });
-}
 
 // ===== 콘텐츠 대시보드 (콘텐츠 시트의 제품 탭들) =====
 // 기간은 화면 오른쪽 위(매출 대시보드와 같은 선택). 기준일 = 영상 게시일 중 가장 최근 날짜.
