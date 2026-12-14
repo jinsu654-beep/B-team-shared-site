@@ -307,6 +307,36 @@
   .cprod { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
   .cprod img { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--surface-2); flex: none; }
   .cprod .t { color: var(--ink-2); font-size: 13px; }
+  /* 콘텐츠: 베스트 영상 · 제품 카드 */
+  .srow-l { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .vthumb.big { width: 100%; height: 100%; border-radius: 0; position: relative; z-index: 1; transition: transform .25s ease; }
+  .vthumb.big:not([src]) { visibility: hidden; } /* 썸네일을 아직 못 받았으면 ▶ 자리표시만 */
+  .bgrid { display: grid; grid-auto-flow: column; grid-auto-columns: 152px; gap: 14px; overflow-x: auto; padding: 2px 2px 10px; scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
+  .bgrid > * { scroll-snap-align: start; }
+  .bvid { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: inherit; text-decoration: none; border-radius: 14px; }
+  .bvid .bimg { position: relative; aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden; background: var(--surface-2); margin-bottom: 4px; }
+  .bimg::before, .cthumb::before { content: '▶'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 18px; }
+  .bvid:hover .vthumb.big, .cthumb:hover .vthumb.big { transform: scale(1.04); }
+  .bvid .rank { position: absolute; z-index: 2; top: 8px; left: 8px; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.66); color: #fff; font-size: 13px; font-weight: 800; }
+  .bvid .bm { font-size: 16px; font-weight: 800; color: var(--ink); }
+  .bvid .bs { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bvid:focus-visible, .cthumb:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; }
+  .ccards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 20px; }
+  .ccard { display: flex; flex-direction: column; gap: 14px; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease; }
+  .ccard:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
+  .ccard .thumb.ph { display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  .ccard .cbest .k { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 8px; }
+  .cthumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .cthumb { position: relative; display: block; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: var(--surface-2); }
+  .cthumb .no { position: absolute; z-index: 2; top: 5px; left: 5px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.6); color: #fff; font-size: 11px; font-weight: 800; }
+  .cthumb .tag { position: absolute; z-index: 2; left: 5px; right: 5px; bottom: 5px; padding: 2px 5px; border-radius: 6px; background: rgba(0,0,0,.62); color: #fff;
+    font-size: 11px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cempty { padding: 22px 12px; border-radius: 12px; background: var(--surface-2); color: var(--muted); font-size: 14px; text-align: center; }
+  .ccard .more { margin-top: auto; }
+  /* 관리자: 제품 추가하면 자동으로 되는 일 */
+  .flow { grid-column: 1 / -1; margin: 4px 0 0; padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.7; }
   .tabname .mini { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; vertical-align: -6px; margin-right: 6px; background: var(--surface-2); }
   .title-row .page-title { margin-bottom: 4px; }
   .tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -379,6 +409,8 @@
         <label><input type="radio" name="period" value="7"> 7일</label>
         <label><input type="radio" name="period" value="30"> 30일</label>
         <label><input type="radio" name="period" value="month" checked> 월별</label>
+        <label><input type="radio" name="period" value="60"> 60일</label>
+        <label><input type="radio" name="period" value="90"> 90일</label>
       </div>
       <button class="update-btn" id="update-btn" type="button" hidden aria-label="틱톡샵 데이터 지금 업데이트">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
@@ -526,9 +558,9 @@ function totals(pid, own = true) {
   if (g.empty) { const z = { units: 0, videos: 0, lives: 0, gmv: 0 }; return { cur: z, prev: z, g, empty: true }; }
   return { cur: sumRange(pid, g.start, g.end), prev: sumRange(pid, g.prevStart, g.prevEnd), g };
 }
-const PERIOD = { 1: '당일', 7: '최근 7일', 30: '최근 30일', get month() { return monthLabel(viewMonth()); } };
-const PREV = { 1: '전일', 7: '전주', 30: '이전 30일', month: '전월 같은 기간' };
-const PREV_SHORT = { 1: '전일', 7: '전주', 30: '전 30일', month: '전월' };
+const PERIOD = { 1: '당일', 7: '최근 7일', 30: '최근 30일', 60: '최근 60일', 90: '최근 90일', get month() { return monthLabel(viewMonth()); } };
+const PREV = { 1: '전일', 7: '전주', 30: '이전 30일', 60: '이전 60일', 90: '이전 90일', month: '전월 같은 기간' };
+const PREV_SHORT = { 1: '전일', 7: '전주', 30: '전 30일', 60: '전 60일', 90: '전 90일', month: '전월' };
 function deltaEl(cur, prev, short) {
   const name = (short ? PREV_SHORT : PREV)[state.period];
   if (!prev) return el('div', { class: 'delta', text: name + ' 대비 —' });
@@ -635,7 +667,7 @@ function show(pid, view) {
   state.pid = !state.view && pid && product(pid) ? pid : null;
   const sub = Boolean(state.pid || state.view === 'admin');
   document.getElementById('back').hidden = !sub;
-  document.getElementById('period-seg').hidden = Boolean(state.view);
+  document.getElementById('period-seg').hidden = state.view === 'admin';
   // 위쪽 탭: 콘텐츠 화면이면 콘텐츠, 관리자 화면이면 둘 다 아님, 나머지(목록·제품)는 매출
   const tabOf = state.view === 'content' ? 'content' : state.view === 'admin' ? null : 'sales';
   for (const k of ['sales', 'content']) {
@@ -740,7 +772,7 @@ function drawAdmin(a, flash, keepInputs) {
   const countryErr = el('div', { class: 'err', id: 'f-country-err', 'aria-live': 'polite' });
   const msg = el('div', { class: 'msg', 'aria-live': 'polite' });
   if (flash) { msg.className = 'msg ' + flash[0]; msg.textContent = flash[1]; }
-  const submit = el('button', { class: 'primary', type: 'submit', text: '추가하고 데이터 가져오기' });
+  const submit = el('button', { class: 'primary', type: 'submit', text: '제품 추가' });
   // 연동 시트(선택): 다시 그릴 때 입력 중이던 주소·탭을 되살림
   const keepPick = keepInputs && state.addPick ? state.addPick.value() : null;
   const pick = sheetPicker('f-sheet', keepPick && keepPick.sheetUrl ? { url: keepPick.sheetUrl, gid: keepPick.gid } : null);
@@ -758,15 +790,20 @@ function drawAdmin(a, flash, keepInputs) {
       submit.disabled = true; submit.textContent = '추가하는 중…';
       call('adminAddProduct', Object.assign({ country: country.value, pid: v, name: name.value }, pick.value()))
         .then((d) => drawAdmin(d, [d.syncResult && d.syncResult.errors.length ? 'bad' : 'ok', '추가했습니다. 수집 PC가 ' + d.newDays + '일 치 데이터를 가져오면 탭이 생기고 사이트에 나타납니다 (보통 2~3분).' + syncNote(d.syncResult)]))
-        .catch((err) => { submit.disabled = false; submit.textContent = '추가하고 데이터 가져오기'; msg.className = 'msg bad'; msg.textContent = err && err.message ? err.message : String(err); });
+        .catch((err) => { submit.disabled = false; submit.textContent = '제품 추가'; msg.className = 'msg bad'; msg.textContent = err && err.message ? err.message : String(err); });
     } },
     el('div', { class: 'field' }, el('label', { for: 'f-country', text: '국가' }), country, countryErr),
     el('div', { class: 'field' }, el('label', { for: 'f-pid', text: '제품 PID' }), pid,
       el('div', { class: 'help', id: 'f-pid-help', text: '틱톡샵 제품 주소 …/product/ 뒤의 숫자' }), pidErr),
-    el('div', { class: 'field' }, el('label', { for: 'f-name', text: '팀 제품명 (선택)' }), name, el('div', { class: 'help', text: '탭 이름은 제품명 + 국가 (예: TX크림US)' })),
-    el('div', { class: 'field wide' }, el('label', { for: 'f-sheet-url', text: '다른 시트 연동 (선택) — 구글 시트 주소와 탭' }), pick.node,
-      el('div', { class: 'help', text: '대시보드 시트의 제품 탭 · 콘텐츠 시트 탭 · 운영현황 시트(담당배정 슬롯 + 제품주간트래킹 블록)는 자동으로 연동됩니다. 그 밖에 함께 볼 탭이 있으면 넣으세요 — 사이트 제품 페이지에 표로 나옵니다.' })),
-    el('div', { class: 'field submit' }, submit));
+    el('div', { class: 'field' }, el('label', { for: 'f-name', text: '제품명 (선택)' }), name, el('div', { class: 'help', text: '운영현황·콘텐츠 시트에서 이 이름으로 기존 제품을 찾습니다' })),
+    el('div', { class: 'field wide' }, el('label', { for: 'f-sheet-url', text: '제품 시트 · 초대장 탭 (선택)' }), pick.node,
+      el('div', { class: 'help', text: '그 제품 시트 주소를 넣고 「탭 불러오기」 → 초대장 탭을 고르세요. 총 초대·수락·신규 숫자를 여기서 읽어 운영현황 블록과 사이트에 넣습니다.' })),
+    el('div', { class: 'field submit' }, submit),
+    el('ol', { class: 'flow', 'aria-label': '추가하면 자동으로 되는 일' },
+      el('li', { text: '수집 PC가 틱톡샵 데이터를 가져와 대시보드 제품 탭을 만듭니다' }),
+      el('li', { text: '운영현황 시트: 같은 제품 블록이 있으면 그 블록, 없으면 양식을 복사해 새 블록' }),
+      el('li', { text: '콘텐츠 시트: 같은 제품 탭이 있으면 그 탭, 없으면 양식을 복사해 새 탭' }),
+      el('li', { text: '매일 16시: 운영현황 블록에 주간 매출 + 초대장 숫자 채우기' })));
 
   const pollMin = a.lastPollMinutes;
   const pcOk = pollMin !== null && pollMin <= 10;
@@ -823,7 +860,7 @@ function drawAdmin(a, flash, keepInputs) {
     }
     return el('button', { class: 'grip', type: 'button', 'aria-label': p.label + ' 순서 바꾸기 — 끌어서 옮기거나, 누른 뒤 위·아래 화살표 키', title: '끌어서 순서 바꾸기' }, s);
   };
-  // 연동 시트 칸: 자동 연동 링크 3개 + (선택) 다른 시트 › 탭 링크와 연동/수정/해제. 수정은 그 줄 아래에 편집 줄을 엶
+  // 연결 칸: 자동 연동 링크 3개 + 초대장 탭 링크와 연결/바꾸기/해제. 바꾸기는 그 줄 아래에 편집 줄을 엶
   const sheetCell = (p) => {
     const editing = state.sheetEdit === p.pid;
     const btn = (label, fn, cls) => el('button', { class: 'ghost sm' + (cls ? ' ' + cls : ''), type: 'button', text: label, onclick: fn });
@@ -832,10 +869,11 @@ function drawAdmin(a, flash, keepInputs) {
     // 자동 연동: 대시보드 제품 탭 · 콘텐츠 시트 탭 · 운영현황(제품주간트래킹 블록)
     const auto = AUTO_LINKS.filter(([k]) => p.links && p.links[k]).map(([k, t]) => el('a', { href: p.links[k].url, target: '_blank', rel: 'noopener', text: t + ' ↗', title: p.links[k].name,
       'aria-label': p.label + ' ' + t + ' 시트(' + p.links[k].name + ') 새 창에서 열기' }));
+    const invUrl = (p.sheet && p.sheet.url) || p.invite;
+    if (invUrl) auto.push(el('a', { href: invUrl, target: '_blank', rel: 'noopener', text: '초대장 ↗', title: p.sheet ? (p.sheet.name || '') + ' › ' + (p.sheet.tab || '') : '초대장 탭',
+      'aria-label': p.label + ' 초대장 탭 새 창에서 열기' }));
     box.append(el('div', { class: 'alinks' }, auto.length ? auto : el('span', { class: 'sub', text: '자동 연동 대기' })));
     if (p.sheet) {
-      box.append(el('a', { href: p.sheet.url, target: '_blank', rel: 'noopener', text: (p.sheet.name || '시트') + ' › ' + (p.sheet.tab || '탭') + ' ↗',
-        'aria-label': p.label + ' 연동 시트 ' + (p.sheet.name || '') + ' ' + (p.sheet.tab || '') + ' 새 창에서 열기' }));
       if (!editing) {
         const un = btn('해제', () => {
           if (!un.classList.contains('confirm')) {
@@ -844,13 +882,13 @@ function drawAdmin(a, flash, keepInputs) {
             return;
           }
           un.disabled = true; un.textContent = '해제하는 중…';
-          call('adminSetProductSheet', p.pid, '', null).then((d) => { refreshData(); state.sheets = null; drawAdmin(d, ['ok', p.label + ' 의 연동 시트를 해제했습니다. 시트 파일은 그대로입니다.'], true); }).catch(adminFail);
+          call('adminSetProductSheet', p.pid, '', null).then((d) => { refreshData(); state.sheets = null; drawAdmin(d, ['ok', p.label + ' 의 초대장 탭 연결을 해제했습니다. 시트 파일은 그대로입니다.'], true); }).catch(adminFail);
         }, 'danger');
-        un.setAttribute('aria-label', p.label + ' 연동 시트 해제');
-        box.append(el('div', { class: 'actions', style: 'justify-content:flex-start' }, btn('수정', open), un));
+        un.setAttribute('aria-label', p.label + ' 초대장 탭 연결 해제');
+        box.append(el('div', { class: 'actions', style: 'justify-content:flex-start' }, btn('초대장 바꾸기', open), un));
       }
     } else {
-      if (!editing) box.append(el('div', { class: 'actions', style: 'justify-content:flex-start' }, btn('다른 시트 연동', open)));
+      if (!editing) box.append(el('div', { class: 'actions', style: 'justify-content:flex-start' }, btn(p.invite ? '초대장 탭 바꾸기' : '초대장 탭 연결', open)));
     }
     return box;
   };
@@ -862,31 +900,29 @@ function drawAdmin(a, flash, keepInputs) {
     const save = el('button', { class: 'primary', type: 'button', text: '확인하고 저장' });
     const cancel = el('button', { class: 'ghost', type: 'button', text: '취소', onclick: () => { state.sheetEdit = null; drawAdmin(state.admin, null, true); } });
     save.addEventListener('click', () => {
-      const pe = pk.check() || (pk.value().sheetUrl ? '' : '시트 주소를 넣어 주세요. 연동을 없애려면 \'해제\'를 누르세요.');
+      const pe = pk.check() || (pk.value().sheetUrl ? '' : '제품 시트 주소를 넣어 주세요. 연결을 없애려면 \'해제\'를 누르세요.');
       if (pe) { pk.showErr(pe); return; }
       save.disabled = true; save.textContent = '탭을 확인하는 중…';
       const v = pk.value();
       call('adminSetProductSheet', p.pid, v.sheetUrl, v.gid)
-        .then((d) => { state.sheetEdit = null; refreshData(); state.sheets = null; drawAdmin(d, ['ok', p.label + ' 연동 시트를 「' + d.sheetSaved.link.name + ' › ' + d.sheetSaved.link.tab + '」 로 저장했습니다.'], true); })
+        .then((d) => { state.sheetEdit = null; refreshData(); state.sheets = null; state.inv = {}; drawAdmin(d, ['ok', p.label + ' 초대장 탭을 「' + d.sheetSaved.link.name + ' › ' + d.sheetSaved.link.tab + '」 로 연결했습니다. 운영현황 블록 숫자는 「지금 맞추기」 또는 매일 16시에 채워집니다.'], true); })
         .catch((x) => { save.disabled = false; save.textContent = '확인하고 저장'; pk.showErr(errText(x)); });
     });
-    return el('tr', { class: 'editrow' }, el('td', { colspan: '9' },
+    return el('tr', { class: 'editrow' }, el('td', { colspan: '7' },
       el('div', { class: 'sheet-edit' },
-        el('div', { class: 'field' }, el('label', { for: 'e-sheet-url', text: p.label + ' — 연동 시트 주소와 탭' }), pk.node),
+        el('div', { class: 'field' }, el('label', { for: 'e-sheet-url', text: p.label + ' — 제품 시트 주소와 초대장 탭' }), pk.node),
         el('div', { class: 'acts' }, save, cancel))));
   };
   const table = el('div', { class: 'table-wrap' }, el('table', { class: 'ptable' },
-    el('thead', {}, el('tr', {}, ['순서', '', '제품', 'PID', '연동 시트', '상태', '최근 데이터', '추가', ''].map((h) => el('th', { scope: 'col', text: h })))),
+    el('thead', {}, el('tr', {}, ['순서', '', '제품', '연결', '상태', '최근 데이터', ''].map((h) => el('th', { scope: 'col', text: h })))),
     el('tbody', { id: 'prow-body' }, rows.flatMap((p) => [el('tr', { 'data-pid': p.pid },
       el('td', {}, grip(p)),
       el('td', {}, el('img', { class: 'mini-thumb', src: p.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })),
       el('td', {}, el('div', {}, el('span', { class: 'chip', text: p.country }), el('b', { text: p.name || '(이름은 수집 후 채워짐)' })),
-        p.tab ? el('div', { class: 'sub', text: '탭: ' + p.tab }) : null),
-      el('td', { class: 'sub', text: p.pid }),
+        el('div', { class: 'sub', text: 'PID ' + p.pid + (p.addedAt ? ' · 추가 ' + p.addedAt.slice(0, 10) : '') })),
       el('td', {}, sheetCell(p)),
       el('td', {}, statusChip(p.status), p.note ? el('div', { class: 'sub', text: p.note }) : null),
       el('td', { class: 'sub', text: p.latest || '—' }),
-      el('td', { class: 'sub', text: [p.addedBy, p.addedAt].filter(Boolean).join(' · ') || '—' }),
       el('td', {}, actionsFor(p))),
       state.sheetEdit === p.pid ? editRow(p) : null].filter(Boolean)))));
 
@@ -916,14 +952,14 @@ function drawAdmin(a, flash, keepInputs) {
 
   view.replaceChildren(
     el('h2', { class: 'page-title', text: '관리자' }),
-    el('p', { class: 'page-sub', text: '제품 추가·삭제, 수집 PC 로그인, 데이터 연동, 연동 시트·탭, 관리자 관리 · 제목을 누르면 접고 펼칩니다 · 로그인: ' + a.me }),
+    el('p', { class: 'page-sub', text: '제품을 추가하면 운영현황·콘텐츠 시트가 자동으로 연결됩니다 · 제목을 누르면 접고 펼칩니다 · 로그인: ' + a.me }),
     adminSection('add', '제품 추가', null, el('section', { class: 'card' }, form, msg, pcNote)),
-    adminSection('login', '수집 PC 로그인', null, el('section', { class: 'card', id: 'login-card' })),
     adminSection('products', '제품 목록', rows.length + '개' + (pending.length ? ' · 수집 대기 ' + pending.length + '개' : ''),
-      el('section', { class: 'card' }, el('p', { class: 'meta', style: 'margin:0 0 8px', text: '왼쪽 ⠿ 를 끌어서 놓으면 순서가 바로 저장됩니다. (키보드: ⠿ 에서 ↑ ↓) · 연동 시트: 시트 연동·수정·해제(시트 파일은 그대로) · 제외: 사이트에서만 숨김(데이터 유지) · 완전 삭제: 제품목록 줄·제품 탭·원본데이터 기록을 지우고 운영현황 슬롯을 비움(되돌릴 수 없음)' }),
+      el('section', { class: 'card' }, el('p', { class: 'meta', style: 'margin:0 0 8px', text: '⠿ 를 끌어 순서 바꾸기 · 연결: 시트 바로 열기 · 제외: 사이트에서만 숨김(데이터 유지) · 완전 삭제: 되돌릴 수 없음' }),
         el('div', { class: 'msg', id: 'order-msg', 'aria-live': 'polite' }), table)),
-    adminSection('data', '데이터 연동', '콘텐츠 시트 · 초대장', el('section', { class: 'card', id: 'data-card' })),
-    adminSection('sheets', '연동 시트 · 탭', null, el('section', { class: 'card', id: 'sheets-card' })),
+    adminSection('login', '수집 PC 로그인', pcOk ? '연결됨' : '응답 없음', el('section', { class: 'card', id: 'login-card' })),
+    adminSection('data', '시트 설정', '운영현황 · 콘텐츠 시트', el('section', { class: 'card', id: 'data-card' })),
+    adminSection('sheets', '시트 · 탭 정리', null, el('section', { class: 'card', id: 'sheets-card' })),
     adminSection('admins', '관리자', a.admins.length + '명', el('section', { class: 'card' }, adminBox)));
   for (const [id, v] of prev) { const f = document.getElementById(id); if (f && v) f.value = v; }
   enableReorder(document.getElementById('prow-body'));
@@ -1132,7 +1168,7 @@ function loadShot(c, at) {
 // ===== 관리자 페이지: 연동 시트 · 탭 =====
 // 대시보드 시트(맨 위) + 연결한 다른 시트. 시트마다 탭 목록을 보고 탭을 추가·삭제, 다른 시트는 연결·해제
 // 관리자 섹션: 제목을 누르면 접고 펼침. 마지막 상태는 이 브라우저에 기억
-const ADMIN_OPEN_DEFAULT = { add: true, login: true, products: true, data: false, sheets: false, admins: false };
+const ADMIN_OPEN_DEFAULT = { add: true, login: false, products: true, data: false, sheets: false, admins: false };
 function adminOpenState() {
   if (!state.adminOpen) {
     let saved = {};
@@ -1153,12 +1189,12 @@ function adminSection(id, title, count, ...body) {
   return d;
 }
 
-// ===== 데이터 연동: 콘텐츠 대시보드 시트 · 제품별 초대장 시트 =====
+// ===== 시트 설정: 운영현황 시트 · 콘텐츠 대시보드 시트 =====
 function drawDataCard(flash) {
   const box = document.getElementById('data-card');
   if (!box) return;
   if (!state.dataLinks) {
-    box.replaceChildren(el('div', { class: 'meta', style: 'padding:12px 0', text: '연동 정보를 불러오는 중… (주간 트래킹 탭을 실제로 읽어 확인합니다)' }));
+    box.replaceChildren(el('div', { class: 'meta', style: 'padding:12px 0', text: '시트 설정을 불러오는 중…' }));
     call('getDataLinks').then((d) => { state.dataLinks = d; drawDataCard(flash); })
       .catch((err) => box.replaceChildren(el('div', { class: 'msg bad', text: '연동 정보를 불러오지 못했습니다: ' + errText(err) })));
     return;
@@ -1217,7 +1253,7 @@ function drawDataCard(flash) {
   const cBtn = el('button', { class: 'primary', type: 'submit', text: '추가' });
   const content = el('div', { class: 'dgroup' },
     el('h3', { text: '콘텐츠 대시보드 시트' }),
-    el('p', { class: 'meta', style: 'margin:0', text: '여러 시트를 연동하면 콘텐츠 대시보드에 모두 합쳐 보입니다. 제품별 연동 시트는 「제품 목록」에서 관리합니다.' }),
+    el('p', { class: 'meta', style: 'margin:0', text: '여러 시트를 연동하면 콘텐츠 대시보드에 모두 합쳐 보입니다. 새 제품 탭은 첫 번째 시트에 만듭니다.' }),
     cItems.length ? cItems : el('div', { class: 'meta', style: 'margin:10px 0', text: '연동된 콘텐츠 시트가 없습니다. 콘텐츠 대시보드가 비어 보입니다.' }),
     el('form', { class: 'inline-form', novalidate: true, style: 'margin-top:12px', onsubmit: (e) => {
         e.preventDefault();
@@ -1231,54 +1267,6 @@ function drawDataCard(flash) {
         el('div', { class: 'help', text: '숨기지 않은 탭마다 URL 열이 있는 시트여야 합니다. 시트 주인(' + ((state.admin && state.admin.owner) || '') + ') 계정이 열 수 있어야 합니다.' })),
       el('div', { class: 'field submit', style: 'flex:0 0 auto' }, cBtn)));
 
-  // 2) 제품별 초대장
-  const items = d.invites.map((x) => {
-    const edit = el('button', { class: 'ghost', type: 'button', text: '수정', onclick: () => {
-      pSel.value = x.pid; wIn.value = x.weekly.url || ''; mIn.value = x.match || ''; vIn.value = x.invites.url || '';
-      wIn.focus(); wIn.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    } });
-    const un = el('button', { class: 'ghost danger', type: 'button', text: '연동 해제', 'aria-label': x.label + ' 초대장 연동 해제', onclick: () => {
-      if (!un.classList.contains('confirm')) {
-        un.classList.add('confirm'); un.textContent = '정말 해제';
-        setTimeout(() => { if (!un.disabled) { un.classList.remove('confirm'); un.textContent = '연동 해제'; } }, 4000);
-        return;
-      }
-      un.disabled = true; un.textContent = '해제하는 중…';
-      call('adminRemoveInviteLink', x.pid).then(done(x.label + ' 초대장 연동을 해제했습니다. 시트는 그대로입니다.', () => { refreshData(); sheetsChanged(); }))
-        .catch(fail(un, '연동 해제'));
-    } });
-    const pv = x.preview;
-    return el('div', { class: 'dlink' },
-      el('div', { class: 'top' }, el('b', { text: x.label }), el('div', { class: 'actions' }, edit, un)),
-      el('div', { class: 'line' }, '주간 트래킹: ', link(x.weekly), ' · 블록 「' + (x.match || '') + '」'),
-      el('div', { class: 'line' }, '초대장 추이: ', link(x.invites)),
-      x.error ? el('div', { class: 'line err', text: x.error })
-        : pv ? el('div', { class: 'line meta', text: '최근 집계 ' + pv.week + ' · 총 초대 ' + fmtInt.format(pv.total) + ' · 수락 ' + fmtInt.format(pv.accepted) + ' (' + pctText(pv.accepted, pv.total) + ') · ' + pv.weeks + '주 치' }) : null);
-  });
-  const pSel = el('select', { id: 'd-pid' }, el('option', { value: '', text: '제품 선택' }), d.products.map((p) => el('option', { value: p.pid, text: p.label })));
-  const wIn = el('input', { id: 'd-weekly', autocomplete: 'off', placeholder: '…/spreadsheets/d/…/edit#gid=숫자' });
-  const mIn = el('input', { id: 'd-match', autocomplete: 'off', maxlength: '80', placeholder: '예: [US] 다크서클 커버 아이크림' });
-  const vIn = el('input', { id: 'd-invites', autocomplete: 'off', placeholder: '…/spreadsheets/d/…/edit#gid=숫자' });
-  const sBtn = el('button', { class: 'primary', type: 'submit', text: '확인하고 저장' });
-  const form = el('form', { class: 'form', novalidate: true, style: 'margin-top:14px', onsubmit: (e) => {
-      e.preventDefault();
-      if (!pSel.value) { pSel.focus(); msg.className = 'msg bad'; msg.textContent = '제품을 선택해 주세요.'; return; }
-      sBtn.disabled = true; sBtn.textContent = '두 탭을 읽어 확인하는 중…';
-      call('adminSaveInviteLink', { pid: pSel.value, weeklyUrl: wIn.value.trim(), match: mIn.value.trim(), invitesUrl: vIn.value.trim() })
-        .then(done((nd) => nd.saved.label + ' 초대장 연동을 저장했습니다 (주간 ' + nd.saved.weeks + '주 · 캠페인 ' + nd.saved.campaigns + '개).',
-          () => { [pSel, wIn, mIn, vIn].forEach((x) => { x.value = ''; }); state.inv = {}; refreshData(); sheetsChanged(); }))
-        .catch(fail(sBtn, '확인하고 저장'));
-    } },
-    el('div', { class: 'field' }, el('label', { for: 'd-pid', text: '제품' }), pSel),
-    el('div', { class: 'field' }, el('label', { for: 'd-weekly', text: '주간 트래킹 탭 주소' }), wIn, el('div', { class: 'help', text: '총 초대 수·수락 수·신규를 읽는 탭 (예: 제품주간트래킹)' })),
-    el('div', { class: 'field' }, el('label', { for: 'd-match', text: '블록 제목 글자' }), mIn, el('div', { class: 'help', text: '그 탭에서 이 제품 블록 제목에 들어 있는 글자' })),
-    el('div', { class: 'field' }, el('label', { for: 'd-invites', text: '초대장 탭 주소' }), vIn, el('div', { class: 'help', text: '초대장 추이 표를 만드는 탭 (캠페인 명·요청일·마감일·수락여부)' })),
-    el('div', { class: 'field submit' }, sBtn));
-  const invites = el('div', { class: 'dgroup' },
-    el('h3', { text: '초대·수락 (제품별)' }),
-    el('p', { class: 'meta', style: 'margin:0', text: '탭을 연 상태의 주소(…/edit#gid=숫자)를 그대로 붙여 넣으세요. 저장하기 전에 두 탭을 실제로 읽어 확인합니다. 같은 제품을 다시 저장하면 바뀝니다.' }),
-    items.length ? items : el('div', { class: 'meta', style: 'margin:10px 0', text: '연동된 제품이 없습니다.' }),
-    form);
   // 0) 제품 시트 자동 연동 (운영현황 시트)
   const ad = state.admin || {};
   const sy = ad.sync;
@@ -1289,12 +1277,13 @@ function drawDataCard(flash) {
     call('adminSyncSheets').then((a) => {
       const r = a.syncResult || {};
       state.dataLinks = null; state.sheets = null;
-      drawAdmin(a, [r.errors && r.errors.length ? 'bad' : 'ok', '시트를 맞췄습니다.' + syncNote(r) + (r.filled && r.filled.length ? ' 매출 채움: ' + r.filled.join(' / ') : ' 새로 채울 주간 매출은 없었습니다.')], true);
+      state.inv = {};
+      drawAdmin(a, [r.errors && r.errors.length ? 'bad' : 'ok', '시트를 맞췄습니다.' + syncNote(r) + (r.filled && r.filled.length ? ' 채움: ' + r.filled.join(' / ') : ' 새로 채울 칸은 없었습니다.')], true);
     }).catch(fail(syncBtn, '지금 맞추기'));
   } });
   const ops = el('div', { class: 'dgroup' },
-    el('h3', { text: '제품 시트 자동 연동' }),
-    el('p', { class: 'meta', style: 'margin:0', text: '제품을 추가하면 ① 이 대시보드 시트의 제품 탭 ② 콘텐츠 시트(첫 번째)의 제품 탭 — 없으면 기존 탭 양식을 복사해 만듦 ③ 운영현황 시트 「담당배정」 빈 슬롯과 「제품주간트래킹」 블록이 연결됩니다. 매일 16시(와 「지금 맞추기」)에 블록의 주 시작일·주간 매출(GMV 합계, 나라별 통화)을 채우고, 줄이 모자라면 위 줄 양식을 복사해 늘립니다. 팀이 직접 쓴 숫자는 덮어쓰지 않습니다. 완전 삭제한 제품은 슬롯을 비웁니다.' }),
+    el('h3', { text: '운영현황 시트' }),
+    el('p', { class: 'meta', style: 'margin:0', text: '매일 16시(또는 「지금 맞추기」)에 제품마다 블록의 주 시작일 · 주간 매출 · 초대장 숫자(총 초대·수락·수락률·신규·콘텐츠 게시 수)를 채우고, 줄이 모자라면 위 줄 양식을 복사해 늘립니다. 팀이 직접 쓴 숫자와 수식 칸은 덮어쓰지 않습니다. 대시보드 시트의 「콘텐츠요약」 탭(기간별 콘텐츠 합계)도 이때 다시 씁니다.' }),
     el('div', { class: 'dlink' },
       el('div', { class: 'top' }, el('div', {}, '운영현황 시트: ', ad.ops ? el('a', { href: ad.ops.url, target: '_blank', rel: 'noopener', text: '제품주간트래킹 ↗' }) : '—'), el('div', { class: 'actions' }, syncBtn)),
       el('div', { class: 'line', text: sy ? '마지막 맞춤 ' + sy.at + (sy.added && sy.added.length ? ' · 새로 연결 ' + sy.added.join(', ') : '') + ' · 매출 채운 제품 ' + (sy.filled || 0) + '개' : '아직 맞춘 적 없음 — 「지금 맞추기」를 눌러 주세요.' }),
@@ -1310,7 +1299,7 @@ function drawDataCard(flash) {
       el('div', { class: 'field' }, el('label', { for: 'd-ops', text: '운영현황 시트 바꾸기 (주소)' }), oIn,
         el('div', { class: 'help', text: '「담당배정」·「제품주간트래킹」 탭이 있는 시트여야 하고, 시트 주인 계정이 편집할 수 있어야 합니다.' })),
       el('div', { class: 'field submit', style: 'flex:0 0 auto' }, oBtn)));
-  box.replaceChildren(ops, content, invites, msg);
+  box.replaceChildren(ops, content, msg);
   for (const [id, v] of Object.entries(keep)) { const f = document.getElementById(id); if (f && v) f.value = v; }
 }
 
@@ -1946,21 +1935,24 @@ function videoList(list, emptyText) {
   return sorted.length ? el('div', { class: 'videos' }, sorted.map(videoCard)) : el('div', { class: 'empty', text: emptyText });
 }
 
-// ===== 콘텐츠 대시보드 (B-주간 콘텐츠 모음 시트) =====
-// 시트의 탭(제품·나라)별 영상: 위에서 탭을 고르고, 합계와 영상 표를 보여 줌. 서버는 5분 동안 캐시, '새로 고침'은 바로 다시 읽음
-const CONTENT_SORT = [['gmv', 'GMV'], ['views', '조회수'], ['sold', '판매 수'], ['date', '최신']];
-const CONTENT_PERIODS = [['1', '당일'], ['7', '7일'], ['30', '30일'], ['month', '월별'], ['all', '전체']];
-const CONTENT_PREV = { 1: '전일', 7: '전주', 30: '이전 30일', month: '전월 같은 기간' };
+// ===== 콘텐츠 대시보드 (콘텐츠 시트의 제품 탭들) =====
+// 기간은 화면 오른쪽 위(매출 대시보드와 같은 선택). 기준일 = 영상 게시일 중 가장 최근 날짜.
+// 첫 화면: 베스트 영상(모든 제품, GMV·조회·판매·최신순, 접기/펼치기) + 제품 카드(그 기간 베스트 영상 썸네일 · 상세보기).
+// 상세보기: 그 제품 탭의 합계와 영상 표. 서버는 5분 동안 캐시, '새로 고침'은 바로 다시 읽음
+const CONTENT_SORT = [['gmv', 'GMV순'], ['views', '조회순'], ['sold', '판매순'], ['date', '최신순']];
+const CONTENT_PREV = { 1: '전일', 7: '전주', 30: '이전 30일', month: '전월 같은 기간', 60: '이전 60일', 90: '이전 90일' };
+const BEST_MAX = 12;   // 베스트 영상 수
+const CARD_THUMBS = 4; // 제품 카드의 베스트 영상 썸네일 수
 const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
-// 콘텐츠 기간: start~end(포함)와 비교 기간. 당일·7일·30일은 가장 최근 게시일 기준, 월별은 고른 달(기본: 가장 최근 달)
+// 콘텐츠 기간: start~end(포함)와 비교 기간. 당일·N일은 가장 최근 게시일 기준, 월별은 고른 달(기본: 가장 최근 달)
 function contentRange(tabs) {
   const days = tabs.flatMap((t) => t.videos.map((v) => v.date)).filter(isDay).sort();
   const last = days.at(-1) || '';
   const months = [...new Set(days.map((d) => d.slice(0, 7)))];
-  const period = CONTENT_PERIODS.some(([k]) => k === state.contentPeriod) ? state.contentPeriod : 'month';
+  const period = state.period === 'month' ? 'month' : Number(state.period) || 30;
   const month = months.includes(state.contentMonth) ? state.contentMonth : months.at(-1) || '';
-  const out = { period, months, month, start: '', end: '', prevStart: '', prevEnd: '', label: '' };
-  if (period === 'all' || !last) return out;
+  const out = { period, months, month, last, start: '', end: '', prevStart: '', prevEnd: '', label: '' };
+  if (!last) return out;
   if (period === 'month') {
     // 그 달 1일 ~ (말일과 최근 게시일 중 이른 날). 비교: 지난달 같은 날짜까지
     out.start = month + '-01';
@@ -1971,12 +1963,25 @@ function contentRange(tabs) {
     out.label = monthLabel(month);
     return out;
   }
-  const n = Number(period);
-  out.start = addDays(last, -(n - 1)); out.end = last;
-  out.prevStart = addDays(out.start, -n); out.prevEnd = addDays(out.start, -1);
-  out.label = n === 1 ? '당일(최근 게시일)' : '최근 ' + n + '일';
+  out.start = addDays(last, -(period - 1)); out.end = last;
+  out.prevStart = addDays(out.start, -period); out.prevEnd = addDays(out.start, -1);
+  out.label = period === 1 ? '당일 (최근 게시일)' : '최근 ' + period + '일';
   return out;
 }
+const sortVideos = (rows, key) => rows.sort((a, b) => key === 'date'
+  ? (b.date || '').localeCompare(a.date || '') || (b.gmv || 0) - (a.gmv || 0)
+  : (b[key] || 0) - (a[key] || 0) || (b.gmv || 0) - (a.gmv || 0));
+// 정렬 기준에 맞는 큰 숫자 한 줄
+const videoMetric = (r, key) => key === 'views' ? (r.views == null ? '조회 —' : '조회 ' + fmtInt.format(r.views))
+  : key === 'sold' ? (r.sold == null ? '판매 —' : '판매 ' + fmtInt.format(r.sold))
+  : key === 'date' ? (r.date ? md(r.date) + ' 게시' : '게시일 —')
+  : r.gmv == null ? 'GMV —' : money2(r.gmv, r.tab.currency);
+function sumVideos(list) {
+  const o = { n: list.length, views: 0, sold: 0, byCur: {} };
+  for (const r of list) { o.views += r.views || 0; o.sold += r.sold || 0; o.byCur[r.tab.currency] = (o.byCur[r.tab.currency] || 0) + (r.gmv || 0); }
+  return o;
+}
+
 function renderContent(fresh) {
   if (state.content && !fresh) { drawContent(); return; }
   if (!state.content) document.getElementById('view').replaceChildren(el('div', { class: 'loading', text: '콘텐츠 시트를 불러오는 중…' }));
@@ -1997,36 +2002,17 @@ function drawContent() {
   }
   const okSheets = (d.sheets || [d.sheet]).filter((x) => x && !x.error);
   const tabs = d.tabs.map((t) => Object.assign({ key: t.name }, t)); // key: 시트가 여럿이면 '시트 › 탭'
-  // 기간: 매출 대시보드처럼 당일 · 7일 · 30일 · 월별 (+ 전체). 기준일 = 영상 게시일 중 가장 최근 날짜
   const cr = contentRange(tabs);
-  const inCur = (v) => !cr.start || (isDay(v.date) && v.date >= cr.start && v.date <= cr.end);
+  const inCur = (v) => isDay(v.date) && v.date >= cr.start && v.date <= cr.end;
   const inPrev = (v) => cr.prevStart && isDay(v.date) && v.date >= cr.prevStart && v.date <= cr.prevEnd;
-  const sel = tabs.some((t) => t.key === state.contentTab) ? state.contentTab : '';
-  const shown = sel ? tabs.filter((t) => t.key === sel) : tabs;
-  const sortKey = state.contentSort || 'gmv';
-  const rows = shown.flatMap((t) => t.videos.filter(inCur).map((v) => Object.assign({ tab: t }, v)));
-  rows.sort((a, b) => sortKey === 'date' ? (b.date || '').localeCompare(a.date || '') || (b.gmv || 0) - (a.gmv || 0)
-                                         : (b[sortKey] || 0) - (a[sortKey] || 0));
-  const all = tabs.reduce((n, t) => n + t.videos.filter(inCur).length, 0);
+  const rowsOf = (list, pick) => list.flatMap((t) => t.videos.filter(pick).map((v) => Object.assign({ tab: t }, v)));
   const total = tabs.reduce((n, t) => n + t.videos.length, 0);
-  const noDate = cr.start ? shown.reduce((n, t) => n + t.videos.filter((v) => !isDay(v.date)).length, 0) : 0;
-  const dates = rows.map((r) => r.date).filter(Boolean).sort();
-  const sum = (list) => {
-    const o = { n: list.length, views: 0, sold: 0, byCur: {} };
-    for (const r of list) { o.views += r.views || 0; o.sold += r.sold || 0; o.byCur[r.tab.currency] = (o.byCur[r.tab.currency] || 0) + (r.gmv || 0); }
-    return o;
-  };
-  const cur = sum(rows);
-  const prev = cr.prevStart ? sum(shown.flatMap((t) => t.videos.filter(inPrev).map((v) => Object.assign({ tab: t }, v)))) : null;
-  const byCur = cur.byCur, views = cur.views, sold = cur.sold;
+  const selTab = tabs.find((t) => t.key === state.contentTab && !t.error) || null;
+  const scope = selTab ? [selTab] : tabs.filter((t) => !t.error);
+  const rows = rowsOf(scope, inCur);
+  const cur = sumVideos(rows), prev = cr.prevStart ? sumVideos(rowsOf(scope, inPrev)) : null;
 
-  const radio = (name, value, checked, label, n, onpick) => el('label', {},
-    el('input', { type: 'radio', name, value, checked: checked || null, onchange: onpick }), label, n == null ? null : el('span', { class: 'n', text: String(n) }));
-  const tabSeg = el('div', { class: 'seg wrap', role: 'radiogroup', 'aria-label': '콘텐츠 시트 탭' },
-    radio('ctab', '', !sel, '전체', all, () => { state.contentTab = ''; drawContent(); }),
-    tabs.map((t) => radio('ctab', t.key, sel === t.key, t.key, t.videos.filter(inCur).length, () => { state.contentTab = t.key; drawContent(); })));
-  const periodSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '콘텐츠 기간' },
-    CONTENT_PERIODS.map(([k, label]) => radio('cperiod', k, cr.period === k, label, null, () => { state.contentPeriod = k; drawContent(); })));
+  // 공통: 달 고르기(월별일 때) · 합계 4칸
   const months = cr.months;
   const mBtn = (dir) => {
     const to = shiftMonth(cr.month, dir);
@@ -2044,69 +2030,132 @@ function drawContent() {
     const pct = ((c - p) / p) * 100;
     return el('div', { class: 'delta ' + (pct > 0 ? 'up' : pct < 0 ? 'down' : ''), text: name + ' 대비 ' + (pct > 0 ? '▲ ' : pct < 0 ? '▼ ' : '') + Math.abs(pct).toFixed(1) + '%' });
   };
-  const sortSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' },
-    CONTENT_SORT.map(([k, label]) => radio('csort', k, sortKey === k, label, null, () => { state.contentSort = k; drawContent(); })));
-
   const kpi = (label, value, delta) => el('div', { class: 'card kpi' }, el('div', { class: 'label', text: label }), el('div', { class: 'value', text: value }), delta);
-  const curs = ['USD', 'GBP', 'EUR'].filter((c) => byCur[c] != null);
-  const gmvTile = el('div', { class: 'card kpi' }, el('div', { class: 'label', text: 'GMV · 나라별 통화' }),
-    curs.length ? curs.map((c) => el('div', { class: 'money-row' }, el('span', { class: 'amt', text: money(byCur[c], c) }), el('span', { class: 'cur', text: c })))
-                : el('div', { class: 'value', text: '—' }));
-
-  const showTab = !sel && tabs.length > 1;
-  const head = ['#', '영상', '크리에이터'].concat(showTab ? ['탭'] : [], ['게시일', 'VIEW', 'GMV', '판매', '특이사항']);
-  const table = rows.length
-    ? el('section', { class: 'card' }, el('div', { class: 'table-wrap' }, el('table', { class: 'ctable' },
-        el('thead', {}, el('tr', {}, head.map((h) => el('th', { scope: 'col', class: h === '특이사항' ? 'memo' : h === '크리에이터' || h === '탭' ? 'l' : null, text: h })))),
-        el('tbody', {}, rows.map((r, i) => el('tr', {},
-          el('td', { class: 'rank', text: String(i + 1) }),
-          el('td', { class: 'th' }, thumbFor(r)),
-          el('td', { class: 'l' }, el('a', { href: r.url, target: '_blank', rel: 'noopener', text: r.creator ? '@' + r.creator : '영상 열기', 'aria-label': (r.creator ? '@' + r.creator + ' ' : '') + '영상 새 창에서 열기' })),
-          showTab ? el('td', { class: 'tabname' }, r.tab.image ? el('img', { class: 'mini', src: r.tab.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null, r.tab.key) : null,
-          el('td', { text: r.date ? md(r.date) : '—' }),
-          el('td', { text: r.views == null ? '—' : fmtInt.format(r.views) }),
-          el('td', { text: r.gmv == null ? '—' : money2(r.gmv, r.tab.currency) }),
-          el('td', { text: r.sold == null ? '—' : fmtInt.format(r.sold) }),
-          el('td', { class: 'memo', text: r.memo || '' }))))))) 
-    : el('div', { class: 'empty', text: cr.start && total ? cr.label + '에 게시된 영상이 없습니다' + (sel ? ' (「' + sel + '」 탭)' : '') + '. 위에서 기간을 바꿔 보세요.'
-        : sel ? '「' + sel + '」 탭에는 아직 영상이 없습니다.' : okSheets.length ? '콘텐츠 시트에 아직 영상이 없습니다.' : '연동된 콘텐츠 시트가 없습니다. 관리자 → 데이터 연동에서 추가하세요.' });
-
-  const errs = shown.filter((t) => t.error).map((t) => el('div', { class: 'notice', text: t.key + ': ' + t.error }))
+  const curs = ['USD', 'GBP', 'EUR'].filter((c) => cur.byCur[c] != null);
+  const kpis = el('div', { class: 'kpis', style: 'margin-top:20px' },
+    kpi('영상 수', fmtInt.format(cur.n), cdelta(cur.n, prev && prev.n)),
+    kpi('조회수 (VIEW)', fmtInt.format(cur.views), cdelta(cur.views, prev && prev.views)),
+    el('div', { class: 'card kpi' }, el('div', { class: 'label', text: 'GMV · 나라별 통화' }),
+      curs.length ? curs.map((c) => el('div', { class: 'money-row' }, el('span', { class: 'amt', text: money(cur.byCur[c], c) }), el('span', { class: 'cur', text: c })))
+                  : el('div', { class: 'value', text: '—' })),
+    kpi('판매 수', fmtInt.format(cur.sold), cdelta(cur.sold, prev && prev.sold)));
+  const periodLine = el('div', { class: 'cperiod' }, mNav,
+    el('span', { class: 'meta', text: cr.start ? cr.label + ' · ' + cr.start + ' ~ ' + cr.end : '게시일이 있는 영상이 없습니다' }));
+  const radio = (name, value, checked, label, onpick) => el('label', {},
+    el('input', { type: 'radio', name, value, checked: checked || null, onchange: onpick }), label);
+  const sortSeg = (name, key, onpick) => el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' },
+    CONTENT_SORT.map(([k, label]) => radio(name, k, key === k, label, () => onpick(k))));
+  const refresh = el('button', { class: 'ghost', type: 'button', text: state.contentBusy ? '불러오는 중…' : '새로 고침', disabled: state.contentBusy || null, onclick: () => renderContent(true) });
+  const errs = (selTab ? [] : tabs.filter((t) => t.error).map((t) => el('div', { class: 'notice', text: t.key + ': ' + t.error })))
     .concat((d.sheets || []).filter((x) => x.error).map((x) => el('div', { class: 'notice', text: x.name + ': ' + x.error })));
-  const selTab = sel && tabs.find((t) => t.key === sel);
-  const sheetLink = selTab ? (selTab.url || (d.sheet && d.sheet.url) + '#gid=' + selTab.gid) : okSheets.length === 1 ? okSheets[0].url : '';
+  const shown = [];
+
+  if (selTab) {
+    // ── 상세보기: 그 제품 탭의 합계 + 영상 표
+    const sortKey = state.contentSort || 'gmv';
+    sortVideos(rows, sortKey);
+    shown.push(...rows);
+    const sheetLink = selTab.url || (d.sheet && d.sheet.url) + '#gid=' + selTab.gid;
+    const table = rows.length
+      ? el('section', { class: 'card' }, el('div', { class: 'table-wrap' }, el('table', { class: 'ctable' },
+          el('thead', {}, el('tr', {}, ['#', '영상', '크리에이터', '게시일', 'VIEW', 'GMV', '판매', '특이사항'].map((h) => el('th', { scope: 'col', class: h === '특이사항' ? 'memo' : h === '크리에이터' ? 'l' : null, text: h })))),
+          el('tbody', {}, rows.map((r, i) => el('tr', {},
+            el('td', { class: 'rank', text: String(i + 1) }),
+            el('td', { class: 'th' }, el('a', { href: r.url, target: '_blank', rel: 'noopener', 'aria-label': '영상 ' + (i + 1) + ' 새 창에서 열기' }, thumbFor(r))),
+            el('td', { class: 'l' }, el('a', { href: r.url, target: '_blank', rel: 'noopener', text: r.creator ? '@' + r.creator : '영상 열기', 'aria-label': (r.creator ? '@' + r.creator + ' ' : '') + '영상 새 창에서 열기' })),
+            el('td', { text: r.date ? md(r.date) : '—' }),
+            el('td', { text: r.views == null ? '—' : fmtInt.format(r.views) }),
+            el('td', { text: r.gmv == null ? '—' : money2(r.gmv, r.tab.currency) }),
+            el('td', { text: r.sold == null ? '—' : fmtInt.format(r.sold) }),
+            el('td', { class: 'memo', text: r.memo || '' })))))))
+      : el('div', { class: 'empty', text: selTab.videos.length ? cr.label + '에 게시된 영상이 없습니다. 오른쪽 위에서 기간을 바꿔 보세요.' : '이 탭에는 아직 영상이 없습니다.' });
+    view.replaceChildren(...[
+      el('div', { class: 'title-row' },
+        el('button', { class: 'ghost', type: 'button', text: '← 제품 목록', onclick: () => { state.contentTab = ''; drawContent(); window.scrollTo({ top: 0 }); } }),
+        el('div', { class: 'title-actions' }, el('a', { class: 'ghost', href: sheetLink, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }), refresh)),
+      el('div', { class: 'cprod' },
+        selTab.image ? el('img', { src: selTab.image, alt: '', referrerpolicy: 'no-referrer' }) : null,
+        el('div', { style: 'min-width:0' }, el('h2', { class: 'page-title', style: 'margin:0', text: selTab.product || selTab.key }),
+          el('div', { class: 'meta', text: [selTab.product ? '콘텐츠 탭 ' + selTab.key : '', selTab.pid ? 'PID ' + selTab.pid : '', '영상 ' + selTab.videos.length + '개 (전체 기간)'].filter(Boolean).join(' · ') }))),
+      state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
+      periodLine, kpis,
+      el('div', { class: 'section-row' }, el('h2', { text: '영상 ' + rows.length + '개' }),
+        sortSeg('csort', sortKey, (k) => { state.contentSort = k; drawContent(); })),
+      table].filter(Boolean));
+    loadThumbs(shown);
+    return;
+  }
+
+  // ── 첫 화면: 베스트 영상 + 제품 카드
+  if (state.bestOpen === undefined) { try { state.bestOpen = localStorage.getItem('bteam.bestOpen') !== '0'; } catch (e) { state.bestOpen = true; } }
+  const bestKey = state.bestSort || 'gmv';
+  const open = state.bestOpen !== false;
+  const best = sortVideos(rows.slice(), bestKey).slice(0, BEST_MAX);
+  if (open) shown.push(...best);
+  const toggle = el('button', { class: 'ghost sm', type: 'button', 'aria-expanded': String(open), 'aria-controls': 'best-body',
+    text: open ? '접기' : '펼치기', onclick: () => {
+      state.bestOpen = !open; state.focusBest = true;
+      try { localStorage.setItem('bteam.bestOpen', state.bestOpen ? '1' : '0'); } catch (e) { /* 이번 화면에서만 유지 */ }
+      drawContent();
+    } });
+  const bestCard = (r, i) => el('a', { class: 'bvid', href: r.url, target: '_blank', rel: 'noopener',
+      'aria-label': (i + 1) + '위 ' + (r.tab.product || r.tab.key) + (r.creator ? ' @' + r.creator : '') + ' · ' + videoMetric(r, bestKey) + ' — 영상 새 창에서 열기' },
+    el('div', { class: 'bimg' }, thumbFor(r, true), el('span', { class: 'rank', text: String(i + 1) })),
+    el('div', { class: 'bm', text: videoMetric(r, bestKey) }),
+    el('div', { class: 'bs', text: [r.creator ? '@' + r.creator : '', r.date ? md(r.date) : ''].filter(Boolean).join(' · ') }),
+    el('div', { class: 'bs', text: r.tab.product || r.tab.key }));
+  const bestBody = !open ? null
+    : best.length ? el('div', { class: 'bgrid', id: 'best-body' }, best.map(bestCard))
+    : el('div', { class: 'empty', id: 'best-body', text: cr.label ? cr.label + '에 게시된 영상이 없습니다. 오른쪽 위에서 기간을 바꿔 보세요.' : '콘텐츠 시트에 아직 영상이 없습니다.' });
+
+  const cardOf = (t) => {
+    const vids = rowsOf([t], inCur);
+    const s = sumVideos(vids);
+    const top = sortVideos(vids.slice(), 'gmv').slice(0, CARD_THUMBS);
+    shown.push(...top);
+    const openDetail = () => { state.contentTab = t.key; drawContent(); window.scrollTo({ top: 0 }); };
+    const name = t.product ? t.product.replace(/^(US|UK|DE) · /, '') : t.key;
+    return el('article', { class: 'card ccard', 'aria-label': (t.product || t.key) + ' 콘텐츠', onclick: (e) => { if (!e.target.closest('a, button')) openDetail(); } },
+      el('div', { class: 'phead' },
+        t.image ? el('img', { class: 'thumb', src: t.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : el('div', { class: 'thumb ph', 'aria-hidden': 'true', text: '▶' }),
+        el('div', { style: 'min-width:0' },
+          el('div', {}, t.country ? el('span', { class: 'chip', text: t.country }) : null, el('span', { class: 'pname', text: name })),
+          el('div', { class: 'meta', text: '영상 ' + s.n + '개 · 조회 ' + fmtInt.format(s.views) + ' · GMV ' + money(s.byCur[t.currency] || 0, t.currency) + ' · 판매 ' + fmtInt.format(s.sold) }))),
+      el('div', { class: 'cbest' },
+        el('div', { class: 'k', text: '베스트 영상 · GMV순' }),
+        top.length ? el('div', { class: 'cthumbs' }, top.map((r, i) => el('a', { class: 'cthumb', href: r.url, target: '_blank', rel: 'noopener',
+            'aria-label': (t.product || t.key) + ' ' + (i + 1) + '위 영상' + (r.creator ? ' @' + r.creator : '') + ' · ' + videoMetric(r, 'gmv') + ' — 새 창에서 열기' },
+            thumbFor(r, true), el('span', { class: 'no', text: String(i + 1) }), el('span', { class: 'tag', text: r.gmv == null ? '—' : moneyShort(r.gmv, t.currency) }))))
+          : el('div', { class: 'cempty', text: cr.label ? cr.label + '에 게시된 영상 없음' : '영상 없음' })),
+      el('button', { class: 'more', type: 'button', onclick: openDetail, 'aria-label': (t.product || t.key) + ' 상세보기' }, '상세보기', svgChevron()));
+  };
+  const cardTabs = tabs.filter((t) => !t.error);
+  const sheetLink = okSheets.length === 1 ? okSheets[0].url : '';
   view.replaceChildren(...[
     el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: '콘텐츠 대시보드' }),
-      el('div', { class: 'title-actions' },
-        sheetLink ? el('a', { class: 'ghost', href: sheetLink, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }) : null,
-        el('button', { class: 'ghost', type: 'button', text: state.contentBusy ? '불러오는 중…' : '새로 고침', disabled: state.contentBusy || null, onclick: () => renderContent(true) }))),
-    el('p', { class: 'page-sub', text: (okSheets.map((x) => x.name).join(' · ') || '연동된 콘텐츠 시트 없음') + ' · 탭 ' + tabs.length + '개 · 영상 ' + total + '개' +
-      ' · 불러온 시각 ' + d.generatedAt }),
+      el('div', { class: 'title-actions' }, sheetLink ? el('a', { class: 'ghost', href: sheetLink, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }) : null, refresh)),
+    el('p', { class: 'page-sub', text: (okSheets.map((x) => x.name).join(' · ') || '연동된 콘텐츠 시트 없음') + ' · 제품 탭 ' + cardTabs.length + '개 · 영상 ' + total + '개 · 불러온 시각 ' + d.generatedAt }),
     state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
-    el('div', { class: 'cperiod' }, periodSeg, mNav,
-      el('span', { class: 'meta', text: cr.start ? cr.label + ' · ' + cr.start + ' ~ ' + cr.end : '전체 기간' + (dates.length ? ' · 게시일 ' + dates[0] + ' ~ ' + dates.at(-1) : '') })),
-    noDate ? el('p', { class: 'meta', text: '게시일이 비었거나 날짜 형식이 아닌 영상 ' + noDate + '개는 「전체」에서만 보입니다.' }) : null,
-    tabSeg,
-    selTab && (selTab.product || selTab.pid) ? el('div', { class: 'cprod' },
-      selTab.image ? el('img', { src: selTab.image, alt: '', referrerpolicy: 'no-referrer' }) : null,
-      el('div', { style: 'min-width:0' }, el('b', { text: selTab.product || 'PID ' + selTab.pid }),
-        selTab.title ? el('div', { class: 't', text: selTab.title }) : null,
-        el('div', { class: 'meta', text: (selTab.pid ? 'PID ' + selTab.pid + ' · ' : '') + '제품 정보: 셀러센터' }))) : null,
-    el('div', { class: 'kpis', style: 'margin-top:20px' }, kpi('영상 수', fmtInt.format(rows.length), cdelta(cur.n, prev && prev.n)),
-      kpi('조회수 (VIEW)', fmtInt.format(views), cdelta(views, prev && prev.views)), gmvTile, kpi('판매 수', fmtInt.format(sold), cdelta(sold, prev && prev.sold))),
-    ...errs,
-    el('div', { class: 'section-row' }, el('h2', { text: '영상 ' + rows.length + '개' }), sortSeg),
-    table].filter(Boolean)); // replaceChildren은 null을 글자로 넣으므로 뺌
-  loadThumbs(rows);
+    periodLine, kpis, ...errs,
+    el('div', { class: 'section-row' },
+      el('div', { class: 'srow-l' }, el('h2', { text: '베스트 영상' }), el('span', { class: 'meta', text: '모든 제품 · ' + (cr.label || '') }), toggle),
+      open ? sortSeg('bsort', bestKey, (k) => { state.bestSort = k; drawContent(); }) : null),
+    bestBody,
+    el('div', { class: 'section-row' }, el('h2', { text: '제품별 · ' + cardTabs.length + '개' })),
+    cardTabs.length ? el('div', { class: 'ccards' }, cardTabs.map(cardOf))
+      : el('div', { class: 'empty', text: okSheets.length ? '콘텐츠 시트에 제품 탭이 없습니다.' : '연동된 콘텐츠 시트가 없습니다. 관리자 → 시트 설정에서 추가하세요.' })
+  ].filter(Boolean)); // replaceChildren은 null을 글자로 넣으므로 뺌
+  if (state.focusBest) { state.focusBest = false; toggle.focus(); }
+  loadThumbs(shown);
 }
 
 // 영상 썸네일: 수집 PC가 틱톡 영상 페이지에서 커버를 가져와 시트에 저장해 둠.
 // 없는 것은 서버가 수집 PC에 부탁하고(2분마다 확인), 화면은 1분 뒤 한 번 더, 최대 4번 다시 물어봄
 const videoIdOf = (url) => (String(url || '').match(/\/video\/(\d{8,})/) || [])[1] || '';
-function thumbFor(r) {
+function thumbFor(r, big) {
   const id = videoIdOf(r.url);
   const src = id && state.thumbs[id];
-  return el('img', { class: 'vthumb', 'data-vid': id || null, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', src: src || null,
+  return el('img', { class: 'vthumb' + (big ? ' big' : ''), 'data-vid': id || null, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', src: src || null,
     onerror: (e) => { e.target.removeAttribute('src'); } });
 }
 function loadThumbs(rows, round = 0) {
