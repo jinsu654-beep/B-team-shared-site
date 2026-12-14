@@ -2493,6 +2493,7 @@ function opsMatch_(o, products, assign, res) {
     if (OPS_ALIAS[p.pid]) want.push(normName_(OPS_ALIAS[p.pid]));
     var s = slots.filter(function (x) { return !used[x.row] && x.name && x.market === p.country && want.indexOf(normName_(x.name)) >= 0; })[0];
     if (!s && assign) {
+      try {
       info = info || opsBlocks_(o.track);
       var hasBlock = function (x) { return info.blocks.some(function (b) { return b.slot === x.row; }); };
       s = slots.filter(function (x) { return !used[x.row] && !x.name && hasBlock(x); })[0];
@@ -2504,9 +2505,14 @@ function opsMatch_(o, products, assign, res) {
       if (b) opsClearBlock_(o.track, b, false); // 예전 제품이 남긴 숫자 지움
       s.name = name; s.market = p.country;
       res.added.push(label_(p) + ' → 담당배정 ' + s.no + '번');
+      } catch (e) {
+        // 보호된 범위 등으로 못 쓰면 이 제품만 건너뜀 (다른 제품의 매출 채우기는 계속)
+        res.errors.push(label_(p) + ' 담당배정 슬롯 배정 실패: ' + errMsg_(e));
+        s = null; info = null;
+      }
     }
     if (s) { map[p.pid] = { slot: s.row }; used[s.row] = p.pid; }
-    else res.missing.push(label_(p));
+    else if (!assign || !res.errors.some(function (x) { return x.indexOf(label_(p)) === 0; })) res.missing.push(label_(p));
   });
   writeJsonProp_('OPS_SLOTS', map);
   return map;
