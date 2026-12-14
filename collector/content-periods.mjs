@@ -3,6 +3,8 @@
 //   node collector/content-periods.mjs                      (every job in data/content-jobs.json)
 //   node collector/content-periods.mjs --jobs <file>        (another jobs file)
 //   node collector/content-periods.mjs --only <job name>    (one job)   --no-push (files only)
+//   node collector/content-periods.mjs --dashboard          (every product of the dashboard, written by the
+//        dashboard web app — collector/sheet-config.json — so no Google sign-in is needed on this PC; daily 09:00)
 //
 // Jobs file (data/content-jobs.json, see collector/content-jobs.example.json):
 //   [{ "name": "US다크커버", "region": "US", "product": "1729718097057910811",
@@ -38,6 +40,7 @@ const flag = (name) => argv.includes(`--${name}`);
 const JOBS_FILE = path.resolve(ROOT, opt("jobs", path.join("data", "content-jobs.json")));
 const ONLY = opt("only");
 const PUSH = !flag("no-push");
+const DASH = flag("dashboard");
 const DAYS = 90;
 const RAW_HEADER = ["제품 PID", "날짜", "VIEW", "GMV", "iteam sold", "URL", "특이사항"];
 const SUM_HEADER = ["기간", "시작일", "종료일", "영상 수", "VIEW", "GMV", "iteam sold", "기준 충족 영상 수", "갱신(KST)"];
@@ -48,11 +51,14 @@ const kst = () => new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" })
 const stamp = kst().replace(/[: ]/g, "").replace(/-/g, "");
 const log = (line) => console.log(`[${kst()}] ${line}`);
 
-if (!fs.existsSync(JOBS_FILE)) {
-  console.error(`작업 목록 파일이 없습니다: ${JOBS_FILE}\ncollector/content-jobs.example.json 을 data/content-jobs.json 으로 복사해 시트 ID와 탭 gid를 넣으세요.`);
+// --dashboard: jobs = every product of the dashboard (상태 '사용') with its content tab; the web app writes the tab
+const common = DASH ? await import("./common.mjs") : null;
+if (!DASH && !fs.existsSync(JOBS_FILE)) {
+  console.error(`작업 목록 파일이 없습니다: ${JOBS_FILE}\ncollector/content-jobs.example.json 을 data/content-jobs.json 으로 복사해 시트 ID와 탭 gid를 넣으세요. (또는 --dashboard)`);
   process.exit(2);
 }
-const JOBS = JSON.parse(fs.readFileSync(JOBS_FILE, "utf8")).filter((j) => !ONLY || j.name === ONLY);
+const JOBS = (DASH ? (await common.callWebApp({ action: "contentJobs" })).jobs || [] : JSON.parse(fs.readFileSync(JOBS_FILE, "utf8")))
+  .filter((j) => !ONLY || j.name === ONLY);
 for (const j of JOBS) {
   j.region = String(j.region || "US").toUpperCase();
   j.product = String(j.product || "").replace(/\D/g, "");
@@ -329,7 +335,11 @@ for (const j of JOBS) byRegion.set(j.region, [...(byRegion.get(j.region) || []),
 const collected = new Map();
 for (const [key, jobs] of byRegion) {
   try {
-    for (const [name, d] of await collectRegion(key, jobs)) collected.set(name, d);
+    // --dashboard: the countries' browser profiles are shared with the daily collector, so take its lock
+    // one country at a time (waits up to an hour for a run in progress)
+    const got = DASH ? await common.withLock(() => collectRegion(key, jobs), { waitMs: 60 * 60_000 }) : await collectRegion(key, jobs);
+    if (got?.busy) throw new Error("다른 수집이 1시간 넘게 브라우저를 쓰고 있어 이번에는 건너뜁니다.");
+    for (const [name, d] of got) collected.set(name, d);
   } catch (err) { log(`✘ ${REGIONS[key].label}: ${err.message}`); failed += jobs.length; }
 }
 let context = null;
@@ -343,6 +353,14 @@ try {
     fs.writeFileSync(`${base}.tsv`, [RAW_HEADER, ...raw].map((x) => x.join("\t")).join("\n"));
     log(`[${job.name}] 영상 ${d.videos.length}개 · 기준 충족 ${raw.length}개 → ${base}.tsv`);
     if (!PUSH) continue;
+    if (DASH) {
+      try {
+        const r = await common.callWebApp({ action: "contentWrite", sheet: job.sheet, gid: job.gid, tab: job.tab, first: d.first,
+          rows: raw.map((x) => x.slice(0, 6)), summary: summaryRows(job, d, []) });
+        log(`✔ [${job.name}] '${r.tab}' 영상 ${r.videos}행${r.kept ? ` (+ 90일 전 ${r.kept}행 유지)` : ""} · 기간 ${r.periods}행`);
+      } catch (err) { log(`✘ [${job.name}] ${err.message}`); failed++; }
+      continue;
+    }
     try {
       if (!context) {
         if (!fs.existsSync(GOOGLE_PROFILE)) throw new Error("구글 시트 로그인 정보가 없습니다. 로그인_구글시트.cmd 를 먼저 실행하세요.");

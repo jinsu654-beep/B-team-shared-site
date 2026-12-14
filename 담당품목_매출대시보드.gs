@@ -442,6 +442,18 @@ function doPost(e) {
     if (body.action === 'products') {
       return json_({ ok: true, products: products_().map(function (p) { return { pid: p.pid, country: p.country }; }) });
     }
+    if (body.action === 'contentJobs') {
+      return json_({ ok: true, jobs: contentJobs_() });
+    }
+    if (body.action === 'contentWrite') {
+      var lockC = LockService.getScriptLock();
+      if (!lockC.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
+      try {
+        return json_(contentWrite_(body));
+      } finally {
+        lockC.releaseLock();
+      }
+    }
     if (body.action === 'pending') {
       PropertiesService.getScriptProperties().setProperty('LAST_POLL', new Date().toISOString());
       if (pc) {
@@ -1950,6 +1962,82 @@ function mergeSplitContentTabs_(ss, res) {
     if (res) res.added.push('콘텐츠 「' + base + '」 탭 하나로 합침 (영상 ' + rows.length + '줄 + 기간별 요약)');
   });
   if (Object.keys(groups).length) { try { CacheService.getScriptCache().remove(CONTENT_CACHE_KEY); } catch (e) {} }
+}
+
+// ===== 수집 PC → 콘텐츠 시트 (매일 09:00, collector/content-periods.mjs --dashboard) =====
+// 작업 목록 = 제품 목록(상태 '사용')의 제품마다 연동된 콘텐츠 탭 (CONTENT_TABS, 「지금 맞추기」·16시 연동이 정함)
+function contentJobs_() {
+  var map = readJsonProp_('CONTENT_TABS') || {}, ids = contentSheetIds_(), seen = {};
+  return products_().filter(function (p) {
+    var m = map[p.pid];
+    if (!m || ids.indexOf(m.id) < 0 || !COUNTRY_INFO[p.country]) return false;
+    var k = m.id + '|' + m.gid;
+    if (seen[k]) return false;   // 한 탭에 제품 하나
+    return (seen[k] = true);
+  }).map(function (p) {
+    var m = map[p.pid];
+    return { name: m.name, region: p.country, product: String(p.pid), sheet: m.id, gid: m.gid };
+  });
+}
+
+// 제품 탭 하나에 씀: A~G 영상 목록(기준 충족 영상, 특이사항은 링크로 찾아 유지, 90일보다 오래된 줄은 아래에 남김),
+// I~Q 기간별 요약(보낸 줄 + 시트에 있던 90일보다 오래된 달 줄). A~G에 영상 줄이 아닌 내용이 있거나 I1이 '기간'이 아니면 멈춤
+var CONTENT_SUM_HEAD = ['기간', '시작일', '종료일', '영상 수', 'VIEW', 'GMV', 'iteam sold', '기준 충족 영상 수', '갱신(KST)'];
+var CONTENT_VIDEO_URL = /^https:\/\/www\.tiktok\.com\/@[^\/]*\/video\/\d+$/;
+function contentWrite_(b) {
+  var sid = String(b.sheet || '');
+  if (contentSheetIds_().indexOf(sid) < 0) throw new Error('연동된 콘텐츠 시트가 아닙니다: ' + sid);
+  var first = String(b.first || '');
+  if (!/^\d{4}-\d\d-\d\d$/.test(first)) throw new Error('first(90일 시작일)가 없습니다.');
+  var ss = SpreadsheetApp.openById(sid), sh = null;
+  if (b.gid != null) ss.getSheets().some(function (s) { if (s.getSheetId() === Number(b.gid)) { sh = s; return true; } return false; });
+  if (!sh && b.tab) sh = ss.getSheetByName(String(b.tab)) || ss.insertSheet(String(b.tab));
+  if (!sh) throw new Error('콘텐츠 탭을 찾지 못했습니다 (gid ' + b.gid + ')');
+  var name = sh.getName(), W = CONTENT_RAW_HEAD.length, C = CONTENT_SUM_COL, SW = CONTENT_SUM_HEAD.length;
+  var last = sh.getLastRow();
+  var cur = last ? sh.getRange(1, 1, last, W).getDisplayValues() : [];
+  var sums = last ? sh.getRange(1, C, last, SW).getDisplayValues() : [];
+  var filled = function (r) { return r.some(function (v) { return String(v).trim() !== ''; }); };
+  if (cur.length && String(cur[0][5]).trim() && !/url/i.test(cur[0][5])) throw new Error('「' + name + '」 A~G열 머리글이 양식과 다릅니다: ' + cur[0].join(', '));
+  var body = cur.slice(1).filter(filled);
+  if (body.some(function (r) { return !CONTENT_VIDEO_URL.test(String(r[5]).trim()); })) {
+    throw new Error('「' + name + '」 A~G열에 영상 줄이 아닌 내용이 있어 덮어쓰지 않았습니다. 시트를 확인해 주세요.');
+  }
+  if (sums.length && String(sums[0][0]).trim() && String(sums[0][0]).trim() !== '기간') {
+    throw new Error('「' + name + '」 I열부터 다른 내용이 있습니다 (I1: ' + sums[0][0] + '). 비워 주세요.');
+  }
+  var num = function (v) { var t = String(v == null ? '' : v).replace(/[^0-9.\-]/g, ''); return t ? Number(t) : ''; };
+  var clean = function (v) { return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ').trim(); };
+  var memo = {}, fresh = {};
+  body.forEach(function (r) { memo[String(r[5]).trim()] = r[6]; });
+  var rows = (b.rows || []).filter(function (x) { return CONTENT_VIDEO_URL.test(String(x[5])); }).map(function (x) {
+    var u = String(x[5]); fresh[u] = true;
+    return [String(x[0]), String(x[1]), num(x[2]), num(x[3]), num(x[4]), u, clean(memo[u])];
+  });
+  var old = body.filter(function (r) { var u = String(r[5]).trim(); return !fresh[u] && String(r[1]) < first; })
+    .map(function (r) { return [String(r[0]).replace(/^'/, ''), String(r[1]), num(r[2]), num(r[3]), num(r[4]), String(r[5]).trim(), clean(r[6])]; });
+  var vids = [CONTENT_RAW_HEAD].concat(rows, old);
+  // 기간별 요약: 보낸 줄 + 시트에 있던 달 줄 중 보낸 줄에 없고 90일보다 오래된 달
+  var sent = (b.summary || []).map(function (x) { return CONTENT_SUM_HEAD.map(function (_, k) { return String(x[k] == null ? '' : x[k]); }); });
+  var has = {};
+  sent.forEach(function (x) { has[x[0]] = true; });
+  var keep = sums.slice(1).filter(function (r) { return /^\d{4}-\d\d$/.test(String(r[0]).trim()) && !has[String(r[0]).trim()] && String(r[0]).trim() + '-01' < first; })
+    .map(function (r) { return r.map(String); })
+    .sort(function (a, b2) { return b2[0].localeCompare(a[0]); });
+  var per = [CONTENT_SUM_HEAD].concat(sent, keep);
+  var need = Math.max(vids.length, per.length);
+  if (sh.getMaxRows() < need) sh.insertRowsAfter(sh.getMaxRows(), need - sh.getMaxRows());
+  if (sh.getMaxColumns() < C + SW - 1) sh.insertColumnsAfter(sh.getMaxColumns(), C + SW - 1 - sh.getMaxColumns());
+  if (last) { sh.getRange(1, 1, last, W).clearContent(); sh.getRange(1, C, last, SW).clearContent(); }
+  sh.getRange(1, 1, vids.length, 2).setNumberFormat('@');
+  sh.getRange(1, 1, vids.length, W).setValues(vids);
+  sh.getRange(1, C, per.length, SW).setNumberFormat('@').setValues(per);
+  sh.getRange(1, C, 1, SW).setFontWeight('bold');
+  SpreadsheetApp.flush();
+  try { CacheService.getScriptCache().remove(CONTENT_CACHE_KEY); } catch (e) {}
+  var out = { ok: true, tab: name, videos: rows.length, kept: old.length, periods: per.length - 1 };
+  log_('정보', '콘텐츠', '「' + name + '」 영상 ' + rows.length + '줄' + (old.length ? ' (+ 90일 전 ' + old.length + '줄 유지)' : '') + ' · 기간 ' + (per.length - 1) + '줄 (' + (b.pc || '수집 PC') + ')');
+  return out;
 }
 
 function contentTab_(sh, tz, known) {

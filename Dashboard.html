@@ -95,8 +95,9 @@
   .stat .v { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .stat .delta { font-size: 12px; margin-top: 0; }
   /* 콘텐츠 수 · 판매 수 · 라이브 수: 칸 안 가운데 */
-  .stat.mid, .kpi.mid { text-align: center; }
+  .stat.mid, .kpi.mid { text-align: center; display: flex; flex-direction: column; justify-content: center; align-items: center; }
   .stat.mid .k, .kpi.mid .label { justify-content: center; }
+  .stat.mid > *, .kpi.mid > * { max-width: 100%; }
   .chart-box { position: relative; width: 100%; height: 260px; min-width: 0; }
   .chart-box canvas { display: block; max-width: 100%; }
   .more { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 4px; border: 0; background: none;
