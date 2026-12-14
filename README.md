@@ -131,15 +131,29 @@
 
 ## 5. 초대장 → 시트 기입 (수동 실행)
 
-TikTok 타깃 협업 초대장 중 검색어(예: `3DCC`, `1DCC`)가 들어간 것을 모두 읽어, 초대한 크리에이터 한 명당 한 줄로 시트의 초대장 탭에 넣습니다.
+TikTok 타깃 협업 초대장 중 검색어(예: `3DCC`, `1DCC`)가 들어간 것을 모두 읽어, 초대한 크리에이터 한 명당 한 줄로 시트의 초대장 탭에 넣습니다. 상태는 Ongoing · Expiring · Completed를 모두 읽습니다(`--status ongoing`처럼 줄일 수 있음).
 
 1. 처음 한 번: `로그인_미국.cmd`(TikTok)와 `로그인_구글시트.cmd`(회사 구글 계정) 로그인.
 2. `초대장_시트기입.cmd` 더블클릭 → 검색어, 시트 ID(주소의 `/d/`와 `/edit` 사이), 탭 gid(주소의 `gid=` 뒤 숫자)를 입력.
    - 명령으로: `node collector/invitations.mjs --keyword 3DCC --sheet <시트ID> --gid <gid>`
    - 제품 구분은 `1DCC → 다크아 1종`, `3DCC → 다크아 3종`. 다른 값은 `--product "…"`.
+   - 제품 ID로 찾기: `--product-id <ID>`. `--keyword`도 주면 그 제품이 들어간 초대장 중 이름에 검색어가 있는 것만 씁니다(여러 제품을 묶은 초대장 제외).
 3. 넣는 값: 담당자(이름 앞부분) · 요청일(이름 속 MMDD) · 마감일(Valid until) · 캠페인 명 · 제품 구분 · 크리에이터명 · 수락여부(제품을 추가한 크리에이터 = Y). 순서는 요청일 → 같은 이름 묶음 → 끝 번호.
-4. 탭이 머리글만 있을 때만 씁니다(기존 행을 지우지 않음). 아래에 이어 쓰려면 `--append`. 시트에 쓰지 않고 파일만 만들려면 `--no-push` → `data\invitations\*.tsv`.
-5. 붙여넣은 뒤 시트를 다시 읽어 모든 칸이 맞는지 확인하고, 초대 인원·수락 인원이 TikTok 화면 숫자와 다르면 특이사항에 "확인 필요"를 남깁니다.
+4. 탭이 머리글만 있을 때만 씁니다(기존 행을 지우지 않음). 아래에 이어 쓰려면 `--append`, 전부 새로 쓰려면 `--replace`(기존 행이 모두 같은 검색어 초대장일 때만 지움). 시트에 쓰지 않고 파일만 만들려면 `--no-push` → `data\invitations\*.tsv`.
+5. 크리에이터 목록은 TikTok 화면 대신 TikTok이 쓰는 목록 API로 읽습니다. 화면 표는 100명까지만 보여 주기 때문입니다(예: 307명 초대장).
+6. 붙여넣은 뒤 시트를 다시 읽어 모든 칸이 맞는지 확인하고, 초대 인원·수락 인원이 TikTok 목록 숫자와 다르면 특이사항에 "확인 필요"를 남깁니다.
+
+## 5-0. 초대장 탭 + 제품주간트래킹 (매주 월요일 08:00 자동)
+
+제품마다 초대장 탭을 새로 채우고(위 5번, `--replace`), 주간 트래킹 시트의 「제품주간트래킹」 탭에서 그 제품 블록의 이번 주 월요일 행에 **B 총 초대수(누적) · C 수락수(누적)** 를 넣습니다. 수락률·전주대비 같은 수식 칸은 건드리지 않습니다.
+
+1. `collector\invitation-jobs.example.json`을 `data\invitation-jobs.json`으로 복사하고 채웁니다(이 파일은 GitHub에 올라가지 않음).
+   - `tracking`: 주간 트래킹 시트 ID와 「제품주간트래킹」 탭 gid.
+   - `jobs`: 제품 하나에 한 줄 — `region`(US/UK/DE), `productId`, `keyword`(이름에 들어간 글자, 예 TXC), `product`(E열 제품 구분), 초대장 탭의 `sheet`·`gid`, `trackingTitle`(트래킹 블록 제목 앞부분, 예 `[US] TX크림`).
+2. `작업등록_초대장주간.cmd` 더블클릭 → 작업 스케줄러에 「B팀 초대장 주간」(매주 월요일 08:00, 창 없음) 등록. 로그: `data\invitations-run.log`
+3. 블록에 이번 주 월요일 행이 없으면 마지막 주 아래에 행을 추가하고 날짜(매주 월요일)와 윗줄 수식을 이어 붙입니다.
+4. 지금 한 번 돌려 보기: `node collector/invitations-weekly.mjs` (`--only "US TX크림"` 한 제품만, `--no-collect` 초대장 수집 없이 마지막 결과로 트래킹만, `--week 2026-12-14` 특정 주).
+5. 이 PC가 켜져 있고 TikTok(나라별)·구글 시트 로그인이 살아 있어야 합니다.
 
 ## 5-1. 주간 영상(All videos) → 시트 기입 (수동 실행)
 
@@ -209,10 +223,11 @@ Affiliate Center의 All videos에서 제품 ID로 검색하고, 게시일을 최
 | `collector\ego.mjs`, `ego-profiles.json` | (선택) ego lite 브라우저로 수집할 때만. 비워 두면 Chrome 사용 |
 | `collector\push-to-sheet.mjs` | (수동) `data\latest\*.json`을 시트로 다시 보내기 |
 | `collector\invitations.mjs`, `login-google.mjs` | (수동) 초대장 → 시트 기입, 구글 시트 로그인 창 |
+| `collector\invitations-weekly.mjs`, `invitation-jobs.example.json` | (매주 월 08:00) 제품별 초대장 탭 + 제품주간트래킹 |
 | `초대장_시트기입.cmd`, `로그인_구글시트.cmd` | 위 두 스크립트 실행 |
 | `collector\sheet-config.example.json` | 연결 정보 견본 → `sheet-config.json`으로 복사해 채움 |
 | `로그인_미국/영국/독일.cmd` | 나라별 로그인 |
-| `작업등록_매일수집.cmd`, `작업등록_제품추가확인.cmd`, `작업등록_콘텐츠기간.cmd` | 작업 스케줄러 등록 |
+| `작업등록_매일수집.cmd`, `작업등록_제품추가확인.cmd`, `작업등록_콘텐츠기간.cmd`, `작업등록_초대장주간.cmd` | 작업 스케줄러 등록 |
 | `공유용_압축만들기.cmd` | 공유용 zip 만들기 |
 | `tools\` | 위 cmd들이 부르는 스크립트 (창 없이 실행용 vbs 포함) |
 | `data\` | 수집 결과·실행 기록 (자동 생성, 공유하지 않음) |

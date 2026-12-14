@@ -1,0 +1,8 @@
+{
+  "_도움말": "data\\invitation-jobs.json 으로 복사해 씁니다. 작업 하나 = 제품 하나: productId(틱톡 제품 ID)로 초대장을 찾고, keyword가 있으면 이름에 그 글자가 들어간 초대장만 씁니다. sheet/gid = 초대장 탭, product = E열 제품 구분, trackingTitle = 주간 트래킹 탭에서 그 제품 블록 제목의 앞부분.",
+  "tracking": { "sheet": "<주간 트래킹 시트 ID>", "gid": "<제품주간트래킹 탭 gid>" },
+  "jobs": [
+    { "name": "US TX크림", "region": "US", "productId": "1729717561093951515", "keyword": "TXC", "product": "TX크림",
+      "sheet": "<초대장 시트 ID>", "gid": "<US TX크림 초대장 탭 gid>", "trackingTitle": "[US] TX크림" }
+  ]
+}
