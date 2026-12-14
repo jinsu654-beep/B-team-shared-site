@@ -38,6 +38,7 @@
   .dash-tabs { max-width: 1320px; margin: 0 auto; padding: 0 28px; display: flex; gap: 4px; }
   .dtab { min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 15px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .2s, border-color .2s; }
   .dtab:hover { color: var(--ink); }
+  .dash-tabs[hidden] { display: none; }
   .dtab[aria-current="page"] { color: var(--ink); border-bottom-color: var(--blue); }
   .seg.wrap { flex-wrap: wrap; max-width: 100%; }
   .seg label .n { margin-left: 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
@@ -65,10 +66,11 @@
   .page-sub { color: var(--muted); margin: 0 0 24px; font-size: 15px; }
   h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin: 40px 0 16px; }
 
-  .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 22px; min-width: 0; }
+  .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 24px; min-width: 0; }
 
   /* 요약 숫자 */
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px; margin-top: 16px; }
+  .section-row + .kpis { margin-top: 0; }
   .kpi .label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; font-weight: 600; }
   .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
   .kpi .value { font-size: 34px; font-weight: 700; letter-spacing: -0.03em; margin-top: 6px; font-variant-numeric: tabular-nums; line-height: 1.15; }
@@ -225,6 +227,12 @@
   .login-flow .inline-form { margin-top: 12px; }
   .login-flow .field { flex: 0 1 240px; }
   .login-flow .field input { letter-spacing: .15em; font-variant-numeric: tabular-nums; }
+  .pc-group { border: 1px solid var(--line); border-radius: 16px; padding: 0 16px; }
+  .pc-group + .pc-group { margin-top: 16px; }
+  .pc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .pc-head .icon { width: 18px; height: 18px; color: var(--muted); }
+  .pc-head .conn { margin-left: 4px; }
+  .pc-head .when { margin-left: auto; color: var(--muted); font-size: 12px; }
   .login-shot { display: block; max-width: min(100%, 520px); margin-top: 12px; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
 
   /* 연동 시트 · 탭 */
@@ -277,15 +285,17 @@
   .inv-sum { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; color: var(--ink-2); font-size: 14px; }
   .inv-sum b { color: var(--ink); font-variant-numeric: tabular-nums; }
   /* 관리자 접기·펴기 */
-  .asec { margin-top: 32px; }
-  .asec > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; list-style: none; border-radius: 12px; }
+  .asec { margin-top: 16px; padding: 0 24px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+  .asec > summary { display: flex; align-items: center; gap: 10px; min-height: 64px; cursor: pointer; list-style: none; border-radius: 12px; }
+  .asec > summary h2 { font-size: 19px; }
+  .asec > .card { margin-top: 0; padding: 4px 0 24px; box-shadow: none; border-radius: 0; background: transparent; }
+  .asec[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 16px; }
   .asec > summary::-webkit-details-marker { display: none; }
   .asec > summary h2 { margin: 0; }
   .asec > summary .cnt { color: var(--muted); font-size: 14px; font-weight: 600; }
   .asec > summary .chev { width: 20px; height: 20px; flex: none; color: var(--muted); transition: transform .2s; }
   .asec[open] > summary .chev { transform: rotate(90deg); }
   .asec > summary:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; }
-  .asec > .card { margin-top: 12px; }
   .dgroup + .dgroup { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
   .dgroup h3 { margin: 0 0 6px; font-size: 16px; font-weight: 700; }
   .dlink { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 10px 0; }
@@ -298,24 +308,53 @@
   /* 콘텐츠 썸네일 */
   .vthumb { display: block; width: 44px; height: 58px; border-radius: 8px; object-fit: cover; background: var(--surface-2); }
   .ctable td.th { width: 52px; padding-top: 6px; padding-bottom: 6px; }
-  .cprod { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+  .cprod { display: flex; align-items: center; gap: 16px; margin: 16px 0 24px; }
   .cprod img { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--surface-2); flex: none; }
   .cprod .t { color: var(--ink-2); font-size: 13px; }
   /* 콘텐츠: 베스트 영상 · 제품 카드 */
   .srow-l { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .vthumb.big { width: 100%; height: 100%; border-radius: 0; position: relative; z-index: 1; transition: transform .25s ease; }
   .vthumb.big:not([src]) { visibility: hidden; } /* 썸네일을 아직 못 받았으면 ▶ 자리표시만 */
-  .bgrid { display: grid; grid-auto-flow: column; grid-auto-columns: 152px; gap: 14px; overflow-x: auto; padding: 2px 2px 10px; scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
-  .bgrid > * { scroll-snap-align: start; }
-  .bvid { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: inherit; text-decoration: none; border-radius: 14px; }
-  .bvid .bimg { position: relative; aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden; background: var(--surface-2); margin-bottom: 4px; }
+  /* 기간 · 정렬 줄 */
+  .ctools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
+  .ctools .cperiod { margin-top: 0; }
+  /* 베스트 영상: 한 번에 한 줄, 양 끝 화살표로 넘김 */
+  .bcarousel { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 12px; align-items: center; }
+  .btrack { display: grid; grid-template-columns: repeat(var(--per, 5), minmax(0, 1fr)); gap: 14px; min-width: 0; }
+  .btrack.from-right { animation: slideFromRight .32s cubic-bezier(.2,.8,.2,1); }
+  .btrack.from-left { animation: slideFromLeft .32s cubic-bezier(.2,.8,.2,1); }
+  .barrow { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 50%;
+    background: var(--surface); color: var(--ink-2); box-shadow: var(--shadow); cursor: pointer; transition: color .2s, border-color .2s, opacity .2s; }
+  .barrow:hover:not(:disabled) { color: var(--blue); border-color: var(--blue); }
+  .barrow:disabled { opacity: .35; box-shadow: none; cursor: default; }
+  .barrow svg { width: 20px; height: 20px; }
+  /* 영상 카드: 썸네일 + 제품 · 크리에이터 · 게시일 + GMV·조회·판매 (고른 기준만 파란색) */
+  .vcard { display: flex; flex-direction: column; min-width: 0; border-radius: 16px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow);
+    color: inherit; text-decoration: none; transition: transform .2s ease, box-shadow .2s ease; }
+  .vcard:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
+  .vcard .bimg { position: relative; aspect-ratio: 3 / 4; overflow: hidden; background: var(--surface-2); }
   .bimg::before, .cthumb::before { content: '▶'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 18px; }
-  .bvid:hover .vthumb.big, .cthumb:hover .vthumb.big { transform: scale(1.04); }
-  .bvid .rank { position: absolute; z-index: 2; top: 8px; left: 8px; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; display: flex; align-items: center; justify-content: center;
+  .vcard:hover .vthumb.big, .cthumb:hover .vthumb.big { transform: scale(1.04); }
+  .vcard .rank { position: absolute; z-index: 2; top: 8px; left: 8px; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; display: flex; align-items: center; justify-content: center;
     background: rgba(0,0,0,.66); color: #fff; font-size: 13px; font-weight: 800; }
-  .bvid .bm { font-size: 16px; font-weight: 800; color: var(--ink); }
-  .bvid .bs { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .bvid:focus-visible, .cthumb:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; }
+  .vbody { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px; min-width: 0; }
+  .vprod { display: flex; align-items: center; min-width: 0; font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+  .vprod .chip { flex: none; height: 20px; padding: 0 6px; margin-right: 6px; font-size: 11px; vertical-align: 0; }
+  .vprod span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  .vby { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+  .vby .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vby .day { flex: none; font-variant-numeric: tabular-nums; }
+  .vby .day.on { color: var(--blue); font-weight: 700; }
+  .vstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .vs { min-width: 0; padding: 5px 6px; border-radius: 8px; background: var(--surface-2); }
+  .vs .vk { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .vs .vv { display: block; font-size: 13px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vs.on { background: var(--blue-soft); }
+  .vs.on .vk, .vs.on .vv { color: var(--blue-strong); }
+  .vmemo { padding-top: 6px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+  .vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 16px; margin-top: 24px; }
+  .vcard:focus-visible, .cthumb:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .btrack.from-right, .btrack.from-left { animation: none; } }
   .ccards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 20px; }
   .ccard { display: flex; flex-direction: column; gap: 14px; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease; }
   .ccard:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
@@ -380,6 +419,10 @@
     .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .hero { grid-template-columns: 88px 1fr; gap: 16px; } .hero img { width: 88px; height: 88px; border-radius: 18px; } .hero .name { font-size: 22px; }
     .big-chart { height: 300px; }
+    .bcarousel { gap: 8px; }
+    .ctools { padding: 12px; }
+    .asec { padding: 0 16px; }
+    .pc-head .when { margin-left: 0; flex-basis: 100%; }
   }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
 </style>
@@ -662,6 +705,8 @@ function show(pid, view) {
   const sub = Boolean(state.pid || state.view === 'admin');
   document.getElementById('back').hidden = !sub;
   document.getElementById('period-seg').hidden = state.view === 'admin';
+  // 관리자 화면에서는 매출·콘텐츠 대시보드 탭을 숨김 (뒤로 가기로 돌아감)
+  document.querySelector('.dash-tabs').hidden = state.view === 'admin';
   // 위쪽 탭: 콘텐츠 화면이면 콘텐츠, 관리자 화면이면 둘 다 아님, 나머지(목록·제품)는 매출
   const tabOf = state.view === 'content' ? 'content' : state.view === 'admin' ? null : 'sales';
   for (const k of ['sales', 'content']) {
@@ -1054,10 +1099,20 @@ const LOGIN_STATE_TEXT = {
   needPc: '수집 PC 앞에서 확인이 필요합니다',
   updating: '로그인 완료 — 데이터를 업데이트하는 중 (약 1분)',
 };
-// 연결 상태: 진행 중인 로그인 > 마지막 로그인 성공 > 마지막 수집 결과 순서로 판단
-function connOf(c) {
+// 수집 PC가 여러 대: 로그인 요청 키는 'PC이름|US' (PC를 정하지 않은 예전 요청은 'US')
+const loginKey = (pc, c) => (pc ? pc + '|' + c : c);
+const loginCountry = (k, lr) => (lr && lr.country) || String(k).split('|').pop();
+const safeId = (k) => String(k).replace(/[^A-Za-z0-9]/g, (ch) => '_' + ch.charCodeAt(0));
+// 그 PC의 수집 결과·계정 (PC 이름이 없으면 전체 기준)
+function pcData(pc) {
   const u = state.update || {};
-  const s = (u.collect || {})[c], lr = (u.login || {})[c];
+  return pc && (u.pcs || {})[pc] ? u.pcs[pc] : { collect: u.collect || {}, accounts: u.accounts || {} };
+}
+const agoText = (m) => (m == null ? '기록 없음' : m < 1 ? '방금' : m < 60 ? m + '분 전' : m < 1440 ? Math.round(m / 60) + '시간 전' : Math.round(m / 1440) + '일 전');
+// 연결 상태: 진행 중인 로그인 > 마지막 로그인 성공 > 마지막 수집 결과 순서로 판단
+function connOf(c, pc) {
+  const u = state.update || {};
+  const s = pcData(pc).collect[c], lr = (u.login || {})[loginKey(pc, c)];
   const t = (iso) => (iso ? new Date(iso).getTime() : 0);
   if (loginActive(lr)) return { cls: 'busy', text: '로그인 진행 중' };
   if (lr && lr.status === 'done' && t(lr.doneAt || lr.at) >= t(s && s.at)) return { cls: 'ok', text: '연결됨' };
@@ -1074,14 +1129,28 @@ function drawLoginCard() {
   box.querySelectorAll('input[id]').forEach((i) => { keep[i.id] = i.value; });
   const focused = box.contains(document.activeElement) ? document.activeElement.id : '';
   const u = state.update || {};
+  const rowsFor = (pc) => { const d = pcData(pc); return ['US', 'UK', 'DE'].map((c) => loginRow(c, d.collect[c], (u.login || {})[loginKey(pc, c)], d.accounts[c], pc)); };
+  // 최근에 연락한 PC가 위로
+  const pcs = Object.entries(u.pcs || {}).sort((a, b) => (a[1].lastPollMinutes ?? 1e9) - (b[1].lastPollMinutes ?? 1e9));
+  const groups = pcs.length
+    ? pcs.map(([name, p]) => {
+        const on = p.lastPollMinutes != null && p.lastPollMinutes <= 10;
+        return el('section', { class: 'pc-group', 'aria-label': '수집 PC ' + name },
+          el('div', { class: 'pc-head' }, svgIcon(ICON_PC), el('b', { text: name }),
+            el('span', { class: 'conn ' + (on ? 'ok' : 'lost'), text: on ? '켜짐' : '응답 없음' }),
+            el('span', { class: 'when', text: '마지막 확인 ' + agoText(p.lastPollMinutes) })),
+          el('div', {}, rowsFor(name)));
+      })
+    : [el('section', { class: 'pc-group' }, el('div', {}, rowsFor(''))),
+       el('p', { class: 'meta', text: '수집 PC가 아직 이름을 보내지 않았습니다. 새 collector\\common.mjs 를 각 PC에 복사하면 PC별로 나뉘어 보입니다.' })];
   box.replaceChildren(
-    el('p', { class: 'meta', style: 'margin:0 0 4px', text: '「사이트에서 로그인」은 수집 PC가 브라우저에 저장된 비밀번호로 로그인하고, TikTok 인증번호는 이 화면에서 입력합니다. 「로그인 창 열기」는 수집 PC에 로그인 창만 띄우고 PC 앞에서 직접 로그인합니다. 어느 쪽이든 로그인되면 바로 업데이트됩니다.' }),
-    el('div', {}, ['US', 'UK', 'DE'].map((c) => loginRow(c, (u.collect || {})[c], (u.login || {})[c], (u.accounts || {})[c]))));
+    el('p', { class: 'meta', style: 'margin:0 0 12px', text: '수집 PC마다 따로 로그인합니다. 「사이트에서 로그인」은 그 PC가 저장된 비밀번호로 로그인하고 TikTok 인증번호는 이 화면에서 입력합니다. 「로그인 창 열기」는 그 PC에 로그인 창만 띄웁니다.' }),
+    ...groups);
   for (const [id, v] of Object.entries(keep)) { const i = document.getElementById(id); if (i && v) i.value = v; }
   if (focused) document.getElementById(focused)?.focus();
 }
-function loginRow(c, s, lr, acc) {
-  const conn = connOf(c);
+function loginRow(c, s, lr, acc, pc) {
+  const conn = connOf(c, pc);
   const active = loginActive(lr);
   const loginLost = s && !s.ok && /로그인/.test(s.error || '');
   const detail = s
@@ -1095,7 +1164,7 @@ function loginRow(c, s, lr, acc) {
         acc.id && acc.name ? ' (' + acc.name + ')' : '', el('span', { class: 'when', text: ' · ' + when(acc.at) + ' 확인' }))
     : el('div', { class: 'acct' }, el('span', { class: 'when', text: '로그인 계정: 아직 모름 — 다음 수집 때 표시됩니다' }));
   const btn = (label, mode, primary) => el('button', { class: primary ? 'primary sm' : 'ghost', type: 'button', text: label,
-    'aria-label': COUNTRY_NAME[c].split(' ')[0] + ' ' + label, onclick: (e) => requestLogin(c, e.currentTarget, mode) });
+    'aria-label': (pc ? pc + ' ' : '') + COUNTRY_NAME[c].split(' ')[0] + ' ' + label, onclick: (e) => requestLogin(c, e.currentTarget, mode, pc) });
   return el('div', { class: 'login-row' },
     el('div', { class: 'who' },
       el('div', {}, el('b', { text: COUNTRY_NAME[c] }), el('span', { class: 'conn ' + conn.cls, text: conn.text })),
@@ -1104,39 +1173,40 @@ function loginRow(c, s, lr, acc) {
       lr && lr.status === 'failed' && !active ? el('div', { class: 'sub bad', text: '지난 로그인 시도 (' + when(lr.failedAt || lr.at) + '): ' + (lr.error || '실패') }) : null),
     active ? null : el('div', { class: 'acts' },
       btn('사이트에서 로그인', 'auto', conn.lost),
-      btn('로그인 창 열기 (PC에서)', 'window', false)),
-    active ? loginFlow(c, lr) : null);
+      btn('로그인 창 열기', 'window', false)),
+    active ? loginFlow(c, lr, pc) : null);
 }
 // 진행 중인 로그인: 단계 안내 + 인증번호 입력칸(needCode) + 수집 PC 화면 캡처(사이트에서 로그인일 때)
-function loginFlow(c, lr) {
+function loginFlow(c, lr, pc) {
+  const key = loginKey(pc, c);
   const box = el('div', { class: 'login-flow', role: 'status' },
     el('div', { class: 'step' + (lr.status === 'needPc' ? ' bad' : ''), text: LOGIN_STATE_TEXT[lr.status] || lr.status }),
     lr.hint ? el('div', { style: 'margin-top:4px', text: lr.hint }) : null,
     lr.error ? el('div', { class: 'sub bad', text: lr.error }) : null,
     el('div', { class: 'sub', text: (lr.mode === 'auto' ? '사이트에서 로그인' : '로그인 창') + ' · ' + (lr.by || '') + ' · ' + when(lr.at) + ' 요청' }));
   if (lr.status === 'needCode') {
-    const id = 'code-' + c;
+    const id = 'code-' + safeId(key);
     const input = el('input', { id, inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '8', placeholder: '인증번호', 'aria-describedby': id + '-err' });
-    const err = el('div', { class: 'err', id: id + '-err', 'aria-live': 'polite', text: (state.codeErr || {})[c] || '' });
-    if (state.codeErr) delete state.codeErr[c];
+    const err = el('div', { class: 'err', id: id + '-err', 'aria-live': 'polite', text: (state.codeErr || {})[key] || '' });
+    if (state.codeErr) delete state.codeErr[key];
     // 보내는 동안 화면이 다시 그려져도(5초마다) 버튼이 다시 눌리지 않게 나라별로 기억
     state.codeBusy = state.codeBusy || {};
-    const busy = state.codeBusy[c] === lr.id;
+    const busy = state.codeBusy[key] === lr.id;
     const go = el('button', { class: 'primary', type: 'submit', text: busy ? '보내는 중…' : '인증번호 보내기', disabled: busy });
     box.append(el('form', { class: 'inline-form', novalidate: true, onsubmit: (e) => {
         e.preventDefault();
         err.textContent = '';
-        if (state.codeBusy[c] === lr.id) return;
+        if (state.codeBusy[key] === lr.id) return;
         const v = input.value.replace(/\s/g, '');
         if (!/^[0-9A-Za-z]{4,8}$/.test(v)) { err.textContent = '인증번호 4~8자리를 입력해 주세요.'; input.focus(); return; }
-        state.codeBusy[c] = lr.id;
+        state.codeBusy[key] = lr.id;
         go.disabled = true; go.textContent = '보내는 중…';
         call('submitLoginCode', c, lr.id, v)
-          .then((u) => { delete state.codeBusy[c]; const f = document.getElementById(id); if (f) f.value = ''; input.value = ''; renderStatus(u); })
+          .then((u) => { delete state.codeBusy[key]; const f = document.getElementById(id); if (f) f.value = ''; input.value = ''; renderStatus(u); })
           .catch((ex) => {
-            delete state.codeBusy[c];
+            delete state.codeBusy[key];
             state.codeErr = state.codeErr || {};
-            state.codeErr[c] = errText(ex);
+            state.codeErr[key] = errText(ex);
             drawLoginCard(); // 그 사이 다시 그려졌을 수 있으니 오류는 새 화면에 표시
           });
       } },
@@ -1144,14 +1214,15 @@ function loginFlow(c, lr) {
       el('div', { class: 'field submit', style: 'flex:0 0 auto' }, go)));
   }
   if (lr.mode === 'auto' && lr.shotAt) {
-    const shot = (state.shots || {})[c];
-    if (!shot || shot.at !== lr.shotAt) loadShot(c, lr.shotAt);
+    const shot = (state.shots || {})[key];
+    if (!shot || shot.at !== lr.shotAt) loadShot(key, lr.shotAt);
     if (shot) box.append(el('img', { class: 'login-shot', src: shot.src, alt: COUNTRY_NAME[c].split(' ')[0] + ' 수집 PC 로그인 화면' }),
       el('div', { class: 'sub', text: '수집 PC 화면 · ' + when(shot.at) }));
   }
   return box;
 }
-function loadShot(c, at) {
+function loadShot(key, at) {
+  const c = key;
   state.shots = state.shots || {};
   state.shotLoading = state.shotLoading || {};
   if (state.shotLoading[c] === at) return;
@@ -1425,6 +1496,7 @@ function svgIcon(d) {
 const ICON_WARN = ['M12 9v4', 'M12 17h.01', 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'];
 const ICON_SYNC = ['M21 12a9 9 0 1 1-2.64-6.36', 'M21 3v6h-6'];
 const ICON_OK = ['M20 6 9 17l-5-5'];
+const ICON_PC = ['M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M8 20h8', 'M12 16v4'];
 // 로그인 요청 상태: requested(PC가 곧 시작) → opened(PC에 창 열림, 사람이 로그인) 또는
 // signing(저장된 비밀번호로 로그인) → needCode(사이트에서 인증번호 입력) → codeSent → … / needPc(PC 앞 확인 필요)
 // → updating(로그인 후 업데이트 중) → done / failed
@@ -1440,11 +1512,12 @@ const LOGIN_STEP = {
 };
 const loginStepText = (c, s) => (LOGIN_STEP[s.status] ? LOGIN_STEP[s.status](c, s) : '');
 // mode 'auto' = 사이트에서 로그인 (관리자만), 'window' = 수집 PC에 로그인 창 열기
-function requestLogin(c, btn, mode) {
+function requestLogin(c, btn, mode, pc) {
   const label = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = '요청하는 중…'; }
   state.loginWatch = state.loginWatch || {};
-  call('requestLogin', c, mode === 'auto' ? 'auto' : 'window').then((u) => { state.loginWatch[c] = u.login && u.login[c] && u.login[c].id; renderStatus(u); if (state.view === 'admin') drawLoginCard(); })
+  const key = loginKey(pc, c);
+  call('requestLogin', c, mode === 'auto' ? 'auto' : 'window', pc || '').then((u) => { state.loginWatch[key] = u.login && u.login[key] && u.login[key].id; renderStatus(u); if (state.view === 'admin') drawLoginCard(); })
     .catch((err) => { if (btn) { btn.disabled = false; btn.textContent = label; } state.flash = el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body', text: '로그인을 요청하지 못했습니다: ' + errText(err) })); renderStatus(); });
 }
 const updateBusy = (req) => req && req.status !== 'done' && Date.now() - new Date(req.startedAt || req.at).getTime() < 30 * 60000;
@@ -1454,7 +1527,7 @@ function loginProgressAlert(c, lr) {
   const needsYou = lr.status === 'needCode' || lr.status === 'needPc';
   const toAdmin = needsYou && state.data && state.data.isAdmin && state.view !== 'admin';
   return el('div', { class: 'alert ' + (needsYou ? 'warn' : 'info') }, svgIcon(needsYou ? ICON_WARN : ICON_SYNC), el('div', { class: 'body' },
-      el('b', { text: COUNTRY_NAME[c] + (lr.status === 'needCode' ? ' 인증번호 필요' : lr.status === 'needPc' ? ' — 수집 PC 확인 필요' : ' 로그인 진행 중') }),
+      el('b', { text: COUNTRY_NAME[c] + (lr.pc ? ' · ' + lr.pc : '') + (lr.status === 'needCode' ? ' 인증번호 필요' : lr.status === 'needPc' ? ' — 수집 PC 확인 필요' : ' 로그인 진행 중') }),
       el('div', { text: loginStepText(c, lr) }),
       el('div', { class: 'sub', text: (lr.mode === 'auto' ? '사이트에서 로그인 · ' : '') + (lr.by || '') + ' · ' + when(lr.at) + ' 요청' })),
     toAdmin ? el('div', { class: 'act' }, el('button', { type: 'button', text: lr.status === 'needCode' ? '인증번호 입력' : '관리자 페이지에서 보기', onclick: goAdmin })) : null);
@@ -1483,18 +1556,21 @@ function renderStatus(u) {
   const collect = state.update.collect || {};
   const failed = Object.keys(collect).filter((c) => collect[c] && collect[c].ok === false);
   const logins = state.update.login || {};
+  const shown = new Set();
   for (const c of failed) {
     const s = collect[c];
+    const pc = s.pc || '';
     const login = /로그인/.test(s.error || '');
-    const lr = logins[c];
+    const lr = logins[loginKey(pc, c)] || logins[c];
     if (login && loginActive(lr)) {
+      shown.add(lr.id);
       items.push(loginProgressAlert(c, lr));
       continue;
     }
     const isAdmin = state.data && state.data.isAdmin;
-    const acc = (state.update.accounts || {})[c];
+    const acc = pcData(pc).accounts[c] || (state.update.accounts || {})[c];
     items.push(el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body' },
-      el('b', { text: COUNTRY_NAME[c] + ' 데이터가 업데이트되지 않았습니다' + (login ? ' — 로그인 끊김' : '') }),
+      el('b', { text: COUNTRY_NAME[c] + ' 데이터가 업데이트되지 않았습니다' + (login ? ' — 로그인 끊김' : '') + (pc ? ' · ' + pc : '') }),
       el('div', { text: login
         ? (isAdmin
             ? '틱톡샵 로그인이 풀렸습니다. 「사이트에서 로그인」을 누르면 수집 PC가 저장된 비밀번호로 로그인하고, 인증번호는 관리자 페이지에서 입력합니다. 「로그인 창 열기」는 PC 앞에서 직접 로그인할 때 씁니다.'
@@ -1504,14 +1580,15 @@ function renderStatus(u) {
       lr && lr.status === 'failed' ? el('div', { class: 'sub', text: '지난 로그인 시도: ' + (lr.error || '실패') }) : null,
       el('div', { class: 'sub', text: '마지막 시도 ' + when(s.at) + ' · 마지막 성공 ' + when(s.lastOkAt) + (s.through ? ' · 데이터 ' + s.through + '까지' : '') })),
       el('div', { class: 'act' }, login
-        ? [isAdmin ? el('button', { type: 'button', text: '사이트에서 로그인', onclick: (e) => { requestLogin(c, e.currentTarget, 'auto'); if (state.view !== 'admin') goAdmin(); } }) : null,
-           el('button', { type: 'button', text: '로그인 창 열기', onclick: (e) => requestLogin(c, e.currentTarget, 'window') })]
+        ? [isAdmin ? el('button', { type: 'button', text: '사이트에서 로그인', onclick: (e) => { requestLogin(c, e.currentTarget, 'auto', pc); if (state.view !== 'admin') goAdmin(); } }) : null,
+           el('button', { type: 'button', text: '로그인 창 열기', onclick: (e) => requestLogin(c, e.currentTarget, 'window', pc) })]
         : busy ? null : el('button', { type: 'button', text: '지금 업데이트', onclick: startUpdate }))));
   }
   // 실패 알림이 없어도(관리자 페이지에서 미리 요청 등) 진행 중인 로그인은 보여 줌
-  for (const c of Object.keys(logins)) {
-    if (failed.includes(c) || !loginActive(logins[c])) continue;
-    items.push(loginProgressAlert(c, logins[c]));
+  for (const k of Object.keys(logins)) {
+    const lr = logins[k];
+    if (!loginActive(lr) || shown.has(lr.id)) continue;
+    items.push(loginProgressAlert(loginCountry(k, lr), lr));
   }
   const poll = state.update.lastPollMinutes;
   if (poll === null || poll > 10) {
@@ -1539,10 +1616,11 @@ function pollUpdate() {
   call('getUpdateStatus').then((u) => {
     // 지켜보던 로그인이 끝났으면: 성공 → 데이터 다시 읽기, 실패 → 이유 표시
     const watch = state.loginWatch || {};
-    for (const c of Object.keys(watch)) {
-      const s = (u.login || {})[c];
-      if (!s || s.id !== watch[c] || loginActive(s)) continue;
-      delete watch[c];
+    for (const k of Object.keys(watch)) {
+      const s = (u.login || {})[k];
+      if (!s || s.id !== watch[k] || loginActive(s)) continue;
+      delete watch[k];
+      const c = loginCountry(k, s);
       const ok = s.status === 'done';
       state.flash = el('div', { class: 'alert ' + (ok ? 'ok' : 'warn') }, svgIcon(ok ? ICON_OK : ICON_WARN), el('div', { class: 'body' },
         el('b', { text: COUNTRY_NAME[c] + (ok ? ' 로그인 완료 · 업데이트됨' : ' 로그인 안 됨') + ' · ' + when(s.doneAt || s.failedAt) }),
@@ -1722,57 +1800,36 @@ function renderProduct() {
     el('div', { class: 'card' },
       el('div', { class: 'toolbar' }, el('h3', { text: 'GMV · 콘텐츠 · 판매 · 라이브' + (state.range === 'month' ? ' · ' + monthLabel(viewMonth(p.pid)) : '') }), chartTools),
       el('div', { class: 'chart-box big-chart' }, el('canvas', { id: 'detail-chart', role: 'img', 'aria-label': p.label + ' 일별 그래프' }))),
-    invOf(p.pid) && invOf(p.pid).tab !== false ? el('h2', { text: '초대장 추이' }) : null,
-    invOf(p.pid) && invOf(p.pid).tab !== false ? el('section', { class: 'card', id: 'inv-box', 'aria-label': '초대장 추이' }) : null,
-    p.sheet ? el('h2', { text: '연동 시트 · ' + (p.sheet.tab || '') }) : null,
-    p.sheet ? el('section', { class: 'card', id: 'psheet-box', 'aria-label': '연동 시트' }) : null,
+    el('h2', { text: '초대장 추이' }),
+    hasInviteTab(p.pid) ? el('section', { class: 'card', id: 'inv-box', 'aria-label': '초대장 추이' }) : invWeeklyBox(p),
   ].filter(Boolean)); // replaceChildren은 null을 글자로 넣으므로 뺌
   drawProductChart(p);
-  if (invOf(p.pid) && invOf(p.pid).tab !== false) loadInvites(p.pid);
-  if (p.sheet) loadProductSheet(p.pid);
+  if (hasInviteTab(p.pid)) loadInvites(p.pid);
 }
 
-// ===== 제품 연동 시트 (관리자 제품 목록에서 고른 탭) =====
-// 탭 내용을 보이는 글자 그대로 표로 보여 줌. 서버가 5분 동안 캐시, '새로 고침'은 바로 다시 읽음
-function loadProductSheet(pid, fresh) {
-  state.psheet = state.psheet || {};
-  if (state.psheet[pid] && !fresh) { drawProductSheet(pid); return; }
-  state.psheetBusy = true; state.psheetErr = null;
-  drawProductSheet(pid);
-  call('getProductSheetData', pid, Boolean(fresh))
-    .then((d) => { state.psheet[pid] = d; })
-    .catch((x) => { state.psheetErr = errText(x); })
-    .finally(() => { state.psheetBusy = false; if (state.pid === pid) drawProductSheet(pid); });
-}
-function drawProductSheet(pid) {
-  const box = document.getElementById('psheet-box');
-  if (!box) return;
-  const p = product(pid);
-  const d = (state.psheet || {})[pid];
-  const openLink = el('a', { class: 'ghost', href: (d && d.url) || p.sheet.url, target: '_blank', rel: 'noopener', text: '시트 열기 ↗', style: 'display:inline-flex;align-items:center;text-decoration:none' });
-  const reload = el('button', { class: 'ghost', type: 'button', text: state.psheetBusy ? '불러오는 중…' : '새로 고침', disabled: state.psheetBusy || null, onclick: () => loadProductSheet(pid, true) });
-  const tools = el('div', { class: 'toolbar' },
-    el('div', { class: 'meta', text: (p.sheet.name || '') + ' › ' + (p.sheet.tab || '') + (d ? ' · ' + fmtInt.format(d.total) + '줄 · 불러온 시각 ' + d.readAt : '') }),
-    el('div', { class: 'inv-tools' }, openLink, reload));
-  if (!d) {
-    box.replaceChildren(tools, state.psheetErr
-      ? el('div', { class: 'msg bad', text: '연동 시트를 읽지 못했습니다: ' + state.psheetErr })
-      : el('div', { class: 'meta', style: 'padding:8px 0', text: '연동 시트를 불러오는 중…' }));
-    return;
-  }
-  if (!d.rows.length) { box.replaceChildren(tools, el('div', { class: 'empty', text: '이 탭에는 아직 데이터가 없습니다.' })); return; }
-  const width = Math.max(d.header.length, ...d.rows.map((r) => r.length));
-  const cols = [...Array(width).keys()];
-  const table = el('div', { class: 'table-wrap stable-wrap' }, el('table', { class: 'stable' },
-    el('thead', {}, el('tr', {}, cols.map((i) => el('th', { scope: 'col', text: d.header[i] || '' })))),
-    el('tbody', {}, d.rows.map((r) => el('tr', {}, cols.map((i) => {
-      const v = r[i] || '';
-      // 틱톡·시트 주소는 누를 수 있게 (글자로만 넣고 HTML로 해석하지 않음)
-      return el('td', { title: v.length > 40 ? v : null }, /^https?:\/\//.test(v) ? el('a', { href: v, target: '_blank', rel: 'noopener', text: v }) : v);
-    }))))));
-  const more = d.rows.length < d.total || d.truncated
-    ? el('p', { class: 'meta', style: 'margin:10px 0 0', text: '처음 ' + fmtInt.format(d.rows.length) + '줄만 보여 줍니다. 전체는 「시트 열기」에서 보세요.' }) : null;
-  box.replaceChildren(...[tools, table, more].filter(Boolean));
+// 초대장 탭이 연결된 제품: 캠페인별 목록. 아니면 운영현황 주간 집계(있으면) + 연결 안내
+const hasInviteTab = (pid) => Boolean(invOf(pid) && invOf(pid).tab !== false);
+function invWeeklyBox(p) {
+  const inv = invOf(p.pid);
+  const weeks = ((inv && !inv.error && inv.weeks) || []).slice();
+  const admin = state.data.isAdmin;
+  const note = '이 제품은 초대장 탭이 아직 연결되지 않았습니다.' + (weeks.length ? ' 아래는 운영현황 시트의 주간 집계입니다.' : '') +
+    (admin ? ' 관리자 → 제품 목록 → 「초대장 탭 연결」에서 연결하면 캠페인별 목록이 보입니다.' : ' 캠페인별 목록은 관리자가 초대장 탭을 연결하면 보입니다.');
+  const go = admin ? el('button', { class: 'ghost', type: 'button', text: '초대장 탭 연결하기', onclick: goAdmin }) : null;
+  if (!weeks.length) return el('div', { class: 'empty' }, el('div', { text: note }), go ? el('div', { style: 'margin-top:12px' }, go) : null);
+  const rows = weeks.map((w, i) => {
+    const pw = weeks[i - 1];
+    const ni = w.newInv != null ? w.newInv : pw ? w.total - pw.total : null;
+    const na = w.newAcc != null ? w.newAcc : pw ? w.accepted - pw.accepted : null;
+    return { w, ni, na };
+  }).reverse();
+  return el('section', { class: 'card', 'aria-label': '초대장 추이' },
+    el('div', { class: 'toolbar' }, el('p', { class: 'meta', style: 'margin:0;flex:1 1 320px', text: note }), go),
+    el('div', { class: 'table-wrap' }, el('table', { class: 'itable' },
+      el('thead', {}, el('tr', {}, ['주 시작일', '총 초대', '수락', '수락률', '신규 초대', '신규 수락'].map((h) => el('th', { scope: 'col', text: h })))),
+      el('tbody', {}, rows.map(({ w, ni, na }) => el('tr', {},
+        el('td', { text: w.week }), el('td', { text: fmtInt.format(w.total) }), el('td', { text: fmtInt.format(w.accepted) }),
+        el('td', { text: pctText(w.accepted, w.total) }), el('td', { text: fmtMaybe(ni) }), el('td', { text: fmtMaybe(na) })))))));
 }
 
 // 제품 페이지 아래 4칸: 총 초대 수 · 수락 수 · 신규 초대 · 신규 수락 (기간별 수치와 비율)
@@ -1899,11 +1956,11 @@ function drawProductChart(p) {
 
 // ===== 콘텐츠 대시보드 (콘텐츠 시트의 제품 탭들) =====
 // 기간은 화면 오른쪽 위(매출 대시보드와 같은 선택). 기준일 = 영상 게시일 중 가장 최근 날짜.
-// 첫 화면: 베스트 영상(모든 제품, GMV·조회·판매·최신순, 접기/펼치기) + 제품 카드(그 기간 베스트 영상 썸네일 · 상세보기).
-// 상세보기: 그 제품 탭의 합계와 영상 표. 서버는 5분 동안 캐시, '새로 고침'은 바로 다시 읽음
+// 첫 화면: 베스트 영상(모든 제품, GMV·조회·판매·최신순, 양 끝 화살표로 넘김, 접기/펼치기) + 제품 카드(그 기간 베스트 영상 썸네일 · 상세보기).
+// 상세보기: 그 제품의 영상 카드 전체. 합계 칸 없이 영상 자체에 집중 (카드마다 GMV·조회·판매·게시일 모두 표시). 서버는 5분 동안 캐시, '새로 고침'은 바로 다시 읽음
 const CONTENT_SORT = [['gmv', 'GMV순'], ['views', '조회순'], ['sold', '판매순'], ['date', '최신순']];
 const CONTENT_PREV = { 1: '전일', 7: '전주', 30: '이전 30일', month: '전월 같은 기간', 60: '이전 60일', 90: '이전 90일' };
-const BEST_MAX = 12;   // 베스트 영상 수
+const BEST_MAX = 30;   // 베스트 영상 수 (화살표로 넘겨 봄)
 const CARD_THUMBS = 4; // 제품 카드의 베스트 영상 썸네일 수
 const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
 // 콘텐츠 기간: start~end(포함)와 비교 기간. 당일·N일은 가장 최근 게시일 기준, 월별은 고른 달(기본: 가장 최근 달)
@@ -1933,17 +1990,6 @@ function contentRange(tabs) {
 const sortVideos = (rows, key) => rows.sort((a, b) => key === 'date'
   ? (b.date || '').localeCompare(a.date || '') || (b.gmv || 0) - (a.gmv || 0)
   : (b[key] || 0) - (a[key] || 0) || (b.gmv || 0) - (a.gmv || 0));
-// 정렬 기준에 맞는 큰 숫자 한 줄
-const videoMetric = (r, key) => key === 'views' ? (r.views == null ? '조회 —' : '조회 ' + fmtInt.format(r.views))
-  : key === 'sold' ? (r.sold == null ? '판매 —' : '판매 ' + fmtInt.format(r.sold))
-  : key === 'date' ? (r.date ? md(r.date) + ' 게시' : '게시일 —')
-  : r.gmv == null ? 'GMV —' : money2(r.gmv, r.tab.currency);
-function sumVideos(list) {
-  const o = { n: list.length, views: 0, sold: 0, byCur: {} };
-  for (const r of list) { o.views += r.views || 0; o.sold += r.sold || 0; o.byCur[r.tab.currency] = (o.byCur[r.tab.currency] || 0) + (r.gmv || 0); }
-  return o;
-}
-
 function renderContent(fresh) {
   if (state.content && !fresh) { drawContent(); return; }
   if (!state.content) document.getElementById('view').replaceChildren(el('div', { class: 'loading', text: '콘텐츠 시트를 불러오는 중…' }));
@@ -1954,6 +2000,49 @@ function renderContent(fresh) {
     .catch((x) => { state.contentErr = errText(x); })
     .finally(() => { state.contentBusy = false; if (state.view === 'content') drawContent(); });
 }
+function sumVideos(list) {
+  const o = { n: list.length, views: 0, sold: 0, byCur: {} };
+  for (const r of list) { o.views += r.views || 0; o.sold += r.sold || 0; o.byCur[r.tab.currency] = (o.byCur[r.tab.currency] || 0) + (r.gmv || 0); }
+  return o;
+}
+const fmtCompact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+const prodName = (t) => (t.product ? t.product.replace(/^(US|UK|DE) · /, '') : t.key);
+// 영상 카드: 어떤 순서로 봐도 GMV · 조회 · 판매 · 게시일 · 크리에이터 · 제품이 모두 보이고, 고른 기준만 파란색으로 강조
+function vidCard(r, rank, key, opt = {}) {
+  const cur = r.tab.currency;
+  const full = {
+    gmv: r.gmv == null ? '—' : money2(r.gmv, cur),
+    views: r.views == null ? '—' : fmtInt.format(r.views),
+    sold: r.sold == null ? '—' : fmtInt.format(r.sold),
+  };
+  const short = {
+    gmv: r.gmv == null ? '—' : moneyShort(r.gmv, cur),
+    views: r.views == null ? '—' : fmtCompact.format(r.views),
+    sold: r.sold == null ? '—' : fmtInt.format(r.sold),
+  };
+  const stat = (k, label) => el('div', { class: 'vs' + (k === key ? ' on' : ''), title: label + ' ' + full[k] },
+    el('span', { class: 'vk', text: label }), el('span', { class: 'vv', text: short[k] }));
+  const who = r.creator ? '@' + r.creator : '크리에이터 —';
+  const day = r.date ? md(r.date) : '게시일 —';
+  return el('a', { class: 'vcard', href: r.url, target: '_blank', rel: 'noopener',
+      'aria-label': (rank ? rank + '위 · ' : '') + prodName(r.tab) + ' · ' + who + ' · ' + day + ' 게시 · GMV ' + full.gmv + ' · 조회 ' + full.views + ' · 판매 ' + full.sold + ' — 영상 새 창에서 열기' },
+    el('div', { class: 'bimg' }, thumbFor(r, true), rank ? el('span', { class: 'rank', text: String(rank) }) : null),
+    el('div', { class: 'vbody' },
+      opt.product ? el('div', { class: 'vprod' }, r.tab.country ? el('span', { class: 'chip', text: r.tab.country }) : null, el('span', { text: prodName(r.tab) })) : null,
+      el('div', { class: 'vby' }, el('span', { class: 'who', text: who }), el('span', { class: 'day' + (key === 'date' ? ' on' : ''), text: day })),
+      el('div', { class: 'vstats' }, stat('gmv', 'GMV'), stat('views', '조회'), stat('sold', '판매')),
+      opt.memo && r.memo ? el('div', { class: 'vmemo', text: r.memo }) : null));
+}
+// 베스트 영상 한 줄에 들어갈 카드 수 (화면 너비에 맞춤)
+function bestPerPage() {
+  const w = (document.getElementById('view') || document.body).clientWidth - 2 * (44 + (window.innerWidth <= 720 ? 8 : 12));
+  return Math.max(1, Math.min(7, Math.floor((w + 14) / (176 + 14))));
+}
+window.addEventListener('resize', () => {
+  clearTimeout(state.bestResize);
+  state.bestResize = setTimeout(() => { if (state.view === 'content' && !state.contentTab && state.bestPer !== bestPerPage()) drawContent(); }, 150);
+});
+
 function drawContent() {
   const view = document.getElementById('view');
   const d = state.content;
@@ -1966,15 +2055,13 @@ function drawContent() {
   const tabs = d.tabs.map((t) => Object.assign({ key: t.name }, t)); // key: 시트가 여럿이면 '시트 › 탭'
   const cr = contentRange(tabs);
   const inCur = (v) => isDay(v.date) && v.date >= cr.start && v.date <= cr.end;
-  const inPrev = (v) => cr.prevStart && isDay(v.date) && v.date >= cr.prevStart && v.date <= cr.prevEnd;
   const rowsOf = (list, pick) => list.flatMap((t) => t.videos.filter(pick).map((v) => Object.assign({ tab: t }, v)));
   const total = tabs.reduce((n, t) => n + t.videos.length, 0);
   const selTab = tabs.find((t) => t.key === state.contentTab && !t.error) || null;
   const scope = selTab ? [selTab] : tabs.filter((t) => !t.error);
   const rows = rowsOf(scope, inCur);
-  const cur = sumVideos(rows), prev = cr.prevStart ? sumVideos(rowsOf(scope, inPrev)) : null;
 
-  // 공통: 달 고르기(월별일 때) · 합계 4칸
+  // 공통: 기간 줄(월별이면 달 고르기) · 정렬 · 새로 고침
   const months = cr.months;
   const mBtn = (dir) => {
     const to = shiftMonth(cr.month, dir);
@@ -1985,24 +2072,7 @@ function drawContent() {
   };
   const mNav = cr.period === 'month' && cr.month ? el('div', { class: 'month-nav', role: 'group', 'aria-label': '달 선택' },
     mBtn(-1), el('span', { class: 'mlabel', 'aria-live': 'polite', text: monthLabel(cr.month) }), mBtn(1)) : null;
-  const cdelta = (c, p) => {
-    if (!prev) return null;
-    const name = CONTENT_PREV[cr.period];
-    if (!p) return el('div', { class: 'delta', text: name + ' 대비 —' });
-    const pct = ((c - p) / p) * 100;
-    return el('div', { class: 'delta ' + (pct > 0 ? 'up' : pct < 0 ? 'down' : ''), text: name + ' 대비 ' + (pct > 0 ? '▲ ' : pct < 0 ? '▼ ' : '') + Math.abs(pct).toFixed(1) + '%' });
-  };
-  const kpi = (label, value, delta) => el('div', { class: 'card kpi' }, el('div', { class: 'label', text: label }), el('div', { class: 'value', text: value }), delta);
-  const curs = ['USD', 'GBP', 'EUR'].filter((c) => cur.byCur[c] != null);
-  const kpis = el('div', { class: 'kpis', style: 'margin-top:20px' },
-    kpi('영상 수', fmtInt.format(cur.n), cdelta(cur.n, prev && prev.n)),
-    kpi('조회수 (VIEW)', fmtInt.format(cur.views), cdelta(cur.views, prev && prev.views)),
-    el('div', { class: 'card kpi' }, el('div', { class: 'label', text: 'GMV · 나라별 통화' }),
-      curs.length ? curs.map((c) => el('div', { class: 'money-row' }, el('span', { class: 'amt', text: money(cur.byCur[c], c) }), el('span', { class: 'cur', text: c })))
-                  : el('div', { class: 'value', text: '—' })),
-    kpi('판매 수', fmtInt.format(cur.sold), cdelta(cur.sold, prev && prev.sold)));
-  const periodLine = el('div', { class: 'cperiod' }, mNav,
-    el('span', { class: 'meta', text: cr.start ? cr.label + ' · ' + cr.start + ' ~ ' + cr.end : '게시일이 있는 영상이 없습니다' }));
+  const periodText = cr.start ? cr.label + ' · ' + cr.start + ' ~ ' + cr.end : '게시일이 있는 영상이 없습니다';
   const radio = (name, value, checked, label, onpick) => el('label', {},
     el('input', { type: 'radio', name, value, checked: checked || null, onchange: onpick }), label);
   const sortSeg = (name, key, onpick) => el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' },
@@ -2010,27 +2080,15 @@ function drawContent() {
   const refresh = el('button', { class: 'ghost', type: 'button', text: state.contentBusy ? '불러오는 중…' : '새로 고침', disabled: state.contentBusy || null, onclick: () => renderContent(true) });
   const errs = (selTab ? [] : tabs.filter((t) => t.error).map((t) => el('div', { class: 'notice', text: t.key + ': ' + t.error })))
     .concat((d.sheets || []).filter((x) => x.error).map((x) => el('div', { class: 'notice', text: x.name + ': ' + x.error })));
+  const emptyText = cr.label ? cr.label + '에 게시된 영상이 없습니다. 오른쪽 위에서 기간을 바꿔 보세요.' : '콘텐츠 시트에 아직 영상이 없습니다.';
   const shown = [];
 
   if (selTab) {
-    // ── 상세보기: 그 제품 탭의 합계 + 영상 표
+    // ── 상세보기: 그 제품의 영상 갤러리 (특이사항까지)
     const sortKey = state.contentSort || 'gmv';
     sortVideos(rows, sortKey);
     shown.push(...rows);
     const sheetLink = selTab.url || (d.sheet && d.sheet.url) + '#gid=' + selTab.gid;
-    const table = rows.length
-      ? el('section', { class: 'card' }, el('div', { class: 'table-wrap' }, el('table', { class: 'ctable' },
-          el('thead', {}, el('tr', {}, ['#', '영상', '크리에이터', '게시일', 'VIEW', 'GMV', '판매', '특이사항'].map((h) => el('th', { scope: 'col', class: h === '특이사항' ? 'memo' : h === '크리에이터' ? 'l' : null, text: h })))),
-          el('tbody', {}, rows.map((r, i) => el('tr', {},
-            el('td', { class: 'rank', text: String(i + 1) }),
-            el('td', { class: 'th' }, el('a', { href: r.url, target: '_blank', rel: 'noopener', 'aria-label': '영상 ' + (i + 1) + ' 새 창에서 열기' }, thumbFor(r))),
-            el('td', { class: 'l' }, el('a', { href: r.url, target: '_blank', rel: 'noopener', text: r.creator ? '@' + r.creator : '영상 열기', 'aria-label': (r.creator ? '@' + r.creator + ' ' : '') + '영상 새 창에서 열기' })),
-            el('td', { text: r.date ? md(r.date) : '—' }),
-            el('td', { text: r.views == null ? '—' : fmtInt.format(r.views) }),
-            el('td', { text: r.gmv == null ? '—' : money2(r.gmv, r.tab.currency) }),
-            el('td', { text: r.sold == null ? '—' : fmtInt.format(r.sold) }),
-            el('td', { class: 'memo', text: r.memo || '' })))))))
-      : el('div', { class: 'empty', text: selTab.videos.length ? cr.label + '에 게시된 영상이 없습니다. 오른쪽 위에서 기간을 바꿔 보세요.' : '이 탭에는 아직 영상이 없습니다.' });
     view.replaceChildren(...[
       el('div', { class: 'title-row' },
         el('button', { class: 'ghost', type: 'button', text: '← 제품 목록', onclick: () => { state.contentTab = ''; drawContent(); window.scrollTo({ top: 0 }); } }),
@@ -2038,56 +2096,74 @@ function drawContent() {
       el('div', { class: 'cprod' },
         selTab.image ? el('img', { src: selTab.image, alt: '', referrerpolicy: 'no-referrer' }) : null,
         el('div', { style: 'min-width:0' }, el('h2', { class: 'page-title', style: 'margin:0', text: selTab.product || selTab.key }),
-          el('div', { class: 'meta', text: [selTab.product ? '콘텐츠 탭 ' + selTab.key : '', selTab.pid ? 'PID ' + selTab.pid : '', '영상 ' + selTab.videos.length + '개 (전체 기간)'].filter(Boolean).join(' · ') }))),
+          el('div', { class: 'meta', text: [selTab.product ? '콘텐츠 탭 ' + selTab.key : '', selTab.pid ? 'PID ' + selTab.pid : '', '전체 기간 영상 ' + selTab.videos.length + '개'].filter(Boolean).join(' · ') }))),
       state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
-      periodLine, kpis,
-      el('div', { class: 'section-row' }, el('h2', { text: '영상 ' + rows.length + '개' }),
+      el('div', { class: 'ctools' },
+        el('div', { class: 'cperiod' }, mNav, el('span', { class: 'meta', text: periodText + ' · 영상 ' + rows.length + '개' })),
         sortSeg('csort', sortKey, (k) => { state.contentSort = k; drawContent(); })),
-      table].filter(Boolean));
+      rows.length ? el('div', { class: 'vgrid' }, rows.map((r, i) => vidCard(r, i + 1, sortKey, { memo: true })))
+        : el('div', { class: 'empty', text: selTab.videos.length ? emptyText : '이 탭에는 아직 영상이 없습니다.' })].filter(Boolean));
     loadThumbs(shown);
     return;
   }
 
-  // ── 첫 화면: 베스트 영상 + 제품 카드
+  // ── 첫 화면: 베스트 영상(양 끝 화살표로 넘김) + 제품 카드
   if (state.bestOpen === undefined) { try { state.bestOpen = localStorage.getItem('bteam.bestOpen') !== '0'; } catch (e) { state.bestOpen = true; } }
-  const bestKey = state.bestSort || 'gmv';
+  const sortKey = state.bestSort || 'gmv';
+  const sortLabel = (CONTENT_SORT.find(([k]) => k === sortKey) || [])[1] || '';
   const open = state.bestOpen !== false;
-  const best = sortVideos(rows.slice(), bestKey).slice(0, BEST_MAX);
-  if (open) shown.push(...best);
+  const best = sortVideos(rows.slice(), sortKey).slice(0, BEST_MAX);
+  // 기간·정렬이 바뀌면 첫 쪽으로
+  const pageKey = [cr.start, cr.end, sortKey].join('|');
+  if (state.bestPageKey !== pageKey) { state.bestPageKey = pageKey; state.bestPage = 0; }
+  const per = state.bestPer = bestPerPage();
+  const pages = Math.max(1, Math.ceil(best.length / per));
+  const page = state.bestPage = Math.max(0, Math.min(state.bestPage || 0, pages - 1));
+  const visible = best.slice(page * per, page * per + per);
+  if (open) shown.push(...visible);
   const toggle = el('button', { class: 'ghost sm', type: 'button', 'aria-expanded': String(open), 'aria-controls': 'best-body',
     text: open ? '접기' : '펼치기', onclick: () => {
-      state.bestOpen = !open; state.focusBest = true;
+      state.bestOpen = !open; state.focusBest = 'toggle';
       try { localStorage.setItem('bteam.bestOpen', state.bestOpen ? '1' : '0'); } catch (e) { /* 이번 화면에서만 유지 */ }
       drawContent();
     } });
-  const bestCard = (r, i) => el('a', { class: 'bvid', href: r.url, target: '_blank', rel: 'noopener',
-      'aria-label': (i + 1) + '위 ' + (r.tab.product || r.tab.key) + (r.creator ? ' @' + r.creator : '') + ' · ' + videoMetric(r, bestKey) + ' — 영상 새 창에서 열기' },
-    el('div', { class: 'bimg' }, thumbFor(r, true), el('span', { class: 'rank', text: String(i + 1) })),
-    el('div', { class: 'bm', text: videoMetric(r, bestKey) }),
-    el('div', { class: 'bs', text: [r.creator ? '@' + r.creator : '', r.date ? md(r.date) : ''].filter(Boolean).join(' · ') }),
-    el('div', { class: 'bs', text: r.tab.product || r.tab.key }));
+  const arrow = (dir) => {
+    const s = svgChevron(); if (dir < 0) s.style.transform = 'scaleX(-1)';
+    const off = dir < 0 ? page === 0 : page >= pages - 1;
+    return el('button', { class: 'barrow', type: 'button', disabled: off || null,
+      'aria-label': dir < 0 ? '이전 베스트 영상' : '다음 베스트 영상',
+      onclick: () => { state.bestPage = page + dir; state.bestSlide = dir; state.focusBest = dir < 0 ? 'prev' : 'next'; drawContent(); } }, s);
+  };
+  const track = el('div', { class: 'btrack', role: 'group', 'aria-label': '베스트 영상 ' + (page * per + 1) + '–' + (page * per + visible.length) + ' / ' + best.length,
+    style: '--per:' + per }, visible.map((r, i) => vidCard(r, page * per + i + 1, sortKey, { product: true })));
+  if (state.bestSlide) { track.classList.add(state.bestSlide > 0 ? 'from-right' : 'from-left'); state.bestSlide = 0; }
   const bestBody = !open ? null
-    : best.length ? el('div', { class: 'bgrid', id: 'best-body' }, best.map(bestCard))
-    : el('div', { class: 'empty', id: 'best-body', text: cr.label ? cr.label + '에 게시된 영상이 없습니다. 오른쪽 위에서 기간을 바꿔 보세요.' : '콘텐츠 시트에 아직 영상이 없습니다.' });
+    : best.length ? el('div', { class: 'bcarousel', id: 'best-body' }, arrow(-1), track, arrow(1))
+    : el('div', { class: 'empty', id: 'best-body', text: emptyText });
+  const pager = open && best.length > per ? el('span', { class: 'meta', 'aria-live': 'polite', text: (page * per + 1) + '–' + (page * per + visible.length) + ' / ' + best.length }) : null;
 
   const cardOf = (t) => {
     const vids = rowsOf([t], inCur);
-    const s = sumVideos(vids);
-    const top = sortVideos(vids.slice(), 'gmv').slice(0, CARD_THUMBS);
+    const top = sortVideos(vids.slice(), sortKey).slice(0, CARD_THUMBS);
     shown.push(...top);
     const openDetail = () => { state.contentTab = t.key; drawContent(); window.scrollTo({ top: 0 }); };
-    const name = t.product ? t.product.replace(/^(US|UK|DE) · /, '') : t.key;
+    const tagOf = (r) => sortKey === 'views' ? (r.views == null ? '—' : '조회 ' + fmtCompact.format(r.views))
+      : sortKey === 'sold' ? (r.sold == null ? '—' : '판매 ' + fmtInt.format(r.sold))
+      : sortKey === 'date' ? (r.date ? md(r.date) : '—')
+      : r.gmv == null ? '—' : moneyShort(r.gmv, t.currency);
+    const tip = (r) => [r.creator ? '@' + r.creator : '', r.date ? md(r.date) + ' 게시' : '',
+      'GMV ' + (r.gmv == null ? '—' : money2(r.gmv, t.currency)), '조회 ' + (r.views == null ? '—' : fmtInt.format(r.views)), '판매 ' + (r.sold == null ? '—' : fmtInt.format(r.sold))].filter(Boolean).join(' · ');
     return el('article', { class: 'card ccard', 'aria-label': (t.product || t.key) + ' 콘텐츠', onclick: (e) => { if (!e.target.closest('a, button')) openDetail(); } },
       el('div', { class: 'phead' },
         t.image ? el('img', { class: 'thumb', src: t.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : el('div', { class: 'thumb ph', 'aria-hidden': 'true', text: '▶' }),
         el('div', { style: 'min-width:0' },
-          el('div', {}, t.country ? el('span', { class: 'chip', text: t.country }) : null, el('span', { class: 'pname', text: name })),
-          el('div', { class: 'meta', text: '영상 ' + s.n + '개 · 조회 ' + fmtInt.format(s.views) + ' · GMV ' + money(s.byCur[t.currency] || 0, t.currency) + ' · 판매 ' + fmtInt.format(s.sold) }))),
+          el('div', {}, t.country ? el('span', { class: 'chip', text: t.country }) : null, el('span', { class: 'pname', text: prodName(t) })),
+          el('div', { class: 'meta', text: (cr.label || '') + ' 영상 ' + vids.length + '개' }))),
       el('div', { class: 'cbest' },
-        el('div', { class: 'k', text: '베스트 영상 · GMV순' }),
-        top.length ? el('div', { class: 'cthumbs' }, top.map((r, i) => el('a', { class: 'cthumb', href: r.url, target: '_blank', rel: 'noopener',
-            'aria-label': (t.product || t.key) + ' ' + (i + 1) + '위 영상' + (r.creator ? ' @' + r.creator : '') + ' · ' + videoMetric(r, 'gmv') + ' — 새 창에서 열기' },
-            thumbFor(r, true), el('span', { class: 'no', text: String(i + 1) }), el('span', { class: 'tag', text: r.gmv == null ? '—' : moneyShort(r.gmv, t.currency) }))))
+        el('div', { class: 'k', text: '베스트 영상 · ' + sortLabel }),
+        top.length ? el('div', { class: 'cthumbs' }, top.map((r, i) => el('a', { class: 'cthumb', href: r.url, target: '_blank', rel: 'noopener', title: tip(r),
+            'aria-label': prodName(t) + ' ' + (i + 1) + '위 영상 · ' + tip(r) + ' — 새 창에서 열기' },
+            thumbFor(r, true), el('span', { class: 'no', text: String(i + 1) }), el('span', { class: 'tag', text: tagOf(r) }))))
           : el('div', { class: 'cempty', text: cr.label ? cr.label + '에 게시된 영상 없음' : '영상 없음' })),
       el('button', { class: 'more', type: 'button', onclick: openDetail, 'aria-label': (t.product || t.key) + ' 상세보기' }, '상세보기', svgChevron()));
   };
@@ -2096,18 +2172,30 @@ function drawContent() {
   view.replaceChildren(...[
     el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: '콘텐츠 대시보드' }),
       el('div', { class: 'title-actions' }, sheetLink ? el('a', { class: 'ghost', href: sheetLink, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }) : null, refresh)),
-    el('p', { class: 'page-sub', text: (okSheets.map((x) => x.name).join(' · ') || '연동된 콘텐츠 시트 없음') + ' · 제품 탭 ' + cardTabs.length + '개 · 영상 ' + total + '개 · 불러온 시각 ' + d.generatedAt }),
+    el('p', { class: 'page-sub', text: (okSheets.map((x) => x.name).join(' · ') || '연동된 콘텐츠 시트 없음') + ' · 제품 ' + cardTabs.length + '개 · 영상 ' + fmtInt.format(total) + '개 · 불러온 시각 ' + d.generatedAt }),
     state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
-    periodLine, kpis, ...errs,
+    el('div', { class: 'ctools' },
+      el('div', { class: 'cperiod' }, mNav, el('span', { class: 'meta', text: periodText })),
+      sortSeg('bsort', sortKey, (k) => { state.bestSort = k; drawContent(); })),
+    ...errs,
     el('div', { class: 'section-row' },
-      el('div', { class: 'srow-l' }, el('h2', { text: '베스트 영상' }), el('span', { class: 'meta', text: '모든 제품 · ' + (cr.label || '') }), toggle),
-      open ? sortSeg('bsort', bestKey, (k) => { state.bestSort = k; drawContent(); }) : null),
+      el('div', { class: 'srow-l' }, el('h2', { text: '베스트 영상' }), el('span', { class: 'meta', text: '모든 제품 · ' + sortLabel }), toggle),
+      pager),
     bestBody,
-    el('div', { class: 'section-row' }, el('h2', { text: '제품별 · ' + cardTabs.length + '개' })),
+    el('div', { class: 'section-row' }, el('h2', { text: '제품별' }), el('span', { class: 'meta', text: cardTabs.length + '개 · 카드를 누르면 그 제품 영상 전체' })),
     cardTabs.length ? el('div', { class: 'ccards' }, cardTabs.map(cardOf))
       : el('div', { class: 'empty', text: okSheets.length ? '콘텐츠 시트에 제품 탭이 없습니다.' : '연동된 콘텐츠 시트가 없습니다. 관리자 → 시트 설정에서 추가하세요.' })
   ].filter(Boolean)); // replaceChildren은 null을 글자로 넣으므로 뺌
-  if (state.focusBest) { state.focusBest = false; toggle.focus(); }
+  // 다시 그린 뒤에도 키보드 위치 유지 (끝에 닿아 버튼이 꺼지면 반대쪽 버튼으로)
+  if (state.focusBest) {
+    const f = state.focusBest; state.focusBest = null;
+    if (f === 'toggle') toggle.focus();
+    else {
+      const btns = view.querySelectorAll('.barrow');
+      const want = f === 'prev' ? btns[0] : btns[1];
+      (want && !want.disabled ? want : [...btns].find((b) => !b.disabled))?.focus();
+    }
+  }
   loadThumbs(shown);
 }
 

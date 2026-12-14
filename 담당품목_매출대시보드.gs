@@ -292,8 +292,41 @@ function updateStatus_() {
     collect: readJsonProp_('COLLECT_STATUS') || {},
     login: readJsonProp_('LOGIN_REQUESTS') || {},
     accounts: readJsonProp_('LOGIN_ACCOUNTS') || {},
+    pcs: pcsStatus_(),
     lastPollMinutes: poll ? Math.round((Date.now() - new Date(poll).getTime()) / 60000) : null
   };
+}
+
+// ===== 수집 PC가 여러 대일 때 =====
+// PC마다 이름을 보냄 (collector/sheet-config.json 의 pcName, 없으면 컴퓨터 이름).
+// PCS 속성: { 이름: { lastPoll, collect: {US: 결과}, accounts: {US: 계정} } }
+// 로그인 요청은 'PC이름|US' 키로 그 PC에만 보냄 (이름 없이 보낸 예전 요청 'US' 는 아무 PC나 받음)
+var PC_HIDE_DAYS = 14; // 이만큼 연락 없는 PC는 목록에서 숨김
+function pcName_(v) { return String(v || '').replace(/[|\r\n]/g, ' ').trim().slice(0, 40); }
+function loginKey_(pc, c) { return pc ? pc + '|' + c : c; }
+function touchPc_(pc, fn) {
+  if (!pc) return;
+  var all = readJsonProp_('PCS') || {};
+  var e = all[pc] || (all[pc] = {});
+  e.collect = e.collect || {};
+  e.accounts = e.accounts || {};
+  fn(e);
+  writeJsonProp_('PCS', all);
+}
+function pcsStatus_() {
+  var all = readJsonProp_('PCS') || {}, out = {};
+  Object.keys(all).forEach(function (n) {
+    var e = all[n];
+    var min = e.lastPoll ? Math.round((Date.now() - new Date(e.lastPoll).getTime()) / 60000) : null;
+    if (min == null || min > PC_HIDE_DAYS * 1440) return;
+    out[n] = { lastPollMinutes: min, collect: e.collect || {}, accounts: e.accounts || {} };
+  });
+  return out;
+}
+// id로 로그인 요청 찾기 (키가 'US' 든 'PC|US' 든)
+function loginKeyById_(all, id) {
+  var k = Object.keys(all).filter(function (x) { return all[x] && all[x].id === id; })[0];
+  return k || '';
 }
 
 function isUpdateBusy_(req) {
@@ -324,9 +357,11 @@ function requestUpdate() {
 // '로그인 창 열기' 버튼: 수집 PC가 2분 안에 그 나라 로그인 창을 띄움 (로그인은 PC 앞에서 사람이 직접)
 // mode 'auto' = '사이트에서 로그인' (관리자만): PC가 브라우저에 저장된 비밀번호로 로그인하고, 인증번호는 사이트에서 입력
 var LOGIN_ACTIVE = /^(requested|opened|signing|needCode|codeSent|needPc|updating)$/;
-function requestLogin(country, mode) {
+function requestLogin(country, mode, pc) {
   var me = requireCompany_();
   country = String(country || '').toUpperCase();
+  pc = pcName_(pc);
+  if (pc && !(readJsonProp_('PCS') || {})[pc]) throw new Error('수집 PC 「' + pc + '」를 찾지 못했습니다. 새로고침해 주세요.');
   mode = mode === 'auto' ? 'auto' : 'window';
   if (mode === 'auto' && !isAdmin_(me)) throw new Error('사이트에서 로그인은 관리자만 할 수 있습니다.');
   if (!COUNTRY_INFO[country]) throw new Error('나라를 알 수 없습니다: ' + country);
@@ -334,12 +369,13 @@ function requestLogin(country, mode) {
   if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 눌러 주세요.');
   try {
     var all = readJsonProp_('LOGIN_REQUESTS') || {};
-    var cur = all[country];
+    var key = loginKey_(pc, country);
+    var cur = all[key];
     var active = cur && LOGIN_ACTIVE.test(cur.status) && Date.now() - new Date(cur.at).getTime() < 25 * 60000;
     if (!active) {
-      all[country] = { id: Utilities.getUuid(), at: new Date().toISOString(), by: me, status: 'requested', mode: mode };
+      all[key] = { id: Utilities.getUuid(), at: new Date().toISOString(), by: me, status: 'requested', mode: mode, country: country, pc: pc };
       writeJsonProp_('LOGIN_REQUESTS', all);
-      log_('정보', '로그인', me + ' — ' + COUNTRY_INFO[country].label + '(' + COUNTRY_INFO[country].browser + ') ' +
+      log_('정보', '로그인', me + ' — ' + (pc ? pc + ' · ' : '') + COUNTRY_INFO[country].label + '(' + COUNTRY_INFO[country].browser + ') ' +
         (mode === 'auto' ? '사이트에서 로그인 요청' : '로그인 창 열기 요청'));
     }
   } finally {
@@ -360,11 +396,18 @@ function saveRunReport_(b) {
   Object.keys(b.regions || {}).forEach(function (c) {
     if (!COUNTRY_INFO[c]) return;
     var r = b.regions[c];
-    if (r.account) saveAccount_(c, r.account);
+    if (r.account) saveAccount_(c, r.account, b.pc);
     status[c] = { at: at, ok: !!r.ok, through: r.through || (status[c] && status[c].through) || '', error: r.ok ? '' : String(r.error || '').slice(0, 300),
-                  lastOkAt: r.ok ? at : (status[c] && status[c].lastOkAt) || '' };
+                  lastOkAt: r.ok ? at : (status[c] && status[c].lastOkAt) || '', pc: b.pc || '' };
   });
   writeJsonProp_('COLLECT_STATUS', status);
+  touchPc_(b.pc, function (e) {
+    Object.keys(b.regions || {}).forEach(function (c) {
+      if (!COUNTRY_INFO[c]) return;
+      var r = b.regions[c], old = e.collect[c] || {};
+      e.collect[c] = { at: at, ok: !!r.ok, through: r.through || old.through || '', error: r.ok ? '' : String(r.error || '').slice(0, 300), lastOkAt: r.ok ? at : old.lastOkAt || '' };
+    });
+  });
   var req = readJsonProp_('UPDATE_REQUEST');
   if (req && b.id && req.id === b.id) {
     req.status = 'done';
@@ -388,17 +431,24 @@ function doPost(e) {
       log_('경고', '수집', '토큰이 맞지 않는 요청을 거절했습니다.');
       return json_({ ok: false, error: '토큰이 맞지 않습니다.' });
     }
+    var pc = pcName_(body.pc);
+    body.pc = pc;
     if (body.action === 'products') {
       return json_({ ok: true, products: products_().map(function (p) { return { pid: p.pid, country: p.country }; }) });
     }
     if (body.action === 'pending') {
       PropertiesService.getScriptProperties().setProperty('LAST_POLL', new Date().toISOString());
+      if (pc) {
+        var lockP = LockService.getScriptLock();
+        if (lockP.tryLock(5000)) { try { touchPc_(pc, function (e) { e.lastPoll = new Date().toISOString(); }); } finally { lockP.releaseLock(); } }
+      }
       try { syncTriggerHours_(); } catch (err) { log_('경고', '시스템', '자동 점검 시각 변경 실패: ' + err); }
       var req = readJsonProp_('UPDATE_REQUEST');
       var offer = req && req.status !== 'done' && (req.status === 'requested' || !isUpdateBusy_(req)) ? req : null;
       var lr = readJsonProp_('LOGIN_REQUESTS') || {};
-      var logins = Object.keys(lr).filter(function (c) { return lr[c].status === 'requested'; })
-        .map(function (c) { return { country: c, id: lr[c].id, by: lr[c].by, mode: lr[c].mode || 'window' }; });
+      // 이 PC에 보낸 요청 + PC를 정하지 않은 예전 요청
+      var logins = Object.keys(lr).filter(function (k) { return lr[k].status === 'requested' && (!lr[k].pc || lr[k].pc === pc); })
+        .map(function (k) { return { country: lr[k].country || k, id: lr[k].id, by: lr[k].by, mode: lr[k].mode || 'window' }; });
       var thumbWant = (readJsonProp_('THUMB_WANT') || []).slice(0, 60);
       return json_({ ok: true, days: NEW_PRODUCT_DAYS, update: offer, logins: logins, thumbs: thumbWant, pending: allProducts_().filter(function (p) { return p.status === STATUS.PENDING; })
         .map(function (p) { return { pid: p.pid, country: p.country, name: p.name }; }) });
@@ -413,11 +463,12 @@ function doPost(e) {
       if (!lockL.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
       try {
         var lm = readJsonProp_('LOGIN_REQUESTS') || {};
-        var e0 = lm[body.country];
-        if (body.account) saveAccount_(body.country, body.account);
+        var lkey = loginKeyById_(lm, body.id) || body.country;
+        var e0 = lm[lkey];
+        if (body.account) saveAccount_(body.country, body.account, pc);
         if (e0 && e0.id === body.id) {
           // 지금 진행 중인 요청의 화면만 저장 (예전 로그인 창이 보낸 화면은 무시)
-          var saved = body.shot ? saveLoginShot_(body.country, String(body.shot)) : false;
+          var saved = body.shot ? saveLoginShot_(lkey, String(body.shot)) : false;
           // 화면 캡처만 보낸 경우(status 없음)는 상태를 바꾸지 않음
           if (!body.status) {
             if (saved) { e0.shotAt = new Date().toISOString(); writeJsonProp_('LOGIN_REQUESTS', lm); }
@@ -1664,7 +1715,7 @@ function submitLoginCode(country, id, code) {
   if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.');
   try {
     var all = readJsonProp_('LOGIN_REQUESTS') || {};
-    var cur = all[country];
+    var cur = all[loginKeyById_(all, id)];
     if (!cur || cur.id !== id || cur.status !== 'needCode') throw new Error('지금은 인증번호를 받을 수 있는 상태가 아닙니다. 새로고침해 주세요.');
     CacheService.getScriptCache().put('LOGIN_CODE_' + id, code, 600);
     cur.status = 'codeSent';
@@ -1678,9 +1729,10 @@ function submitLoginCode(country, id, code) {
   return updateStatus_();
 }
 
-// 로그인 중인 수집 PC 화면 (상태가 바뀔 때마다 PC가 보내는 작은 캡처)
+// 로그인 중인 수집 PC 화면 (상태가 바뀔 때마다 PC가 보내는 작은 캡처). key = 'US' 또는 'PC이름|US'
 function getLoginShot(country) {
   requireAdmin_();
+  country = String(country || '').slice(0, 60);
   var c = CacheService.getScriptCache();
   var meta = c.get('LOGIN_SHOT_' + country);
   if (!meta) return null;
@@ -1712,13 +1764,14 @@ function saveLoginShot_(country, b64) {
 }
 
 // 수집 PC에 로그인된 TikTok 계정: { id: 이메일 @ 앞부분, name: 이름 } 을 나라별로 저장
-function saveAccount_(country, acc) {
+function saveAccount_(country, acc, pc) {
   if (!acc || !COUNTRY_INFO[country]) return;
   var id = String(acc.id || '').slice(0, 64), name = String(acc.name || '').slice(0, 40);
   if (!id && !name) return;
   var all = readJsonProp_('LOGIN_ACCOUNTS') || {};
   all[country] = { id: id, name: name, at: new Date().toISOString() };
   writeJsonProp_('LOGIN_ACCOUNTS', all);
+  touchPc_(pc, function (e) { e.accounts[country] = all[country]; });
 }
 
 function alertRecipients_() {

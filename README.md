@@ -61,9 +61,10 @@
    `node_modules` 폴더가 생기면 됩니다.
 
 3. **시트 연결 정보 넣기**
-   `collector\sheet-config.example.json`을 복사해 이름을 `sheet-config.json`으로 바꾸고, 안의 두 값을 채웁니다.
+   `collector\sheet-config.example.json`을 복사해 이름을 `sheet-config.json`으로 바꾸고, 안의 값을 채웁니다.
    - `url`: Apps Script 편집기 `배포 → 배포 관리 → "매출 수집"`의 웹 앱 URL
    - `token`: 시트 메뉴 `매출 대시보드 → ④ 수집 연결 정보 보기`의 토큰
+   - `pcName` (선택): 사이트 관리자 「수집 PC 로그인」에 보일 이 PC 이름 (예: `서린 PC`). 비워 두면 컴퓨터 이름이 보입니다. 수집 PC가 여러 대면 PC마다 다르게 적어 주세요.
 
    > 이 파일은 시트에 데이터를 쓸 수 있는 열쇠입니다. 메신저 단체방·메일 본문에 올리지 말고, 필요한 사람에게만 따로 전달하세요.
 
