@@ -2137,18 +2137,26 @@ function readInviteRows_(ref) {
 }
 
 var addDay_ = function (d, n) { return new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); };
+// 운영현황 줄 날짜(월요일)는 그 8일 전 일요일 ~ 2일 전 토요일 7일치를 셈. 예: 12/14 줄 = 12/6(일) ~ 12/12(토)
+var OPS_LAG_DAYS = 8;
+function opsRowOf_(day) {   // 그 날짜가 들어가는 줄 날짜
+  var t = Date.parse(day + 'T00:00:00Z');
+  return new Date(t + (OPS_LAG_DAYS - new Date(t).getUTCDay()) * 86400000).toISOString().slice(0, 10);
+}
+function opsRange_(row) { return { from: addDay_(row, -OPS_LAG_DAYS), to: addDay_(row, -2) }; }
 // 주(월요일 시작)별 초대 집계: { 주시작일: { total(누적), accepted(누적), newInv, newAcc, posts } } — 첫 초대 주 ~ 이번 주
 function inviteWeeks_(rows, today) {
   var out = {};
   if (!rows.length) return out;
   var first = rows.reduce(function (m, x) { return x.day < m ? x.day : m; }, rows[0].day);
-  var end = weekOf_(today);
-  for (var w = weekOf_(first), k = 0; w <= end && k < 300; w = addDay_(w, 7), k++) {
-    var we = addDay_(w, 6), o = { total: 0, accepted: 0, newInv: 0, newAcc: 0, posts: 0 };
+  // 줄 날짜 w = 운영현황 줄(월요일). 그 줄의 7일(w-8 ~ w-2) 끝까지 누적, 7일 안은 신규
+  var end = opsRowOf_(today);
+  for (var w = opsRowOf_(first), k = 0; w <= end && k < 300; w = addDay_(w, 7), k++) {
+    var r = opsRange_(w), ws = r.from, we = r.to, o = { total: 0, accepted: 0, newInv: 0, newAcc: 0, posts: 0 };
     rows.forEach(function (x) {
-      if (x.day <= we) { o.total++; if (x.day >= w) o.newInv++; }
-      if (x.accepted && x.accDay <= we) { o.accepted++; if (x.accDay >= w) o.newAcc++; }
-      if (x.post && x.post >= w && x.post <= we) o.posts++;
+      if (x.day <= we) { o.total++; if (x.day >= ws) o.newInv++; }
+      if (x.accepted && x.accDay <= we) { o.accepted++; if (x.accDay >= ws) o.newAcc++; }
+      if (x.post && x.post >= ws && x.post <= we) o.posts++;
     });
     out[w] = o;
   }
@@ -2777,7 +2785,7 @@ function weeklyPosts_() {
       var pid = v.pid || t.pid, day = v.date;
       if (!pid || !/^\d{4}-\d{2}-\d{2}$/.test(day || '')) return;
       var m = out[pid] = out[pid] || {};
-      var wk = weekOf_(day);
+      var wk = opsRowOf_(day);
       m[wk] = (m[wk] || 0) + 1;
     });
   });
@@ -2791,21 +2799,21 @@ function weeklyGmv_() {
   raw.getRange(2, 1, raw.getLastRow() - 1, 8).getValues().forEach(function (r) {
     var day = dayKey_(r[0], tz);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || typeof r[7] !== 'number') return;
-    var pid = String(r[3]), wk = weekOf_(day);
+    var pid = String(r[3]), wk = opsRowOf_(day);
     var m = out[pid] = out[pid] || {};
     m[wk] = (m[wk] || 0) + r[7];
   });
   return out;
 }
 
-// 블록 하나 채우기: 주 시작일 + 주간 매출 + (초대장 탭이 있으면) 총 초대수·수락수·수락률·신규 초대·신규 수락·콘텐츠 게시 수.
+// 블록 하나 채우기: 줄 날짜(월요일, 그 8일 전 일요일 ~ 2일 전 토요일 집계) + 주간 매출 + (초대장 탭이 있으면) 총 초대수·수락수·수락률·신규 초대·신규 수락·콘텐츠 게시 수.
 // 비어 있거나 지난번에 이 스크립트가 쓴 값과 같은 칸만 고침(팀이 직접 쓴 값·수식 칸은 그대로)
 function opsFillBlock_(o, b, p, gmv, tz, res, inv, posts) {
   var t = o.track;
   gmv = gmv || {};
   inv = inv || {};
   var cutoff = Utilities.formatDate(new Date(Date.now() - OPS_KEEP_WEEKS * 7 * 86400000), tz, 'yyyy-MM-dd');
-  var thisWeek = weekOf_(Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'));
+  var thisWeek = opsRowOf_(Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'));
   var seen = {};
   Object.keys(gmv).concat(Object.keys(inv), Object.keys(posts || {})).forEach(function (w) { if (w >= cutoff && w <= thisWeek) seen[w] = true; });
   var weeks = Object.keys(seen).sort();

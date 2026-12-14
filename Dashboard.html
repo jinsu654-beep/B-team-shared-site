@@ -1829,9 +1829,9 @@ function invWeeklyBox(p) {
   return el('section', { class: 'card', 'aria-label': '초대장 추이' },
     el('div', { class: 'toolbar' }, el('p', { class: 'meta', style: 'margin:0;flex:1 1 320px', text: note }), go),
     el('div', { class: 'table-wrap' }, el('table', { class: 'itable' },
-      el('thead', {}, el('tr', {}, ['주 시작일', '총 초대', '수락', '수락률', '신규 초대', '신규 수락'].map((h) => el('th', { scope: 'col', text: h })))),
+      el('thead', {}, el('tr', {}, ['주 (집계 기간)', '총 초대', '수락', '수락률', '신규 초대', '신규 수락'].map((h) => el('th', { scope: 'col', text: h })))),
       el('tbody', {}, rows.map(({ w, ni, na }) => el('tr', {},
-        el('td', { text: w.week }), el('td', { text: fmtInt.format(w.total) }), el('td', { text: fmtInt.format(w.accepted) }),
+        el('td', { text: /^\d{4}-\d{2}-\d{2}$/.test(w.week) ? w.week + ' (' + addDays(w.week, -8).slice(5).replace('-', '/') + '~' + addDays(w.week, -2).slice(5).replace('-', '/') + ')' : w.week }), el('td', { text: fmtInt.format(w.total) }), el('td', { text: fmtInt.format(w.accepted) }),
         el('td', { text: pctText(w.accepted, w.total) }), el('td', { text: fmtMaybe(ni) }), el('td', { text: fmtMaybe(na) })))))));
 }
 
