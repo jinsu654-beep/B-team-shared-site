@@ -2,6 +2,7 @@
 //
 //   node collector/invitations.mjs --keyword 3DCC --product "다크아 3종" --sheet <spreadsheetId> --gid <gid>
 //   options: --region US (default)   --no-push (save files only)   --append (write below existing rows)
+//            --replace (clear the tab's old rows first — only when every old row is a <keyword> invitation)
 //
 // 1. Opens the country's signed-in Chrome profile (로그인_미국.cmd) without a window, searches the
 //    invitation list for the keyword and reads every matching invitation's
@@ -32,10 +33,11 @@ const SHEET = opt("sheet");
 const GID = opt("gid");
 const PUSH = !flag("no-push");
 const APPEND = flag("append");
+const REPLACE = flag("replace");
 const HEADER = ["담당자", "요청일", "마감일", "캠페인 명", "제품 구분", "크리에이터명", "GMV", "등급", "수락여부", "특이사항"];
 const r = REGIONS[KEY];
 if (!r || !KEYWORD || (PUSH && (!SHEET || !GID))) {
-  console.error('사용법: node collector/invitations.mjs --keyword 3DCC --product "다크아 3종" --sheet <시트ID> --gid <탭gid> [--region US] [--no-push] [--append]');
+  console.error('사용법: node collector/invitations.mjs --keyword 3DCC --product "다크아 3종" --sheet <시트ID> --gid <탭gid> [--region US] [--no-push] [--append | --replace]');
   process.exit(2);
 }
 const GOOGLE_PROFILE = path.join(PROFILE_ROOT, "google-chrome"); // same path as collector/login-google.mjs
@@ -50,17 +52,6 @@ const listUrl = `${r.origin}/affiliate/collaboration/target-invitation?shop_regi
 const detailUrl = (id) => `${r.origin}/affiliate/collaboration/target-invitation/detail?invitation_id=${id}&enter_from=target_invitation_list&shop_region=${r.shopRegion}&shop_id=${r.sellerId}`;
 
 // in-page helpers (run with page.evaluate)
-const READ_LIST = () => {
-  const rows = [...document.querySelectorAll("tbody tr.core-table-tr")];
-  const out = rows.map((tr) => {
-    const k = Object.keys(tr).find((x) => x.startsWith("__reactFiber"));
-    let f = tr[k], rec = null;
-    for (let i = 0; !rec && f && i < 8; i++) { if (f.memoizedProps?.record) rec = f.memoizedProps.record; f = f.return; }
-    return rec ? { name: rec.name, id: String(rec.id), invited: rec.creator_cnt, accepted: rec.creator_added_cnt } : null;
-  }).filter(Boolean);
-  const next = [...document.querySelectorAll(".core-pagination-item-next")].find((n) => n.offsetParent);
-  return { out, hasNext: !!next && !next.className.includes("disabled") };
-};
 const READ_TABLE = () => {
   const rows = [...document.querySelectorAll("tbody tr.core-table-tr")].filter((tr) => tr.offsetParent);
   const names = rows.map((tr) => tr.querySelector(".pulse-overflow-text")?.textContent.trim() || null);
@@ -139,6 +130,17 @@ async function collectInvitations() {
   const context = await openProfile(r);
   try {
     const page = context.pages()[0] ?? (await context.newPage());
+    // The invitation list is read through the page's own list API (invitation_group/search), 50 per page
+    // (the largest size it accepts). Clicking through the on-screen pages skipped and repeated rows, so
+    // page 1's search_id is passed on to keep the order fixed, and the list is read again (up to 4 passes)
+    // until the unique invitations reach the total.
+    let seen = null; // first list request: URL without its signature params (the page's fetch signs it again) + body
+    page.on("request", (q) => {
+      const body = q.postData() || "";
+      if (!seen && q.url().includes("/invitation_group/search") && q.method() === "POST" && JSON.parse(body || "{}").search_params?.query_items?.some((x) => x.key === KEYWORD)) {
+        seen = { url: q.url().replace(/([?&])(msToken|X-Bogus|X-Gnarly|_signature)=[^&]*/g, "$1").replace(/&{2,}/g, "&").replace(/[?&]$/, ""), body };
+      }
+    });
     await page.goto(listUrl, { waitUntil: "domcontentloaded", timeout: 90_000 });
     await page.waitForTimeout(5000);
     if (!(await signedIn(page, r))) throw new Error(`${r.label} 로그인이 필요합니다. 로그인_${r.label}.cmd 를 실행해 다시 로그인하세요.`);
@@ -146,17 +148,36 @@ async function collectInvitations() {
     await search.waitFor({ timeout: 45_000 });
     await search.fill(KEYWORD);
     await search.press("Enter");
-    await page.waitForTimeout(4000);
-    const list = [];
-    for (let p = 0; p < 30; p++) {
-      const l = await page.evaluate(READ_LIST);
-      list.push(...l.out);
-      if (!l.hasNext) break;
-      const first = l.out[0]?.id;
-      await page.evaluate(CLICK_NEXT);
-      for (let i = 0; i < 20; i++) { await page.waitForTimeout(500); if ((await page.evaluate(READ_LIST)).out[0]?.id !== first) break; }
+    for (let i = 0; i < 40 && !seen; i++) await page.waitForTimeout(500);
+    if (!seen) throw new Error("초대장 목록 요청을 찾지 못했습니다. 다시 실행하세요.");
+    const fetchPage = (cur, searchId) => page.evaluate(async ({ url, body, cur, searchId }) => {
+      const b = JSON.parse(body);
+      b.page_size = 50; b.cur_page = cur;
+      if (searchId) b.search_id = searchId;
+      const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b), credentials: "include" });
+      const j = await res.json();
+      const d = j.data || {};
+      return { code: j.code, total: d.total || 0, searchId: d.search_id, hasMore: !!d.has_more,
+        out: (d.invitation_list || []).map((x) => ({ name: x.name, id: String(x.id), invited: x.creator_cnt, accepted: x.creator_added_cnt })) };
+    }, { url: seen.url, body: seen.body, cur, searchId });
+    const byId = new Map();
+    let total = 0;
+    for (let pass = 1; pass <= 4; pass++) {
+      let searchId = null;
+      for (let cur = 1; cur <= 40; cur++) {
+        const l = await fetchPage(cur, searchId);
+        if (l.code !== 0) throw new Error(`초대장 목록 API 오류 (code ${l.code})`);
+        total = l.total || total;
+        searchId = searchId || l.searchId;
+        l.out.forEach((x) => byId.set(x.id, x));
+        if (!l.hasMore || !l.out.length) break;
+        await page.waitForTimeout(400);
+      }
+      log(`목록 읽기 ${pass}회차: ${byId.size}/${total}개`);
+      if (total && byId.size >= total) break;
     }
-    const found = list.filter((x) => x.name.toUpperCase().includes(KEYWORD.toUpperCase()));
+    if (!total || byId.size < total) throw new Error(`초대장 목록을 다 읽지 못했습니다 (${byId.size}/${total}). 다시 실행하세요.`);
+    const found = [...byId.values()].filter((x) => x.name.toUpperCase().includes(KEYWORD.toUpperCase()));
     log(`'${KEYWORD}' 초대장 ${found.length}개`);
     const results = [];
     for (const item of found) {
@@ -176,12 +197,16 @@ async function collectInvitations() {
 function buildRows(results) {
   const groups = [];
   for (const x of results) {
-    const parts = x.name.split("_");
+    const parts = x.name.split("_").filter(Boolean); // "PJH_DCC_0919_" ends with "_"
     const owner = parts[0];
     const dateTok = parts.find((p) => /^\d{4}$/.test(p)) || "";
-    const year = new Date().getFullYear();
+    // request date has no year: this year, or last year if MMDD is still ahead of today (e.g. 1203 seen in January)
+    const now = new Date();
+    const year = dateTok && dateTok > `${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}` ? now.getFullYear() - 1 : now.getFullYear();
     const req = dateTok ? `${year}-${dateTok.slice(0, 2)}-${dateTok.slice(2)}` : "";
-    const [vm, vd, vy] = (x.validUntil || "").split("/");
+    // Valid until: the US shop shows MM/DD/YYYY, the UK and DE shops DD/MM/YYYY
+    const v = (x.validUntil || "").split("/");
+    const [vm, vd, vy] = KEY === "US" ? v : [v[1], v[0], v[2]];
     const due = vy ? `${vy}-${vm}-${vd}` : "";
     const last = parts[parts.length - 1];
     const suffix = /^\d{1,2}$/.test(last) && last !== dateTok ? Number(last) : 0;
@@ -191,9 +216,10 @@ function buildRows(results) {
     for (let i = 0; i < x.invited.blank; i++) recs.push([owner, req, due, x.name, PRODUCT, "", "", "", i < x.accepted.blank ? "Y" : "", "크리에이터 정보 없음(탈퇴/비공개 추정)"]);
     for (const a of acc) if (!x.invited.names.includes(a)) recs.push([owner, req, due, x.name, PRODUCT, a, "", "", "Y", "초대 목록에 없음"]);
     if (!x.ok) recs.forEach((rec) => { rec[9] = rec[9] || "인원 수 불일치 — 확인 필요"; });
-    groups.push({ key: [req, [owner, ...words].join("_"), suffix], recs });
+    groups.push({ key: [req, [owner, ...words].join("_"), suffix, x.id], recs });
   }
-  groups.sort((a, b) => a.key[0].localeCompare(b.key[0]) || a.key[1].localeCompare(b.key[1]) || a.key[2] - b.key[2]);
+  // same name and number (e.g. many "PJH_DCC_0919_") keep a fixed order by invitation id
+  groups.sort((a, b) => a.key[0].localeCompare(b.key[0]) || a.key[1].localeCompare(b.key[1]) || a.key[2] - b.key[2] || a.key[3].localeCompare(b.key[3]));
   return groups.flatMap((g) => g.recs);
 }
 
@@ -221,7 +247,24 @@ async function pushToSheet(rows) {
     const tabName = await page.evaluate(() => document.querySelector(".docs-sheet-active-tab .docs-sheet-tab-name")?.textContent);
     const before = (await readTab2D(page)).filter((c) => c.some((v) => v.trim()));
     if (before[0]?.slice(0, 6).join("|") !== HEADER.slice(0, 6).join("|")) throw new Error(`'${tabName}' 탭 머리글이 양식과 다릅니다: ${before[0]?.join(", ")}`);
-    if (before.length > 1 && !APPEND) throw new Error(`'${tabName}' 탭에 이미 ${before.length - 1}행이 있습니다. 비운 뒤 다시 실행하거나 --append 를 붙이세요.`);
+    if (before.length > 1 && REPLACE) {
+      // only clear rows this script wrote: every old row's 캠페인 명 (D) must contain the keyword
+      const foreign = before.slice(1).filter((c) => !(c[3] || "").toUpperCase().includes(KEYWORD.toUpperCase()));
+      if (foreign.length) throw new Error(`'${tabName}' 탭에 '${KEYWORD}' 초대장이 아닌 행 ${foreign.length}개가 있어 지우지 않았습니다 (예: ${foreign[0].slice(0, 4).join(" / ")})`);
+      log(`'${tabName}' 탭의 기존 ${before.length - 1}행을 지우고 다시 씀`);
+      await page.locator("#t-name-box").click();
+      await page.keyboard.press("Control+A");
+      await page.keyboard.type(`A2:J${before.length}`);
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(1500);
+      await page.keyboard.press("Delete");
+      for (let i = 0; i < 40; i++) {
+        await page.waitForTimeout(3000);
+        if ((await readTab2D(page)).filter((c) => c.some((v) => v.trim())).length === 1) break;
+        if (i === 39) throw new Error("기존 행이 지워지지 않았습니다 — 시트를 확인하세요");
+      }
+      before.length = 1;
+    } else if (before.length > 1 && !APPEND) throw new Error(`'${tabName}' 탭에 이미 ${before.length - 1}행이 있습니다. 비운 뒤 다시 실행하거나 --replace / --append 를 붙이세요.`);
     const startRow = before.length + 1;
     log(`'${tabName}' 탭 A${startRow}부터 ${rows.length}행 붙여넣기`);
     await page.locator("#t-name-box").click();
@@ -229,11 +272,17 @@ async function pushToSheet(rows) {
     await page.keyboard.type(`A${startRow}`);
     await page.keyboard.press("Enter");
     await page.waitForTimeout(800);
-    await page.evaluate((t) => navigator.clipboard.writeText(t), rows.map((x) => x.join("\t")).join("\n"));
-    await page.keyboard.press("Control+V");
+    // hand the rows to the sheet as a paste event: the Windows clipboard can be locked by other apps
+    await page.evaluate((t) => {
+      let el = document.activeElement;
+      if (el && el.tagName === "IFRAME") el = el.contentDocument.activeElement || el.contentDocument.body;
+      const dt = new DataTransfer();
+      dt.setData("text/plain", t);
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, rows.map((x) => x.join("\t")).join("\n"));
     // wait until the tab reads back with all rows
     let after = [];
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 80; i++) { // large pastes (10k+ rows) take a while to save
       await page.waitForTimeout(3000);
       after = (await readTab2D(page)).filter((c) => c.some((v) => v.trim()));
       if (after.length >= before.length + rows.length) break;
