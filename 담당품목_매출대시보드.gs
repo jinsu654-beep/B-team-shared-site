@@ -1221,7 +1221,7 @@ function getAdminData() {
   var fmt = function (d) { return d instanceof Date ? Utilities.formatDate(d, tz, 'yyyy-MM-dd HH:mm') : String(d || ''); };
   var links = productLinks_();
   var inv = {};
-  inviteLinks_().forEach(function (l) { inv[l.pid] = 'https://docs.google.com/spreadsheets/d/' + l.invites.id + '/edit#gid=' + l.invites.gid; });
+  inviteLinks_().forEach(function (l) { if (l.invites) inv[l.pid] = 'https://docs.google.com/spreadsheets/d/' + l.invites.id + '/edit#gid=' + l.invites.gid; });
   return {
     me: me,
     owner: ownerEmail_(),
@@ -2063,10 +2063,10 @@ function inviteLinks_() {
   allProducts_().forEach(function (p) {
     if (p.status === STATUS.REMOVED) return;
     var m = manual[p.pid], s = slots[p.pid];
-    var inv = p.sheet && p.sheet.id && p.sheet.gid != null ? { id: p.sheet.id, gid: Number(p.sheet.gid) } : m && m.invites;
-    if (!inv) return;
+    var inv = p.sheet && p.sheet.id && p.sheet.gid != null ? { id: p.sheet.id, gid: Number(p.sheet.gid) } : m ? m.invites : null;
     var weekly = s && s.slot ? { id: ref.id, gid: ref.gid, slot: s.slot, match: '' } : m ? m.weekly : null;
-    out.push({ pid: p.pid, weekly: weekly, invites: inv });
+    if (!inv && !weekly) return;
+    out.push({ pid: p.pid, weekly: weekly, invites: inv || null });
   });
   return out;
 }
@@ -2143,16 +2143,25 @@ function dayCell_(v, tz) {
 }
 
 // 주간 트래킹 블록: 제목 줄(match 글자 포함) → 그 아래 머리글 줄('총 초대수') → 날짜가 있는 줄들 (다음 블록 머리글에서 멈춤)
-function readWeekly_(w) {
+// 한 번 실행하는 동안 같은 주간 트래킹 탭은 한 번만 읽음 (제품마다 같은 운영현황 탭)
+var _weeklyTabs = {};
+function weeklyTab_(w) {
+  var key = w.id + '#' + w.gid;
+  if (_weeklyTabs[key]) return _weeklyTabs[key];
   var t = openTab_(w, '주간 트래킹');
-  var tz = t.ss.getSpreadsheetTimeZone();
   var last = t.sh.getLastRow();
   if (last < 2) throw new Error('주간 트래킹 탭이 비어 있습니다.');
-  var vals = t.sh.getRange(1, 1, last, Math.min(Math.max(t.sh.getLastColumn(), 1), 20)).getValues();
+  return (_weeklyTabs[key] = { t: t, tz: t.ss.getSpreadsheetTimeZone(), last: last,
+    vals: t.sh.getRange(1, 1, last, Math.min(Math.max(t.sh.getLastColumn(), 1), 20)).getValues(), blocks: null });
+}
+function readWeekly_(w) {
+  var wt = weeklyTab_(w);
+  var t = wt.t, tz = wt.tz, vals = wt.vals;
   var r0 = -1;
   if (w.slot) {
     // 자동 연동: 운영현황 담당배정 슬롯 번호로 블록을 찾음
-    var blk = opsBlocks_(t.sh).blocks.filter(function (b) { return b.slot === Number(w.slot); })[0];
+    wt.blocks = wt.blocks || opsBlocks_(t.sh).blocks;
+    var blk = wt.blocks.filter(function (b) { return b.slot === Number(w.slot); })[0];
     if (!blk) throw new Error('운영현황 「' + t.sh.getName() + '」에서 이 제품 블록을 찾지 못했습니다. 관리자 → 지금 맞추기를 눌러 주세요.');
     r0 = blk.title - 1;
   } else {
@@ -2240,7 +2249,8 @@ function inviteSummaries_() {
         // 운영현황 블록(팀이 보는 숫자)이 있으면 그것, 없거나 비었으면 초대장 탭에서 바로 셈
         var w = null, werr = '';
         if (l.weekly) { try { w = readWeekly_(l.weekly); } catch (e) { werr = errMsg_(e); } }
-        if (w && w.weeks.length) return { weeks: w.weeks, title: w.title };
+        if (w && w.weeks.length) return { weeks: w.weeks, title: w.title, tab: !!l.invites };
+        if (!l.invites) { if (werr) throw new Error(werr); return { weeks: [], title: '', tab: false }; }
         var today = Utilities.formatDate(new Date(), ss_().getSpreadsheetTimeZone(), 'yyyy-MM-dd');
         var iw = inviteWeeks_(readInviteRows_(l.invites), today);
         var weeks = Object.keys(iw).sort().map(function (k) {
@@ -2248,7 +2258,7 @@ function inviteSummaries_() {
           return { week: k, total: o.total, accepted: o.accepted, newInv: o.newInv, newAcc: o.newAcc };
         });
         if (!weeks.length && werr) throw new Error(werr);
-        return { weeks: weeks, title: '초대장 탭 집계' };
+        return { weeks: weeks, title: '초대장 탭 집계', tab: true };
       });
     } catch (e) {
       out[l.pid] = { error: String(e && e.message ? e.message : e) };
@@ -2262,7 +2272,7 @@ function getInviteDetail(pid, fresh) {
   requireCompany_();
   pid = String(pid || '');
   var l = inviteLinks_().filter(function (x) { return x.pid === pid; })[0];
-  if (!l) return null;
+  if (!l || !l.invites) return null;
   if (fresh) clearInviteCache_(pid);
   var d = cachedJson_('INV_C_' + pid, INVITE_CACHE_SEC, function () { return readCampaigns_(l.invites); });
   return {
@@ -2278,7 +2288,7 @@ function getInviteDetail(pid, fresh) {
 function saveInviteMemo(pid, key, text) {
   var me = requireCompany_();
   pid = String(pid || ''); key = String(key || '').slice(0, 200);
-  if (!inviteLinks_().some(function (x) { return x.pid === pid; })) throw new Error('초대장이 연동되지 않은 제품입니다.');
+  if (!inviteLinks_().some(function (x) { return x.pid === pid && x.invites; })) throw new Error('초대장이 연동되지 않은 제품입니다.');
   if (!key) throw new Error('캠페인을 찾지 못했습니다. 새로고침해 주세요.');
   text = String(text || '').trim().slice(0, 300);
   var lock = LockService.getScriptLock();
@@ -2827,6 +2837,71 @@ function syncContentTabs_(products, res) {
   if (made) CacheService.getScriptCache().remove(CONTENT_CACHE_KEY);
 }
 
+// 초대장 탭 자동 찾기: 운영현황 「담당배정」 H열 '운영 시트'(제품 시트 링크) → 그 시트에서 나라에 맞는 '초대' 탭.
+// 제품 목록에 초대장 탭이 아직 없고, 예전 수동 연동도 없는 제품만. 1행에 '요청일' 머리글이 있는 탭 하나로 정해질 때만 연결
+var OPS_COL_SHEET = 8; // 담당배정 H열 '운영 시트'
+function discoverInviteTabs_(o, products, map, res) {
+  var manual = {};
+  manualInviteLinks_().forEach(function (l) { if (l && l.pid) manual[l.pid] = true; });
+  var todo = products.filter(function (p) { return map[p.pid] && !p.sheet && !manual[p.pid]; });
+  if (!todo.length) return;
+  var last = o.assign.getLastRow();
+  var rng = o.assign.getRange(1, OPS_COL_SHEET, last, 1);
+  var rich = rng.getRichTextValues(), forms = rng.getFormulas();
+  var linkAt = function (row) {
+    var r = rich[row - 1] && rich[row - 1][0], url = '';
+    if (r) {
+      url = r.getLinkUrl() || '';
+      if (!url) r.getRuns().some(function (x) { url = x.getLinkUrl() || ''; return !!url; });
+    }
+    if (!url) { var m = String(forms[row - 1][0] || '').match(/HYPERLINK\(\s*"([^"]+)"/i); if (m) url = m[1]; }
+    return sheetIdFrom_(url);
+  };
+  var opened = {};
+  var tabsOf = function (id) {
+    if (!(id in opened)) {
+      try {
+        var ss = SpreadsheetApp.openById(id);
+        opened[id] = { ss: ss, tabs: ss.getSheets().filter(function (sh) { return /초대/.test(sh.getName()); }) };
+      } catch (e) { opened[id] = null; }
+    }
+    return opened[id];
+  };
+  var hasHead = function (sh) {
+    var w = Math.min(Math.max(sh.getLastColumn(), 1), 30);
+    return sh.getRange(1, 1, 1, w).getValues()[0].some(function (h) { return /요청일/.test(normText_(h)); });
+  };
+  todo.forEach(function (p) {
+    var id = linkAt(map[p.pid].slot);
+    if (!id) return;
+    var s = tabsOf(id);
+    if (!s) { res.missing.push(label_(p) + ' (운영 시트를 열 수 없음)'); return; }
+    var c = p.country, kr = COUNTRY_INFO[c].label;
+    var want = function (sh) { var n = sh.getName().toUpperCase(); return n.indexOf(c) >= 0 || n.indexOf(kr) >= 0; };
+    var cand = s.tabs.filter(want);
+    if (!cand.length && s.tabs.length === 1) cand = s.tabs; // 나라별로 따로 만든 제품 시트
+    if (cand.length > 1) {
+      // 여러 개면 제품 이름 낱말이 들어간 탭
+      var words = String(p.name).replace(/\((미국|영국|독일)\)/g, ' ').split(/[\s()\/&,·]+/).filter(function (x) { return x.length >= 2; });
+      var named = cand.filter(function (sh) { return words.some(function (wd) { return sh.getName().indexOf(wd) >= 0; }); });
+      if (named.length) cand = named;
+    }
+    cand = cand.filter(hasHead);
+    if (cand.length !== 1) {
+      if (cand.length > 1) res.missing.push(label_(p) + ' (초대장 탭이 여러 개: ' + cand.map(function (x) { return x.getName(); }).join(', ') + ')');
+      return;
+    }
+    var sh = cand[0];
+    var link = { id: id, gid: sh.getSheetId(), name: s.ss.getName(), tab: sh.getName(),
+                 url: 'https://docs.google.com/spreadsheets/d/' + id + '/edit#gid=' + sh.getSheetId() };
+    writeProductSheet_(p.row, link);
+    p.sheet = link;
+    clearInviteCache_(p.pid);
+    clearProductSheetCache_(p.pid);
+    res.added.push(label_(p) + ' → 초대장 탭 「' + link.name + ' › ' + link.tab + '」');
+  });
+}
+
 // 전체 맞추기. opt.only = pid 면 그 제품만, opt.fill=false 면 매출 채우기는 건너뜀
 function syncProductSheets_(opt) {
   opt = opt || {};
@@ -2839,6 +2914,7 @@ function syncProductSheets_(opt) {
   try {
     var o = openOps_();
     var map = opsMatch_(o, products, true, res);
+    try { discoverInviteTabs_(o, products, map, res); } catch (e) { res.errors.push('초대장 탭 찾기: ' + errMsg_(e)); }
     if (opt.fill !== false) {
       var tz = ss_().getSpreadsheetTimeZone(), gmv = weeklyGmv_();
       var info = opsBlocks_(o.track);
@@ -2849,7 +2925,7 @@ function syncProductSheets_(opt) {
       });
       // 제품 시트 초대장 탭 → 주별 초대 숫자
       var invRef = {}, today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
-      inviteLinks_().forEach(function (l) { invRef[l.pid] = l.invites; });
+      inviteLinks_().forEach(function (l) { if (l.invites) invRef[l.pid] = l.invites; });
       // 아래 블록부터: 줄을 넣어도 위쪽 블록 위치는 그대로
       todo.sort(function (a, b) { return b.b.title - a.b.title; }).forEach(function (x) {
         var inv = null;

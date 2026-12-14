@@ -1584,10 +1584,13 @@ function invAt(pid, date) {
 }
 function invTotals(pid, g) {
   const inv = invOf(pid);
-  if (!inv) return null;
+  if (!inv || (!inv.error && !(inv.weeks || []).length)) return { missing: true, tab: Boolean(inv && inv.tab) };
   if (inv.error) return { error: inv.error };
   if (!g || g.empty) return { none: true };
-  const end = invAt(pid, g.end), before = invAt(pid, addDays(g.start, -1));
+  // 지금 기간(끝 = 최근 매출 날짜)이면 오늘까지의 집계를 씀 (매출은 하루 이틀 늦게 들어오고, 초대 집계는 주 시작일 날짜라 끝 날짜보다 뒤일 수 있음)
+  const today = (state.data.generatedAt || '').slice(0, 10);
+  const endDay = today && g.end >= (latestOf(pid) || '') && today > g.end ? today : g.end;
+  const end = invAt(pid, endDay), before = invAt(pid, addDays(g.start, -1));
   const pEnd = invAt(pid, g.prevEnd), pBefore = invAt(pid, addDays(g.prevStart, -1));
   const diff = (a, b, k) => (a && b ? a[k] - b[k] : null);
   return {
@@ -1659,9 +1662,10 @@ function buildCard(p) {
 // 카드의 총 초대 수 · 수락 수 (초대장이 연동된 제품만)
 function cardInvites(p, t) {
   const it = invTotals(p.pid, t.g);
-  if (!it) return null;
   const box = (key, label, value, sub) => el('div', { class: 'stat' }, el('div', { class: 'k' }, dot(key), label), el('div', { class: 'v', text: value }), sub);
   if (it.error) return el('div', { class: 'stats inv' }, box('invites', '총 초대 수', '—', el('div', { class: 'delta', text: '초대 데이터 오류' })), box('accepted', '수락 수', '—', null));
+  if (it.missing) return el('div', { class: 'stats inv' },
+    box('invites', '총 초대 수', '—', el('div', { class: 'delta', text: it.tab ? '아직 집계 없음' : '초대장 탭 미연결' })), box('accepted', '수락 수', '—', el('div', { class: 'delta rate', text: '수락률 —' })));
   return el('div', { class: 'stats inv' },
     box('invites', '총 초대 수', fmtMaybe(it.invites), it.invites == null ? el('div', { class: 'delta', text: '이 기간 집계 없음' }) : deltaEl(it.invites, it.prevInvites, true)),
     box('accepted', '수락 수', fmtMaybe(it.accepted), el('div', { class: 'delta rate', text: '수락률 ' + pctText(it.accepted, it.invites) })));
@@ -1734,8 +1738,8 @@ function renderProduct() {
     el('div', { class: 'card' },
       el('div', { class: 'toolbar' }, el('h3', { text: 'GMV · 콘텐츠 · 판매 · 라이브' + (state.range === 'month' ? ' · ' + monthLabel(viewMonth(p.pid)) : '') }), chartTools),
       el('div', { class: 'chart-box big-chart' }, el('canvas', { id: 'detail-chart', role: 'img', 'aria-label': p.label + ' 일별 그래프' }))),
-    invOf(p.pid) ? el('h2', { text: '초대장 추이' }) : null,
-    invOf(p.pid) ? el('section', { class: 'card', id: 'inv-box', 'aria-label': '초대장 추이' }) : null,
+    invOf(p.pid) && invOf(p.pid).tab !== false ? el('h2', { text: '초대장 추이' }) : null,
+    invOf(p.pid) && invOf(p.pid).tab !== false ? el('section', { class: 'card', id: 'inv-box', 'aria-label': '초대장 추이' }) : null,
     p.sheet ? el('h2', { text: '연동 시트 · ' + (p.sheet.tab || '') }) : null,
     p.sheet ? el('section', { class: 'card', id: 'psheet-box', 'aria-label': '연동 시트' }) : null,
     el('h2', { text: '최근 14일 데이터' }),
@@ -1745,7 +1749,7 @@ function renderProduct() {
       '아직 등록된 영상이 없습니다. 시트의 "영상목록" 탭에 이 제품(' + p.label + ')의 틱톡 영상 링크를 추가하면 여기에 보입니다.')
   ].filter(Boolean)); // replaceChildren은 null을 글자로 넣으므로 뺌
   drawProductChart(p);
-  if (invOf(p.pid)) loadInvites(p.pid);
+  if (invOf(p.pid) && invOf(p.pid).tab !== false) loadInvites(p.pid);
   if (p.sheet) loadProductSheet(p.pid);
 }
 
@@ -1795,11 +1799,11 @@ function drawProductSheet(pid) {
 // 제품 페이지 아래 4칸: 총 초대 수 · 수락 수 · 신규 초대 · 신규 수락 (기간별 수치와 비율)
 function invTiles(p, t) {
   const it = invTotals(p.pid, t.g);
-  if (!it || it.error) return [];
+  if (it.error) return [];
   const tile = (key, label, value, ...lines) => el('div', { class: 'card kpi' },
     el('div', { class: 'label' }, dot(key), label), el('div', { class: 'value', text: fmtMaybe(value) }), ...lines);
   const rate = (label, a, b) => el('div', { class: 'delta rate', text: label + ' ' + pctText(a, b) });
-  const d = (cur, prev) => (cur == null ? el('div', { class: 'delta', text: '이 기간 집계 없음' }) : deltaEl(cur, prev));
+  const d = (cur, prev) => (cur == null ? el('div', { class: 'delta', text: it.missing ? (it.tab ? '아직 집계 없음' : '초대장 탭 미연결') : '이 기간 집계 없음' }) : deltaEl(cur, prev));
   return [
     tile('invites', '총 초대 수', it.invites, d(it.invites, it.prevInvites)),
     tile('accepted', '수락 수', it.accepted, rate('수락률', it.accepted, it.invites), d(it.accepted, it.prevAccepted)),
@@ -1809,8 +1813,9 @@ function invTiles(p, t) {
 }
 function invNote(p, t) {
   const it = invTotals(p.pid, t.g);
-  if (!it) return null;
   if (it.error) return el('div', { class: 'notice', text: '초대·수락 데이터를 읽지 못했습니다: ' + it.error });
+  if (it.missing) return el('p', { class: 'meta inv-note', text: it.tab ? '초대·수락: 초대장 탭은 연결됐지만 아직 집계가 없습니다.'
+    : '초대·수락: 이 제품의 초대장 탭이 아직 연결되지 않았습니다. 관리자 → 제품 목록 → 「초대장 탭 연결」에서 그 제품 시트의 초대장 탭을 고르면 숫자가 들어옵니다.' });
   const inv = invOf(p.pid);
   const last = (inv.weeks || []).at(-1);
   return el('p', { class: 'meta inv-note', text: '초대·수락: 주간 트래킹 누적 집계 기준' + (it.week ? ' (' + it.week + ' 집계)' : '') +
