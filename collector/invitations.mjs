@@ -3,10 +3,14 @@
 //   node collector/invitations.mjs --keyword 3DCC --product "다크아 3종" --sheet <spreadsheetId> --gid <gid>
 //   options: --region US (default)   --no-push (save files only)   --append (write below existing rows)
 //            --replace (clear the tab's old rows first — only when every old row is a <keyword> invitation)
+//            --status ongoing,expiring,completed (default: all three)
+//            --product-id <ID> (invitations that include this product; with --keyword, only names containing it)
+//            --from data\invitations\<file>.json (write an earlier run's results; TikTok is not read)
 //
 // 1. Opens the country's signed-in Chrome profile (로그인_미국.cmd) without a window, searches the
-//    invitation list for the keyword and reads every matching invitation's
-//    Valid until · Invited creators · Creators who added products.
+//    invitation list for the keyword in each status and reads every matching invitation's
+//    Valid until · Invited creators · Creators who added products through TikTok's own API
+//    (the detail page shows at most 100 creators, the API returns all of them).
 // 2. One row per invited creator, sorted by request date (the 4-digit MMDD in the name), then by
 //    invitation name group (owner + words), then by the trailing number. 수락여부 = Y when the creator
 //    added the product. Saved to data\invitations\<keyword>-<time>.json / .tsv.
@@ -27,6 +31,11 @@ const opt = (name, def = null) => { const i = argv.indexOf(`--${name}`); return 
 const flag = (name) => argv.includes(`--${name}`);
 const KEY = (opt("region", "US") || "US").toUpperCase();
 const KEYWORD = opt("keyword");
+// --product-id: list the invitations that include this product (TikTok's product search); with --keyword
+// as well, keep only those whose name contains the keyword (multi-product invitations are left out)
+const PRODUCT_ID = opt("product-id");
+const SUMMARY_OUT = opt("summary-out");
+const FROM = opt("from"); // a data\invitations\*.json from an earlier run: write it to the sheet without reading TikTok again // JSON file for the weekly run: invitations, invited, accepted
 // 제품 구분 (E열 드롭다운 값). 없으면 검색어로 정함: 1DCC → 다크아 1종, 3DCC → 다크아 3종
 const PRODUCT = opt("product") || (/^(\d)DCC$/i.test(KEYWORD || "") ? `다크아 ${KEYWORD[0]}종` : "");
 const SHEET = opt("sheet");
@@ -34,10 +43,15 @@ const GID = opt("gid");
 const PUSH = !flag("no-push");
 const APPEND = flag("append");
 const REPLACE = flag("replace");
+// invitation_group_status values of the list API
+const STATUS_CODES = { ongoing: 1, expiring: 2, completed: 4 };
+const STATUSES = (opt("status") || "ongoing,expiring,completed").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
+// the shop's own time zone: "Valid until" is the end time's date there
+const SHOP_TZ = { US: "America/Los_Angeles", UK: "Europe/London", DE: "Europe/Berlin" };
 const HEADER = ["담당자", "요청일", "마감일", "캠페인 명", "제품 구분", "크리에이터명", "GMV", "등급", "수락여부", "특이사항"];
 const r = REGIONS[KEY];
-if (!r || !KEYWORD || (PUSH && (!SHEET || !GID))) {
-  console.error('사용법: node collector/invitations.mjs --keyword 3DCC --product "다크아 3종" --sheet <시트ID> --gid <탭gid> [--region US] [--no-push] [--append | --replace]');
+if (!r || (!KEYWORD && !PRODUCT_ID) || (PUSH && (!SHEET || !GID)) || STATUSES.some((x) => !STATUS_CODES[x])) {
+  console.error('사용법: node collector/invitations.mjs --keyword 3DCC --product "다크아 3종" --sheet <시트ID> --gid <탭gid> [--region US] [--product-id <ID>] [--no-push] [--append | --replace] [--status ongoing,expiring,completed]');
   process.exit(2);
 }
 const GOOGLE_PROFILE = path.join(PROFILE_ROOT, "google-chrome"); // same path as collector/login-google.mjs
@@ -47,81 +61,75 @@ const stamp = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" }).rep
 const log = (line) => console.log(`[${new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" })}] ${line}`);
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
-// ---- 1. TikTok: list + details ----
+// ---- 1. TikTok: list + creators ----
 const listUrl = `${r.origin}/affiliate/collaboration/target-invitation?shop_region=${r.shopRegion}&shop_id=${r.sellerId}&tab=1`;
-const detailUrl = (id) => `${r.origin}/affiliate/collaboration/target-invitation/detail?invitation_id=${id}&enter_from=target_invitation_list&shop_region=${r.shopRegion}&shop_id=${r.sellerId}`;
+// Short API addresses: the page's own requests carry device/fingerprint params that can make calls hang
+const API = `${r.origin}/api/v1/oec/affiliate/seller/invitation_group`;
+const Q = `?user_language=en-GB&aid=4331&app_name=i18n_ecom_alliance&device_platform=web&shop_region=${r.shopRegion}`;
+const LABEL = KEYWORD || PRODUCT_ID;
 
-// in-page helpers (run with page.evaluate)
-const READ_TABLE = () => {
-  const rows = [...document.querySelectorAll("tbody tr.core-table-tr")].filter((tr) => tr.offsetParent);
-  const names = rows.map((tr) => tr.querySelector(".pulse-overflow-text")?.textContent.trim() || null);
-  const total = [...document.querySelectorAll(".core-pagination-total-text")].find((n) => n.offsetParent)?.textContent || "";
-  const next = [...document.querySelectorAll(".core-pagination-item-next")].find((n) => n.offsetParent);
-  const active = ([...document.querySelectorAll(".core-pagination-item-active")].find((n) => n.offsetParent)?.textContent || "").trim();
-  return { names, total, hasNext: !!next && !next.className.includes("disabled"), active };
+/** One list page, fetched inside the page (TikTok signs POST requests there). */
+const LIST_PAGE = async ({ url, body }) => {
+  const j = await (await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "include" })).json();
+  const d = j.data || {};
+  return { code: j.code, total: d.total || 0, searchId: d.search_id, hasMore: !!d.has_more,
+    out: (d.invitation_list || []).map((x) => ({ name: x.name, id: String(x.id), invited: x.creator_cnt, accepted: x.creator_added_cnt,
+      end: String(x.end_time || ""), products: (x.product_list || []).map((p) => String(p.product_id)) })) };
 };
-const CLICK_NEXT = () => [...document.querySelectorAll(".core-pagination-item-next")].find((n) => n.offsetParent)?.click();
-const CARD = ({ labels, click }) => {
-  for (const t of labels) {
-    const s = [...document.querySelectorAll("span")].find((n) => n.textContent.trim() === t);
-    if (!s) continue;
-    let el = s;
-    for (let i = 0; i < 6 && el; i++) { if (String(el.className).includes("rounded-6")) break; el = el.parentElement; }
-    const n = Number(el?.querySelector(".text-head-xl")?.textContent ?? NaN);
-    if (click) (el || s).click();
-    return { label: t, n };
-  }
-  return null;
-};
-const INVITED = ["Invited creators"];
-const ACCEPTED = ["Creators who added products", "Creators with added products"];
 
-async function openDetail(page, id) {
-  await page.goto(detailUrl(id), { waitUntil: "domcontentloaded", timeout: 90_000 });
-  await page.waitForFunction(() => /Valid until\s*\n?\s*[0-9]/.test(document.body.innerText) && document.body.innerText.includes("Creator details"), null, { timeout: 45_000 });
-  await page.waitForTimeout(1500);
-  const shown = () => page.evaluate(() => [...document.querySelectorAll("span")].some((n) => n.textContent.trim() === "Invited creators" && n.offsetParent));
-  if (!(await shown())) {
-    await page.getByText("Creator details (").first().click();
-    await page.waitForFunction(() => [...document.querySelectorAll("span")].some((n) => n.textContent.trim() === "Invited creators" && n.offsetParent), null, { timeout: 20_000 });
+/** page.evaluate with a deadline: a frozen TikTok page never answers, so reload it and try again. */
+async function inPage(page, fn, arg, label) {
+  for (let attempt = 1; ; attempt++) {
+    let timer;
+    try {
+      return await Promise.race([page.evaluate(fn, arg), new Promise((_, no) => { timer = setTimeout(() => no(new Error("페이지 응답 없음 (60초)")), 60_000); })]);
+    } catch (e) {
+      if (attempt >= 4) throw e;
+      log(`  ${label} 다시 시도 ${attempt}/3: ${e.message.split("\n")[0]}`);
+      await page.reload({ waitUntil: "domcontentloaded", timeout: 90_000 }).catch(() => {});
+      await page.waitForTimeout(8000);
+    } finally { clearTimeout(timer); }
   }
-  await page.waitForTimeout(2000);
-  return page.evaluate(() => (document.body.innerText.match(/Valid until\s*\n?\s*([0-9/]+)/) || [])[1] || "");
 }
 
-/** Reads one creator tab on a freshly loaded page (tabs keep their page number, so never switch in place). */
-async function readTab(page, id, labels, invitedTab) {
-  let res;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const valid = await openDetail(page, id);
-    const c = await page.evaluate(CARD, { labels, click: !invitedTab });
-    if (!c) throw new Error(`탭을 찾지 못함: ${labels.join(" / ")}`);
-    if (c.n === 0) return { names: [], blank: 0, expected: 0, valid };
-    await page.waitForTimeout(1500);
-    for (let i = 0; i < 30; i++) {
-      const t = await page.evaluate(READ_TABLE);
-      const n = Number((t.total.match(/(\d+)/) || [])[1] || -1);
-      if (n === c.n || (n === -1 && t.names.length === c.n)) break;
-      await page.waitForTimeout(500);
+/**
+ * All creators of one invitation (type 1 = invited, 2 = added the product), read directly with the
+ * profile's sign-in, outside the page. The detail page's table stops at 100 creators; this does not.
+ * TikTok answers 98001xxx when requests come too fast: wait longer each time (10 s … 3 min).
+ */
+async function readCreators(context, id, type) {
+  const names = [];
+  let total = 0, blank = 0;
+  for (let p = 1; p <= 200; p++) {
+    let j;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const res = await context.request.get(`${API}/detail/creators${Q}&invitation_group_id=${id}&creator_coop_type=${type}&page_num=${p}&page_size=50`, { timeout: 30_000 });
+        j = await res.json();
+        if (j.code === 0) break;
+        throw new Error(`크리에이터 목록 API 오류 (code ${j.code})`);
+      } catch (e) {
+        if (attempt >= 6) throw e;
+        const wait = [10, 30, 60, 120, 180][attempt - 1];
+        log(`  ${id} 다시 읽기 ${attempt}/5: ${e.message.split("\n")[0]} — ${wait}초 뒤`);
+        await sleep(wait * 1000);
+      }
     }
-    await page.waitForTimeout(800);
-    let t = await page.evaluate(READ_TABLE);
-    const all = [];
-    for (let guard = 0; guard < 60; guard++) {
-      all.push(...t.names);
-      if (!t.hasNext) break;
-      const prev = t.active;
-      await page.evaluate(CLICK_NEXT);
-      for (let i = 0; i < 24; i++) { await page.waitForTimeout(500); t = await page.evaluate(READ_TABLE); if (t.active !== prev && t.names.length) break; }
-      await page.waitForTimeout(700);
-      t = await page.evaluate(READ_TABLE);
-    }
-    const named = all.filter(Boolean);
-    res = { names: [...new Set(named)], blank: all.length - named.length, expected: c.n, valid };
-    if (res.names.length + res.blank === c.n) return res;
-    log(`  다시 읽기 ${attempt}/3: ${labels[0]} ${res.names.length}+${res.blank}/${c.n}`);
+    total = j.data?.total || 0;
+    const cs = j.data?.creators || [];
+    for (const c of cs) { const n = c.base_info?.user_name; if (n) names.push(n); else blank++; }
+    if (!cs.length || p * 50 >= total) break;
+    await sleep(300);
   }
-  return res;
+  return { names: [...new Set(names)], blank, expected: total, dup: names.length - new Set(names).size };
+}
+
+/** "Valid until" = the end time's date in the shop's time zone (TikTok ends invitations at 23:59:59 there). */
+function shopDate(ms) {
+  const parts = (o) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: SHOP_TZ[KEY], ...o }).formatToParts(new Date(Number(ms))).map((x) => [x.type, x.value]));
+  const d = parts({ year: "numeric", month: "2-digit", day: "2-digit" });
+  const t = parts({ hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+  return { date: `${d.year}-${d.month}-${d.day}`, clock: `${t.hour}:${t.minute}:${t.second}` };
 }
 
 async function collectInvitations() {
@@ -130,62 +138,50 @@ async function collectInvitations() {
   const context = await openProfile(r);
   try {
     const page = context.pages()[0] ?? (await context.newPage());
-    // The invitation list is read through the page's own list API (invitation_group/search), 50 per page
-    // (the largest size it accepts). Clicking through the on-screen pages skipped and repeated rows, so
-    // page 1's search_id is passed on to keep the order fixed, and the list is read again (up to 4 passes)
-    // until the unique invitations reach the total.
-    let seen = null; // first list request: URL without its signature params (the page's fetch signs it again) + body
-    page.on("request", (q) => {
-      const body = q.postData() || "";
-      if (!seen && q.url().includes("/invitation_group/search") && q.method() === "POST" && JSON.parse(body || "{}").search_params?.query_items?.some((x) => x.key === KEYWORD)) {
-        seen = { url: q.url().replace(/([?&])(msToken|X-Bogus|X-Gnarly|_signature)=[^&]*/g, "$1").replace(/&{2,}/g, "&").replace(/[?&]$/, ""), body };
-      }
-    });
     await page.goto(listUrl, { waitUntil: "domcontentloaded", timeout: 90_000 });
     await page.waitForTimeout(5000);
     if (!(await signedIn(page, r))) throw new Error(`${r.label} 로그인이 필요합니다. 로그인_${r.label}.cmd 를 실행해 다시 로그인하세요.`);
-    const search = page.locator('input[placeholder="Search by invitation name"]');
-    await search.waitFor({ timeout: 45_000 });
-    await search.fill(KEYWORD);
-    await search.press("Enter");
-    for (let i = 0; i < 40 && !seen; i++) await page.waitForTimeout(500);
-    if (!seen) throw new Error("초대장 목록 요청을 찾지 못했습니다. 다시 실행하세요.");
-    const fetchPage = (cur, searchId) => page.evaluate(async ({ url, body, cur, searchId }) => {
-      const b = JSON.parse(body);
-      b.page_size = 50; b.cur_page = cur;
-      if (searchId) b.search_id = searchId;
-      const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b), credentials: "include" });
-      const j = await res.json();
-      const d = j.data || {};
-      return { code: j.code, total: d.total || 0, searchId: d.search_id, hasMore: !!d.has_more,
-        out: (d.invitation_list || []).map((x) => ({ name: x.name, id: String(x.id), invited: x.creator_cnt, accepted: x.creator_added_cnt })) };
-    }, { url: seen.url, body: seen.body, cur, searchId });
+    // The list is read 50 at a time (the largest page size it accepts). Page 1's search_id is passed on to
+    // keep the order fixed, and each status is read again (up to 4 passes) until its total is reached.
+    const query_items = PRODUCT_ID ? [{ type: 1, key: PRODUCT_ID }] : [{ type: 4, key: KEYWORD }];
     const byId = new Map();
-    let total = 0;
-    for (let pass = 1; pass <= 4; pass++) {
-      let searchId = null;
-      for (let cur = 1; cur <= 40; cur++) {
-        const l = await fetchPage(cur, searchId);
-        if (l.code !== 0) throw new Error(`초대장 목록 API 오류 (code ${l.code})`);
-        total = l.total || total;
-        searchId = searchId || l.searchId;
-        l.out.forEach((x) => byId.set(x.id, x));
-        if (!l.hasMore || !l.out.length) break;
-        await page.waitForTimeout(400);
+    for (const st of STATUSES) {
+      const mine = new Map();
+      let total = 0;
+      for (let pass = 1; pass <= 4; pass++) {
+        let searchId = null;
+        for (let cur = 1; cur <= 60; cur++) {
+          const body = { search_params: { query_items, filter_accept_status: 3, search_group_type: [1, 5, 3, 2, 9, 7, 10] }, invitation_group_status: STATUS_CODES[st], page_size: 50, cur_page: cur };
+          if (searchId) body.search_id = searchId;
+          const l = await inPage(page, LIST_PAGE, { url: `${API}/search${Q}`, body }, "초대장 목록");
+          if (l.code !== 0) throw new Error(`초대장 목록 API 오류 (code ${l.code})`);
+          total = l.total || total;
+          searchId = searchId || l.searchId;
+          l.out.forEach((x) => mine.set(x.id, { ...x, status: st }));
+          if (!l.hasMore || !l.out.length) break;
+          await page.waitForTimeout(400);
+        }
+        if (mine.size >= total) break;
       }
-      log(`목록 읽기 ${pass}회차: ${byId.size}/${total}개`);
-      if (total && byId.size >= total) break;
+      log(`목록 (${st}): ${mine.size}/${total}개`);
+      if (mine.size < total) throw new Error(`${st} 초대장 목록을 다 읽지 못했습니다 (${mine.size}/${total}). 다시 실행하세요.`);
+      for (const [id, x] of mine) if (!byId.has(id)) byId.set(id, x);
     }
-    if (!total || byId.size < total) throw new Error(`초대장 목록을 다 읽지 못했습니다 (${byId.size}/${total}). 다시 실행하세요.`);
-    const found = [...byId.values()].filter((x) => x.name.toUpperCase().includes(KEYWORD.toUpperCase()));
-    log(`'${KEYWORD}' 초대장 ${found.length}개`);
+    const found = [...byId.values()].filter((x) => (!KEYWORD || x.name.toUpperCase().includes(KEYWORD.toUpperCase())) && (!PRODUCT_ID || x.products.includes(PRODUCT_ID)));
+    if (PRODUCT_ID && KEYWORD) log(`제품 ${PRODUCT_ID} 초대장 ${byId.size}개 중 이름에 '${KEYWORD}'가 들어간 것 ${found.length}개`);
+    else log(`'${LABEL}' 초대장 ${found.length}개`);
     const results = [];
     for (const item of found) {
-      const invited = await readTab(page, item.id, INVITED, true);
-      const accepted = await readTab(page, item.id, ACCEPTED, false);
-      const ok = invited.names.length + invited.blank === invited.expected && accepted.names.length + accepted.blank === accepted.expected;
-      results.push({ name: item.name, id: item.id, validUntil: invited.valid, invited, accepted, ok });
-      log(`${ok ? "OK " : "확인필요"} ${item.name} | 마감 ${invited.valid} | 초대 ${invited.names.length + invited.blank}/${invited.expected} | 수락 ${accepted.names.length + accepted.blank}/${accepted.expected}`);
+      const invited = await readCreators(context, item.id, 1);
+      const accepted = await readCreators(context, item.id, 2);
+      const due = shopDate(item.end);
+      if (due.clock !== "23:59:59") log(`  마감 시각이 ${due.clock} (${SHOP_TZ[KEY]}) — ${item.name} 마감일 확인 필요`);
+      const ok = invited.names.length + invited.blank === invited.expected && accepted.names.length + accepted.blank === accepted.expected
+        && !invited.dup && !accepted.dup && invited.expected === item.invited && accepted.expected === item.accepted;
+      const name = item.name.trim(); // some names start with a space
+      results.push({ name, id: item.id, status: item.status, validUntil: due.date, invited, accepted, ok });
+      log(`${ok ? "OK " : "확인필요"} ${name} | 마감 ${due.date} | 초대 ${invited.names.length + invited.blank}/${invited.expected} | 수락 ${accepted.names.length + accepted.blank}/${accepted.expected}`);
+      await sleep(500);
     }
     return results;
   } finally {
@@ -204,10 +200,7 @@ function buildRows(results) {
     const now = new Date();
     const year = dateTok && dateTok > `${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}` ? now.getFullYear() - 1 : now.getFullYear();
     const req = dateTok ? `${year}-${dateTok.slice(0, 2)}-${dateTok.slice(2)}` : "";
-    // Valid until: the US shop shows MM/DD/YYYY, the UK and DE shops DD/MM/YYYY
-    const v = (x.validUntil || "").split("/");
-    const [vm, vd, vy] = KEY === "US" ? v : [v[1], v[0], v[2]];
-    const due = vy ? `${vy}-${vm}-${vd}` : "";
+    const due = x.validUntil || ""; // YYYY-MM-DD in the shop's time zone
     const last = parts[parts.length - 1];
     const suffix = /^\d{1,2}$/.test(last) && last !== dateTok ? Number(last) : 0;
     const words = parts.slice(1).filter((p) => p !== dateTok && !(suffix && p === last)).sort();
@@ -248,9 +241,12 @@ async function pushToSheet(rows) {
     const before = (await readTab2D(page)).filter((c) => c.some((v) => v.trim()));
     if (before[0]?.slice(0, 6).join("|") !== HEADER.slice(0, 6).join("|")) throw new Error(`'${tabName}' 탭 머리글이 양식과 다릅니다: ${before[0]?.join(", ")}`);
     if (before.length > 1 && REPLACE) {
-      // only clear rows this script wrote: every old row's 캠페인 명 (D) must contain the keyword
-      const foreign = before.slice(1).filter((c) => !(c[3] || "").toUpperCase().includes(KEYWORD.toUpperCase()));
-      if (foreign.length) throw new Error(`'${tabName}' 탭에 '${KEYWORD}' 초대장이 아닌 행 ${foreign.length}개가 있어 지우지 않았습니다 (예: ${foreign[0].slice(0, 4).join(" / ")})`);
+      // only clear rows this script wrote: every old row's 캠페인 명 (D) must contain the keyword,
+      // or (product jobs without a keyword) be one of the invitations just read
+      const mineNames = new Set(rows.map((x) => x[3].trim()));
+      const isMine = (d) => (KEYWORD ? d.toUpperCase().includes(KEYWORD.toUpperCase()) : mineNames.has(d.trim()));
+      const foreign = before.slice(1).filter((c) => !isMine(c[3] || ""));
+      if (foreign.length) throw new Error(`'${tabName}' 탭에 '${LABEL}' 초대장이 아닌 행 ${foreign.length}개가 있어 지우지 않았습니다 (예: ${foreign[0].slice(0, 4).join(" / ")})`);
       log(`'${tabName}' 탭의 기존 ${before.length - 1}행을 지우고 다시 씀`);
       await page.locator("#t-name-box").click();
       await page.keyboard.press("Control+A");
@@ -300,17 +296,28 @@ async function pushToSheet(rows) {
 
 // ---- run ----
 try {
-  const results = await collectInvitations();
+  const results = FROM ? JSON.parse(fs.readFileSync(path.resolve(FROM), "utf8")) : await collectInvitations();
+  if (FROM) log(`저장된 결과 사용: ${FROM} (초대장 ${results.length}개)`);
   const rows = buildRows(results);
-  const base = path.join(OUT_DIR, `${KEYWORD}-${stamp}`);
+  const base = path.join(OUT_DIR, `${KEY}-${LABEL}-${stamp}`);
   fs.writeFileSync(`${base}.json`, JSON.stringify(results, null, 1));
   fs.writeFileSync(`${base}.tsv`, [HEADER, ...rows].map((x) => x.join("\t")).join("\n"));
   const bad = results.filter((x) => !x.ok).map((x) => x.name);
   log(`행 ${rows.length}개 · 수락(Y) ${rows.filter((x) => x[8] === "Y").length}개 → ${base}.tsv`);
   if (bad.length) log(`인원 수가 맞지 않은 초대장 ${bad.length}개 (특이사항에 표시): ${bad.join(", ")}`);
+  let res = null;
   if (PUSH) {
-    const res = await pushToSheet(rows);
+    res = await pushToSheet(rows);
     log(`✔ 완료: '${res.tabName}' 탭 A${res.startRow}:J${res.startRow + rows.length - 1}`);
+  }
+  if (SUMMARY_OUT) {
+    // totals for the weekly tracking sheet: cumulative invited creators and those who added the product
+    fs.writeFileSync(SUMMARY_OUT, JSON.stringify({
+      region: KEY, keyword: KEYWORD, productId: PRODUCT_ID, at: new Date().toISOString(), tab: res?.tabName || null,
+      invitations: results.length, invited: results.reduce((n, x) => n + x.invited.expected, 0),
+      accepted: results.reduce((n, x) => n + x.accepted.expected, 0),
+      rows: rows.length, Y: rows.filter((x) => x[8] === "Y").length, mismatched: bad,
+    }, null, 1));
   }
 } catch (err) {
   log(`✘ ${err.message}`);
