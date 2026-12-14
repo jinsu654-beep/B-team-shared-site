@@ -135,7 +135,8 @@ const exportUrl = `https://docs.google.com/spreadsheets/d/${SHEET}/export?format
 const readTab2D = async (page) => {
   const res = await page.context().request.get(exportUrl, { timeout: 60_000 });
   if (!res.ok()) throw new Error(`시트를 읽지 못했습니다 (HTTP ${res.status()})`);
-  return (await res.text()).split(/\r?\n/).map((l) => l.split("\t"));
+  // only columns A–G: the period summary on the right (I–Q, content-periods.mjs) is not part of the video list
+  return (await res.text()).split(/\r?\n/).map((l) => l.split("\t").slice(0, W));
 };
 const nonEmpty = (rows) => rows.filter((c) => c.some((v) => v.trim()));
 const num = (s) => Number(String(s ?? "").replace(/[$,]/g, ""));

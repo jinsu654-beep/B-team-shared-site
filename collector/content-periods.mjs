@@ -6,22 +6,23 @@
 //
 // Jobs file (data/content-jobs.json, see collector/content-jobs.example.json):
 //   [{ "name": "US다크커버", "region": "US", "product": "1729718097057910811",
-//      "sheet": "<spreadsheetId>", "rawTab": "US다크커버_90일원본", "summaryTab": "US다크커버_기간요약",
-//      (or "rawGid" / "summaryGid": a tab named in rawTab / summaryTab is added when the sheet has none)
+//      "sheet": "<spreadsheetId>", "tab": "US다크커버",   (or "gid": the tab's gid; a named tab is added when missing)
 //      "minViews": 2000, "minSold": 5 }]
+//   Older jobs with "rawTab": "US다크커버_90일원본" keep working: they write to the product tab "US다크커버".
 //
-// For each job:
+// One tab per product. For each job:
 // 1. Reads every video of the product posted in the last 90 days (today included, in the shop's
 //    time zone: GMT-8 for US) from the country's signed-in Chrome profile, with today's metrics.
-// 2. Raw tab (rawGid): one row per video with VIEW ≥ minViews and items sold ≥ minSold, newest first:
-//    제품 PID | 날짜(post date) | VIEW | GMV | iteam sold | URL | 특이사항(blank)
-//    Rewritten every run; only rows this script writes (a TikTok video link in the URL column) are replaced.
-// 3. Summary tab (summaryGid): one row per period, all videos counted:
+// 2. Columns A–G: one row per video with VIEW ≥ minViews and items sold ≥ minSold, newest first:
+//    제품 PID | 날짜(post date) | VIEW | GMV | iteam sold | URL | 특이사항
+//    특이사항 written in the sheet is kept (matched by URL). Rows older than the 90 days stay (history).
+//    Only TikTok video rows are rewritten; anything else in A–G stops the run.
+// 3. Columns I–Q: one row per period, all videos counted:
 //    기간 | 시작일 | 종료일 | 영상 수 | VIEW | GMV | iteam sold | 기준 충족 영상 수 | 갱신(KST)
 //    당일 · 7일 · 30일 · 이번 달(YYYY-MM) · 60일 · 90일, then one row per past month (newest first).
 //    A past month is recomputed while the whole month is inside the 90 days; older months keep the
 //    row already in the sheet, so month rows build up over time.
-// 4. Reads both tabs back and checks every cell.
+// 4. Reads the tab back and checks every cell.
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -57,9 +58,12 @@ for (const j of JOBS) {
   j.product = String(j.product || "").replace(/\D/g, "");
   j.minViews = Number(j.minViews ?? 2000);
   j.minSold = Number(j.minSold ?? 5);
-  // each tab by gid (rawGid / summaryGid) or by name (rawTab / summaryTab: found, or added when missing)
-  const raw = j.rawGid ?? j.rawTab, sum = j.summaryGid ?? j.summaryTab;
-  if (!REGIONS[j.region] || !/^\d{15,22}$/.test(j.product) || !j.sheet || raw == null || sum == null || String(raw) === String(sum)) {
+  // the product tab: by gid, or by name (found, or added when missing). Old jobs: rawTab "X_90일원본" → tab "X"
+  if (j.gid == null && j.tab == null) {
+    if (j.rawTab) j.tab = String(j.rawTab).replace(/_90일원본$/, "");
+    else if (j.rawGid != null) j.gid = j.rawGid;
+  }
+  if (!REGIONS[j.region] || !/^\d{15,22}$/.test(j.product) || !j.sheet || (j.gid == null && !j.tab)) {
     console.error(`작업 설정이 잘못되었습니다: ${JSON.stringify(j)}`);
     process.exit(2);
   }
@@ -196,7 +200,10 @@ function summaryRows(job, { today, first, videos }, oldRows) {
 }
 
 // ---- 3. Google Sheet ----
-const nonEmpty = (rows) => rows.filter((c) => c.some((v) => v.trim()));
+const nonEmpty = (rows) => rows.filter((c) => c.some((v) => (v || "").trim()));
+const RAW_W = RAW_HEADER.length, SUM_COL = 8, SUM_W = SUM_HEADER.length; // A–G videos, I–Q periods
+const cols = (rows, from, w) => rows.map((r) => Array.from({ length: w }, (_, k) => r[from + k] ?? ""));
+const lastUsed = (rows) => { let n = 0; rows.forEach((r, i) => { if (r.some((v) => (v || "").trim())) n = i + 1; }); return n; };
 const num = (s) => Number(String(s ?? "").replace(/[$,]/g, ""));
 const isNum = (s) => s !== "" && s != null && !Number.isNaN(num(s));
 const sameCell = (a, b) => (isNum(a) && isNum(b) ? Math.abs(num(a) - num(b)) < 0.005 : (a || "") === (b || ""));
@@ -209,10 +216,11 @@ async function openTab(page, sheet, gid) {
   await page.waitForTimeout(3000);
   return page.evaluate(() => document.querySelector(".docs-sheet-active-tab .docs-sheet-tab-name")?.textContent);
 }
+// every row of the tab (blank rows kept, so row i = sheet row i + 1)
 async function readTab(page, sheet, gid) {
   const res = await page.context().request.get(`https://docs.google.com/spreadsheets/d/${sheet}/export?format=tsv&gid=${gid}`, { timeout: 60_000 });
   if (!res.ok()) throw new Error(`시트를 읽지 못했습니다 (HTTP ${res.status()})`);
-  return nonEmpty((await res.text()).split(/\r?\n/).map((l) => l.split("\t")));
+  return (await res.text()).split(/\r?\n/).map((l) => l.split("\t"));
 }
 // gid of the tab with this name; the tab is added (at the end) when the sheet has none
 async function ensureTab(page, sheet, name) {
@@ -264,62 +272,54 @@ async function paste(page, rows) {
     el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
   }, rows.map((x) => x.join("\t")).join("\n"));
 }
-// clear the tab below row `fromRow` (columns A..width) and wait until it reads back empty there
-async function clearFrom(page, sheet, gid, fromRow, lastRow, width) {
-  if (lastRow < fromRow) return;
-  await goCell(page, `A${fromRow}:${colLetter(width)}${lastRow}`);
-  await page.keyboard.press("Delete");
-  for (let i = 0; i < 40; i++) {
-    await page.waitForTimeout(2000);
-    if ((await readTab(page, sheet, gid)).length <= fromRow - 1) return;
+// clear columns [from, from+w) of rows 1..lastRow, then paste rows at row 1 and check every cell
+async function writeBlock(page, job, from, w, rows, lastRow, tabName, pasteRows = rows) {
+  const L = colLetter(from + 1), R = colLetter(from + w);
+  if (lastRow > 0) {
+    await goCell(page, `${L}1:${R}${lastRow}`);
+    await page.keyboard.press("Delete");
+    let ok = false;
+    for (let i = 0; i < 40 && !ok; i++) { await page.waitForTimeout(2000); ok = !lastUsed(cols(await readTab(page, job.sheet, job.gid), from, w)); }
+    if (!ok) throw new Error(`'${tabName}' ${L}~${R}열이 지워지지 않았습니다 — 시트를 확인하세요`);
   }
-  throw new Error("기존 행이 지워지지 않았습니다 — 시트를 확인하세요");
-}
-async function writeAndCheck(page, sheet, gid, rows, startRow, tabName) {
-  await goCell(page, `A${startRow}`);
-  await paste(page, rows);
+  await goCell(page, `${L}1`);
+  await paste(page, pasteRows);
   let got = [];
   for (let i = 0; i < 80; i++) {
     await page.waitForTimeout(3000);
-    got = (await readTab(page, sheet, gid)).slice(startRow - 1);
+    got = nonEmpty(cols(await readTab(page, job.sheet, job.gid), from, w));
     if (got.length >= rows.length) break;
   }
   let diffs = 0;
-  rows.forEach((w, i) => w.forEach((v, c) => { if (!sameCell(v, got[i]?.[c])) diffs++; }));
-  if (got.length !== rows.length || diffs) throw new Error(`'${tabName}' 탭 확인 실패: ${got.length}/${rows.length}행, 다른 칸 ${diffs}개 — 시트를 확인하세요`);
+  rows.forEach((x, i) => x.forEach((v, c) => { if (!sameCell(v, got[i]?.[c])) diffs++; }));
+  if (got.length !== rows.length || diffs) throw new Error(`'${tabName}' ${L}~${R}열 확인 실패: ${got.length}/${rows.length}행, 다른 칸 ${diffs}개 — 시트를 확인하세요`);
 }
 
-async function pushRaw(page, job, rows) {
-  const tabName = await openTab(page, job.sheet, job.rawGid);
-  const before = await readTab(page, job.sheet, job.rawGid);
-  const head = before[0] || [];
-  if (before.length && head.slice(0, RAW_HEADER.length).join("|") !== RAW_HEADER.join("|")) throw new Error(`'${tabName}' 탭 머리글이 양식과 다릅니다: ${head.join(", ")}`);
-  if (before.slice(1).some((c) => !/^https:\/\/www\.tiktok\.com\/@[^/]*\/video\/\d+$/.test(c[5] || ""))) {
-    throw new Error(`'${tabName}' 탭에 영상 줄이 아닌 내용이 있어 덮어쓰지 않았습니다. 시트를 확인하세요.`);
+const clean = (v) => String(v ?? "").replace(/[\t\r\n]+/g, " ").trim();
+async function pushTab(page, job, data, raw) {
+  const tabName = await openTab(page, job.sheet, job.gid);
+  const all = await readTab(page, job.sheet, job.gid);
+  const vids = cols(all, 0, RAW_W), sums = cols(all, SUM_COL, SUM_W);
+  const vLast = lastUsed(vids), sLast = lastUsed(sums);
+  const body = nonEmpty(vids.slice(1));
+  if (vLast && !/url/i.test(vids[0][5] || "")) throw new Error(`'${tabName}' 탭 A~G열 머리글이 양식과 다릅니다: ${vids[0].join(", ")}`);
+  if (body.some((c) => !/^https:\/\/www\.tiktok\.com\/@[^/]*\/video\/\d+$/.test(c[5] || ""))) {
+    throw new Error(`'${tabName}' 탭 A~G열에 영상 줄이 아닌 내용이 있어 덮어쓰지 않았습니다. 시트를 확인하세요.`);
   }
-  if (!before.length) { await goCell(page, "A1"); await paste(page, [RAW_HEADER]); await page.waitForTimeout(2000); }
-  await clearFrom(page, job.sheet, job.rawGid, 2, before.length, RAW_HEADER.length);
+  if (sLast && (sums[0][0] || "") !== SUM_HEADER[0]) throw new Error(`'${tabName}' 탭 I열부터 다른 내용이 있습니다 (I1: ${sums[0][0]}). 비워 주세요.`);
+  // 특이사항 keep (by URL); videos older than the 90 days stay below as history
+  const memo = new Map(body.map((c) => [c[5], c[6] || ""]));
+  const fresh = new Set(raw.map((x) => x[5]));
+  const rows = raw.map((x) => [...x.slice(0, 6), clean(memo.get(x[5]) || "")]);
+  const old = body.filter((c) => !fresh.has(c[5]) && (c[1] || "") < data.first)
+    .map((c) => [String(c[0] || "").replace(/^'/, ""), c[1] || "", c[2] || "", c[3] || "", c[4] || "", c[5], clean(c[6])]);
+  const vRows = [RAW_HEADER, ...rows, ...old];
   // PID (19 digits) is pasted as text ('…) so the sheet doesn't round it to 1.72972E+18
-  if (rows.length) {
-    await goCell(page, "A2");
-    await paste(page, rows.map((x) => ["'" + x[0], ...x.slice(1)]));
-    let got = [];
-    for (let i = 0; i < 80; i++) { await page.waitForTimeout(3000); got = (await readTab(page, job.sheet, job.rawGid)).slice(1); if (got.length >= rows.length) break; }
-    let diffs = 0;
-    rows.forEach((w, i) => w.forEach((v, c) => { if (!sameCell(v, got[i]?.[c])) diffs++; }));
-    if (got.length !== rows.length || diffs) throw new Error(`'${tabName}' 탭 확인 실패: ${got.length}/${rows.length}행, 다른 칸 ${diffs}개 — 시트를 확인하세요`);
-  }
-  return tabName;
-}
-
-async function pushSummary(page, job, data) {
-  const tabName = await openTab(page, job.sheet, job.summaryGid);
-  const before = await readTab(page, job.sheet, job.summaryGid);
-  if (before.length && (before[0][0] || "") !== SUM_HEADER[0]) throw new Error(`'${tabName}' 탭이 기간별 요약 양식이 아닙니다 (A1: ${before[0][0]}). 빈 탭을 지정하세요.`);
-  const rows = [SUM_HEADER, ...summaryRows(job, data, before.slice(1))];
-  await clearFrom(page, job.sheet, job.summaryGid, 1, Math.max(before.length, 1), SUM_HEADER.length);
-  await writeAndCheck(page, job.sheet, job.summaryGid, rows, 1, tabName);
-  return { tabName, rows };
+  await writeBlock(page, job, 0, RAW_W, vRows, vLast, tabName, vRows.map((x, i) => (i ? ["'" + x[0], ...x.slice(1)] : x)));
+  const sRows = [SUM_HEADER, ...summaryRows(job, data, nonEmpty(sums.slice(1)))];
+  // periods as text, so "2026-11" stays a month and not a date
+  await writeBlock(page, job, SUM_COL, SUM_W, sRows, sLast, tabName, sRows.map((x, i) => (i ? x.map((v) => "'" + v) : x)));
+  return { tabName, videos: rows.length, kept: old.length, periods: sRows.length - 1 };
 }
 
 // ---- run ----
@@ -352,11 +352,9 @@ try {
         });
       }
       const page = context.pages()[0] ?? (await context.newPage());
-      if (job.rawGid == null) job.rawGid = await ensureTab(page, job.sheet, job.rawTab);
-      if (job.summaryGid == null) job.summaryGid = await ensureTab(page, job.sheet, job.summaryTab);
-      const rawTab = await pushRaw(page, job, raw);
-      const sum = await pushSummary(page, job, d);
-      log(`✔ [${job.name}] '${rawTab}' ${raw.length}행 · '${sum.tabName}' ${sum.rows.length - 1}행 (확인 완료)`);
+      if (job.gid == null) job.gid = await ensureTab(page, job.sheet, job.tab);
+      const r = await pushTab(page, job, d, raw);
+      log(`✔ [${job.name}] '${r.tabName}' 영상 ${r.videos}행${r.kept ? ` (+ 90일 전 ${r.kept}행 유지)` : ""} · 기간 ${r.periods}행 (확인 완료)`);
     } catch (err) { log(`✘ [${job.name}] ${err.message}`); failed++; }
   }
 } finally {

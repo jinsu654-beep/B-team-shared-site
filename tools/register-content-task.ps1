@@ -8,7 +8,7 @@ try {
   $action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ('//B //Nologo "' + $dir + '\tools\run-content-hidden.vbs"') -WorkingDirectory $dir
   $trigger = New-ScheduledTaskTrigger -Daily -At '08:30'
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2) -MultipleInstances IgnoreNew
-  Register-ScheduledTask -TaskName $name -Description '틱톡 All videos 최근 90일 -> 콘텐츠 시트 (원본 + 당일/7일/30일/이번 달/60일/90일/월별 요약). 매일 08:30. 로그: data\content-run.log' -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+  Register-ScheduledTask -TaskName $name -Description '틱톡 All videos 최근 90일 -> 콘텐츠 시트 (제품 탭 하나: 영상 목록 A~G + 당일/7일/30일/이번 달/60일/90일/월별 요약 I~Q). 매일 08:30. 로그: data\content-run.log' -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
   $i = Get-ScheduledTaskInfo -TaskName $name
   Write-Host ''
   Write-Host "등록 완료: $name" -ForegroundColor Green

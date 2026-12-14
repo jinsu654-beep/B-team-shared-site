@@ -845,7 +845,7 @@ function drawAdmin(a, flash, keepInputs) {
       el('li', { text: '수집 PC가 틱톡샵 데이터를 가져와 대시보드 제품 탭을 만듭니다' }),
       el('li', { text: '운영현황 시트: 같은 제품 블록이 있으면 그 블록, 없으면 양식을 복사해 새 블록' }),
       el('li', { text: '콘텐츠 시트: 같은 제품 탭이 있으면 그 탭, 없으면 양식을 복사해 새 탭' }),
-      el('li', { text: '매일 16시: 운영현황 블록에 주간 매출 + 초대장 숫자 채우기' })));
+      el('li', { text: '매주 월요일 16시: 운영현황 블록에 지난주(일~토) 주간 매출 · 콘텐츠 게시 수 · 초대장 숫자 · 캠페인 채우기' })));
 
   const pollMin = a.lastPollMinutes;
   const pcOk = pollMin !== null && pollMin <= 10;
@@ -947,7 +947,7 @@ function drawAdmin(a, flash, keepInputs) {
       save.disabled = true; save.textContent = '탭을 확인하는 중…';
       const v = pk.value();
       call('adminSetProductSheet', p.pid, v.sheetUrl, v.gid)
-        .then((d) => { state.sheetEdit = null; refreshData(); state.sheets = null; state.inv = {}; drawAdmin(d, ['ok', p.label + ' 초대장 탭을 「' + d.sheetSaved.link.name + ' › ' + d.sheetSaved.link.tab + '」 로 연결했습니다. 운영현황 블록 숫자는 「지금 맞추기」 또는 매일 16시에 채워집니다.'], true); })
+        .then((d) => { state.sheetEdit = null; refreshData(); state.sheets = null; state.inv = {}; drawAdmin(d, ['ok', p.label + ' 초대장 탭을 「' + d.sheetSaved.link.name + ' › ' + d.sheetSaved.link.tab + '」 로 연결했습니다. 운영현황 블록 숫자는 「지금 맞추기」 또는 매주 월요일 16시에 채워집니다.'], true); })
         .catch((x) => { save.disabled = false; save.textContent = '확인하고 저장'; pk.showErr(errText(x)); });
     });
     return el('tr', { class: 'editrow' }, el('td', { colspan: '7' },
@@ -1351,7 +1351,7 @@ function drawDataCard(flash) {
   } });
   const ops = el('div', { class: 'dgroup' },
     el('h3', { text: '운영현황 시트' }),
-    el('p', { class: 'meta', style: 'margin:0', text: '매일 16시(또는 「지금 맞추기」)에 제품마다 블록의 주 시작일 · 주간 매출 · 초대장 숫자(총 초대·수락·수락률·신규·콘텐츠 게시 수)를 채우고, 줄이 모자라면 위 줄 양식을 복사해 늘립니다. 팀이 직접 쓴 숫자와 수식 칸은 덮어쓰지 않습니다. 대시보드 시트의 「콘텐츠요약」 탭(기간별 콘텐츠 합계)도 이때 다시 씁니다.' }),
+    el('p', { class: 'meta', style: 'margin:0', text: '매주 월요일 16시(또는 「지금 맞추기」)에 제품마다 블록의 그 월요일 줄에 지난주 일~토 7일치 주간 매출 · 콘텐츠 게시 수 · 초대장 숫자(총 초대·수락·수락률·신규)와 캠페인 묶음(P~S열)을 채우고, 줄이 모자라면 위 줄 양식을 복사해 늘립니다. 팀이 직접 쓴 숫자와 수식 칸은 덮어쓰지 않습니다. 대시보드 시트의 「콘텐츠요약」 탭(기간별 콘텐츠 합계)도 이때 다시 씁니다.' }),
     el('div', { class: 'dlink' },
       el('div', { class: 'top' }, el('div', {}, '운영현황 시트: ', ad.ops ? el('a', { href: ad.ops.url, target: '_blank', rel: 'noopener', text: '제품주간트래킹 ↗' }) : '—'), el('div', { class: 'actions' }, syncBtn)),
       el('div', { class: 'line', text: sy ? '마지막 맞춤 ' + sy.at + (sy.added && sy.added.length ? ' · 새로 연결 ' + sy.added.join(', ') : '') + ' · 매출 채운 제품 ' + (sy.filled || 0) + '개' : '아직 맞춘 적 없음 — 「지금 맞추기」를 눌러 주세요.' }),
