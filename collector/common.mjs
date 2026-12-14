@@ -1,6 +1,7 @@
 // Shared pieces for the daily collector (daily.mjs) and the new-product checker (requests.mjs).
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { spawnSync } from "node:child_process";
 import { ROOT, REGIONS, openProfile, openAnalytics, loginMarker, profileInUse, readAccount } from "./regions.mjs";
 import { egoRunInShop } from "./ego.mjs";
@@ -13,6 +14,8 @@ if (!fs.existsSync(CFG_FILE)) {
   throw new Error("collector\\sheet-config.json 이 없습니다. sheet-config.example.json 을 복사해 웹 앱 주소와 토큰을 넣어 주세요 (README.md 참고).");
 }
 export const cfg = JSON.parse(fs.readFileSync(CFG_FILE, "utf8"));
+// 이 PC 이름: 사이트 관리자 「수집 PC 로그인」에 PC별로 나뉘어 보임. sheet-config.json 의 "pcName" 으로 바꿀 수 있음 (없으면 컴퓨터 이름)
+export const PC_NAME = String(cfg.pcName || os.hostname() || "수집 PC").trim().slice(0, 40);
 const PAYLOAD = fs.readFileSync(path.join(ROOT, "collector", "sc-product-daily.js"), "utf8").replace(/^\s*\/\/.*$/gm, "").trim().replace(/;\s*$/, "");
 
 export const log = (line) => console.log(`[${new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" })}] ${line}`);
@@ -43,7 +46,7 @@ export async function callWebApp(payload, { tries = 4 } = {}) {
       const res = await fetch(cfg.url, {
         method: "POST",
         headers: { "content-type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ token: cfg.token, ...payload }),
+        body: JSON.stringify({ token: cfg.token, pc: PC_NAME, ...payload }),
         redirect: "follow",
         signal: AbortSignal.timeout(120_000),
       });

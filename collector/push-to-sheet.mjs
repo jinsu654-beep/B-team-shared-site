@@ -52,7 +52,7 @@ for (const c of countries) {
     console.log(`${c}: no ${path.relative(ROOT, file)} — skipped`);
     continue;
   }
-  const products = Object.values(out.products ?? {}).map((p) => ({ pid: p.id, title: p.title }));
+  const products = Object.values(out.products ?? {}).map((p) => ({ pid: p.id, title: p.title, cover: p.cover ?? "" })); // 셀러센터 제품명 · 이미지
   const rows = out.rows.map((r) => ({ day: r.day, pid: r.pid, units: r.units, videos: r.videos, lives: r.lives, gmv: r.gmv }));
   for (let i = 0; i < rows.length; i += CHUNK) {
     const res = await post({ rows: rows.slice(i, i + CHUNK), products: i === 0 ? products : [] });
