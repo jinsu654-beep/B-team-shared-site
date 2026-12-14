@@ -339,7 +339,7 @@
   /* 영상 카드: 썸네일 + 제품 · 크리에이터 · 게시일 + GMV·조회·판매 (고른 기준만 파란색) */
   .vcard { display: flex; flex-direction: column; min-width: 0; border-radius: 16px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow);
     color: inherit; text-decoration: none; transition: transform .2s ease, box-shadow .2s ease; }
-  .vcard:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
+  .vwrap:hover > .vcard { box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
   .vcard .bimg { position: relative; aspect-ratio: 3 / 4; overflow: hidden; background: var(--surface-2); }
   .bimg::before, .cthumb::before { content: '▶'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 18px; }
   .vcard:hover .vthumb.big, .cthumb:hover .vthumb.big { transform: scale(1.04); }
@@ -363,6 +363,51 @@
   .vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 16px; margin-top: 24px; }
   .vcard:focus-visible, .cthumb:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { .btrack.from-right, .btrack.from-left { animation: none; } }
+  /* 즐겨찾기 ★: 영상 카드 오른쪽 위 (카드 링크 바깥에 둔 버튼) */
+  .vwrap { position: relative; display: flex; min-width: 0; transition: transform .2s ease; }
+  .vwrap > .vcard { flex: 1; }
+  .vwrap:hover { transform: translateY(-2px); }
+  .fav-btn { position: absolute; z-index: 3; top: 6px; right: 6px; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+    border: 0; border-radius: 50%; background: rgba(0,0,0,.5); color: #fff; cursor: pointer; transition: background-color .2s, color .2s, transform .15s; }
+  .fav-btn:hover { background: rgba(0,0,0,.72); }
+  .fav-btn:active { transform: scale(.9); }
+  .fav-btn svg { width: 19px; height: 19px; }
+  .fav-btn.on { background: #fff; color: #e09b00; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+  .fav-btn.on svg { fill: currentColor; }
+  .fav-btn:disabled { cursor: progress; opacity: .7; }
+  .vfav { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vcard.gone .bimg::before { content: '시트에 없음'; font-size: 13px; }
+  .cthumb .star { position: absolute; z-index: 2; top: 5px; right: 5px; width: 20px; height: 20px; border-radius: 50%; background: #fff; color: #e09b00;
+    display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  .cthumb .star svg, .fav-link svg, .fav-mini svg { width: 13px; height: 13px; fill: #e09b00; stroke: #e09b00; }
+  .fav-link { display: inline-flex; align-items: center; gap: 6px; }
+  .fav-link svg { width: 16px; height: 16px; }
+  .fav-mini { display: inline-flex; align-items: center; gap: 3px; color: #9a6a00; font-weight: 700; }
+  .fgroup { margin-top: 32px; }
+  .fgroup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .fgroup-head .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .fgroup-head img, .fgroup-head .ph { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: var(--surface-2); flex: none; }
+  .fgroup-head h2 { margin: 0; font-size: 19px; }
+  .fgroup .vgrid { margin-top: 14px; }
+  .undo-bar { position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px;
+    padding: 10px 12px 10px 18px; border-radius: 14px; background: #1d1d1f; color: #fff; font-size: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.25); }
+  .undo-bar .ghost { background: transparent; color: #fff; border-color: rgba(255,255,255,.4); }
+  .undo-bar .ghost:hover { color: #fff; border-color: #fff; }
+  /* 메모장: 화면 맨 아래. 바로 쓰고, 고치고, 지움 */
+  .mpad textarea { display: block; width: 100%; min-height: 88px; padding: 12px 14px; border: 1px solid #d2d2d7; border-radius: 12px; background: #fff;
+    font: inherit; font-size: 15px; line-height: 1.55; resize: vertical; }
+  .mpad textarea:focus { border-color: var(--blue); outline: 3px solid color-mix(in srgb, var(--blue) 25%, transparent); outline-offset: 0; }
+  .mpad .mrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .mpad .mrow .btns { display: flex; gap: 8px; }
+  .mlist { list-style: none; margin: 18px 0 0; padding: 0; }
+  .mitem { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .mitem .mtext { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; color: var(--ink); }
+  .mitem .mby { grid-column: 1; font-size: 12px; color: var(--muted); }
+  .mitem .acts { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; align-items: flex-start; }
+  .mitem.editing { grid-template-columns: minmax(0, 1fr); }
+  .mpad .msg { margin-top: 8px; }
+  .linkish { min-height: 28px; padding: 0 2px; border: 0; border-radius: 6px; background: none; font: inherit; cursor: pointer; }
+  .linkish:hover { text-decoration: underline; }
   .ccards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 20px; }
   .ccard { display: flex; flex-direction: column; gap: 14px; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease; }
   .ccard:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
@@ -404,6 +449,24 @@
   .update-btn:disabled { background: #a1c4ee; cursor: progress; }
   .update-btn svg { width: 17px; height: 17px; }
   .update-btn.busy svg { animation: spin 1s linear infinite; }
+  .update-btn[hidden] { display: none; }
+  /* 관리자 「자동화 일정」 */
+  .auto-row { display: grid; grid-template-columns: 170px 1fr; gap: 10px 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .auto-row:last-of-type { border-bottom: 0; }
+  .auto-row .name { font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .auto-row .name input { width: 18px; height: 18px; accent-color: var(--blue); }
+  .auto-row .ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .auto-row .last { grid-column: 2; font-size: 13px; color: var(--muted); }
+  .auto-row .last.bad { color: var(--down); }
+  .auto-row.off .ctrls { opacity: .45; }
+  .days { display: flex; gap: 6px; flex-wrap: wrap; border: 0; margin: 0; padding: 0; }
+  .days label { position: relative; }
+  .days input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .days span { display: inline-grid; place-items: center; min-width: 40px; height: 40px; border-radius: 10px; border: 1px solid #d2d2d7; font-size: 14px; font-weight: 600; cursor: pointer; user-select: none; }
+  .days input:checked + span { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .days input:focus-visible + span { outline: 3px solid color-mix(in srgb, var(--blue) 40%, transparent); outline-offset: 1px; }
+  .auto-row input[type="time"] { min-height: 40px; padding: 0 10px; border: 1px solid #d2d2d7; border-radius: 10px; font: inherit; font-size: 15px; }
+  @media (max-width: 640px) { .auto-row { grid-template-columns: 1fr; } .auto-row .last { grid-column: 1; } }
   @keyframes spin { to { transform: rotate(360deg); } }
   .status-bar { display: grid; gap: 10px; margin-bottom: 8px; }
   .status-bar:empty { display: none; }
@@ -457,9 +520,13 @@
         <label><input type="radio" name="period" value="90"> 90일</label>
         <label><input type="radio" name="period" value="month" checked> 월별</label>
       </div>
-      <button class="update-btn" id="update-btn" type="button" hidden aria-label="틱톡샵 데이터 지금 업데이트">
+      <button class="update-btn" id="update-btn" type="button" hidden aria-label="매출 대시보드 데이터 지금 업데이트">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-        <span>지금 업데이트</span>
+        <span>매출 업데이트</span>
+      </button>
+      <button class="update-btn" id="content-btn" type="button" hidden aria-label="콘텐츠 대시보드 데이터 지금 업데이트">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        <span>콘텐츠 업데이트</span>
       </button>
       <button class="admin-btn" id="admin-btn" type="button" hidden aria-label="관리자 페이지 열기">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -796,6 +863,7 @@ function renderAdmin() {
   view.replaceChildren(el('h2', { class: 'page-title', text: '관리자' }), el('div', { class: 'loading', text: '불러오는 중…' }));
   state.sheets = null; // 관리자 페이지를 열 때마다 시트·탭 목록을 새로 읽음
   state.dataLinks = null;
+  state.autoSched = null;
   call('getAdminData').then(drawAdmin).catch(adminFail);
 }
 function adminFail(err) {
@@ -1001,6 +1069,7 @@ function drawAdmin(a, flash, keepInputs) {
     el('h2', { class: 'page-title', text: '관리자' }),
     el('p', { class: 'page-sub', text: '제품을 추가하면 운영현황·콘텐츠 시트가 자동으로 연결됩니다 · 제목을 누르면 접고 펼칩니다 · 로그인: ' + a.me }),
     adminSection('login', '수집 PC 로그인', pcOk ? '연결됨' : '응답 없음', el('section', { class: 'card', id: 'login-card' })),
+    adminSection('auto', '자동화 일정', '매출 · 초대/수락 수 · 콘텐츠', el('section', { class: 'card', id: 'auto-card' })),
     adminSection('add', '제품 추가', null, el('section', { class: 'card' }, form, msg, pcNote)),
     adminSection('products', '제품 목록', rows.length + '개' + (pending.length ? ' · 수집 대기 ' + pending.length + '개' : ''),
       el('section', { class: 'card' }, el('p', { class: 'meta', style: 'margin:0 0 8px', text: '⠿ 를 끌어 순서 바꾸기 · 연결: 시트 바로 열기 · 제외: 사이트에서만 숨김(데이터 유지) · 완전 삭제: 되돌릴 수 없음' }),
@@ -1011,6 +1080,7 @@ function drawAdmin(a, flash, keepInputs) {
   for (const [id, v] of prev) { const f = document.getElementById(id); if (f && v) f.value = v; }
   enableReorder(document.getElementById('prow-body'));
   drawLoginCard();
+  drawAutoCard();
   drawDataCard();
   drawSheetsCard();
 
@@ -1129,6 +1199,55 @@ function connOf(c, pc) {
   if (/로그인/.test(s.error || '')) return { cls: 'lost', text: '끊김', lost: true };
   return { cls: 'warn', text: '수집 오류' };
 }
+// ===== 자동화 일정: 요일 · 시각 (켜져 있는 수집 PC 한 대가 그 시각에 로그인 확인 → 실행) =====
+const AUTO_ORDER = [['sales', '매출 자동화', '틱톡샵 최근 14일 매출 → 매출 대시보드'],
+                    ['invites', '초대/수락 수 자동화', '초대장 탭 새로 기입 → 제품주간트래킹 총 초대수 · 수락수'],
+                    ['content', '콘텐츠 자동화', '제품별 최근 90일 영상 → 콘텐츠 시트 · 콘텐츠 대시보드']];
+const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+function drawAutoCard(flash) {
+  const box = document.getElementById('auto-card');
+  if (!box) return;
+  if (!state.autoSched) {
+    box.replaceChildren(el('div', { class: 'meta', style: 'padding:12px 0', text: '자동화 일정을 불러오는 중…' }));
+    call('getAutoSchedule').then((d) => { state.autoSched = d; drawAutoCard(); })
+      .catch((err) => box.replaceChildren(el('div', { class: 'error', text: '자동화 일정을 불러오지 못했습니다: ' + errText(err) })));
+    return;
+  }
+  const d = state.autoSched;
+  const runText = (r) => {
+    if (!r) return '아직 실행 기록 없음';
+    const st = r.status === 'done' ? '완료' : r.status === 'failed' ? '실패' : '진행 중';
+    return '마지막 실행: ' + r.slot + ' · ' + (r.pc || '') + ' · ' + st + (r.finishedAt ? ' (' + when(r.finishedAt) + ')' : '') + (r.note && r.status !== 'done' ? ' — ' + r.note : '');
+  };
+  const rows = AUTO_ORDER.map(([k, name, what]) => {
+    const x = d.schedule[k];
+    const on = el('input', { type: 'checkbox', id: 'auto-on-' + k, checked: x.on || null, 'aria-label': name + ' 사용' });
+    const days = el('fieldset', { class: 'days', 'aria-label': name + ' 요일' }, DAY_ORDER.map((n) => el('label', {},
+      el('input', { type: 'checkbox', value: String(n), checked: x.days.includes(n) || null, 'aria-label': DAY_NAMES[n] + '요일' }), el('span', { text: DAY_NAMES[n] }))));
+    const time = el('input', { type: 'time', value: x.time, step: '300', required: true, 'aria-label': name + ' 시각' });
+    const row = el('div', { class: 'auto-row' + (x.on ? '' : ' off'), 'data-kind': k },
+      el('label', { class: 'name', for: 'auto-on-' + k }, on, name),
+      el('div', { class: 'ctrls' }, days, time, el('span', { class: 'meta', text: what })),
+      el('div', { class: 'last' + (d.runs[k] && d.runs[k].status === 'failed' ? ' bad' : ''), text: runText(d.runs[k]) }));
+    on.addEventListener('change', () => row.classList.toggle('off', !on.checked));
+    row.read = () => ({ on: on.checked, time: time.value, days: [...days.querySelectorAll('input:checked')].map((i) => Number(i.value)) });
+    return row;
+  });
+  const msg = el('div', { class: 'msg', 'aria-live': 'polite' });
+  if (flash) { msg.className = 'msg ' + flash[0]; msg.textContent = flash[1]; }
+  const save = el('button', { class: 'primary', type: 'button', text: '일정 저장', onclick: () => {
+    const want = {};
+    rows.forEach((r) => { want[r.dataset.kind] = r.read(); });
+    save.disabled = true; msg.className = 'msg'; msg.textContent = '저장하는 중…';
+    call('setAutoSchedule', want).then((nd) => { state.autoSched = nd; drawAutoCard(['ok', '저장했습니다. 다음 실행부터 이 일정으로 돌아갑니다.']); })
+      .catch((err) => { save.disabled = false; msg.className = 'msg bad'; msg.textContent = errText(err); });
+  } });
+  box.replaceChildren(
+    el('p', { class: 'meta', style: 'margin:0 0 4px', text: '고른 요일 · 시각(한국 시간)에 켜져 있는 수집 PC 한 대가 실행합니다 (PC가 여러 대여도 한 번만). 실행 전에 나라별 틱톡 로그인을 확인해 풀려 있으면 저장된 비밀번호로 다시 로그인하고, 인증번호가 필요하면 위 「수집 PC 로그인」에 입력칸이 뜹니다. PC가 꺼져 있었으면 3시간 안에 켜질 때 실행합니다.' }),
+    ...rows, el('div', { style: 'margin-top:12px' }, save), msg);
+}
+
 function drawLoginCard() {
   const box = document.getElementById('login-card');
   if (!box) return;
@@ -1241,7 +1360,7 @@ function loadShot(key, at) {
 // ===== 관리자 페이지: 연동 시트 · 탭 =====
 // 대시보드 시트(맨 위) + 연결한 다른 시트. 시트마다 탭 목록을 보고 탭을 추가·삭제, 다른 시트는 연결·해제
 // 관리자 섹션: 제목을 누르면 접고 펼침. 마지막 상태는 이 브라우저에 기억
-const ADMIN_OPEN_DEFAULT = { login: true, add: true, products: true, data: false, sheets: false, admins: false };
+const ADMIN_OPEN_DEFAULT = { login: true, auto: true, add: true, products: true, data: false, sheets: false, admins: false };
 function adminOpenState() {
   if (!state.adminOpen) {
     let saved = {};
@@ -1529,6 +1648,7 @@ function requestLogin(c, btn, mode, pc) {
     .catch((err) => { if (btn) { btn.disabled = false; btn.textContent = label; } state.flash = el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body', text: '로그인을 요청하지 못했습니다: ' + errText(err) })); renderStatus(); });
 }
 const updateBusy = (req) => req && req.status !== 'done' && Date.now() - new Date(req.startedAt || req.at).getTime() < 30 * 60000;
+const contentBusy = (req) => req && (req.status === 'requested' || req.status === 'started') && Date.now() - new Date(req.startedAt || req.at).getTime() < 150 * 60000;
 
 // 위쪽 알림: 진행 중인 로그인. 인증번호·PC 확인이 필요하면 관리자에게 관리자 페이지로 가는 버튼
 function loginProgressAlert(c, lr) {
@@ -1550,9 +1670,24 @@ function renderStatus(u) {
   btn.hidden = false;
   btn.disabled = busy;
   btn.classList.toggle('busy', busy);
-  btn.querySelector('span').textContent = busy ? '업데이트 중…' : '지금 업데이트';
+  btn.querySelector('span').textContent = busy ? '매출 업데이트 중…' : '매출 업데이트';
+  const cbtn = document.getElementById('content-btn');
+  const creq = state.update.content;
+  const cbusy = contentBusy(creq);
+  cbtn.hidden = false;
+  cbtn.disabled = cbusy;
+  cbtn.classList.toggle('busy', cbusy);
+  cbtn.querySelector('span').textContent = cbusy ? '콘텐츠 업데이트 중…' : '콘텐츠 업데이트';
 
   const items = [];
+  if (cbusy) {
+    const started = creq.status === 'started';
+    items.push(el('div', { class: 'alert info' }, svgIcon(ICON_SYNC), el('div', { class: 'body' },
+      el('b', { text: started ? '콘텐츠 업데이트 중입니다' : '콘텐츠 업데이트를 요청했습니다' }),
+      el('div', { text: (started ? (creq.pc ? creq.pc + '가 ' : '수집 PC가 ') + '제품별 최근 90일 영상을 읽어 콘텐츠 시트에 쓰고 있어요 (제품 수에 따라 20~40분). ' : '수집 PC가 2분 안에 시작합니다. ') + (creq.by || '') + ' · ' + when(creq.at) + ' 요청' }))));
+  } else if (state.contentFlash) {
+    items.push(state.contentFlash);
+  }
   if (busy) {
     const started = req.status === 'started';
     items.push(el('div', { class: 'alert info' }, svgIcon(ICON_SYNC), el('div', { class: 'body' },
@@ -1609,7 +1744,7 @@ function renderStatus(u) {
   const anyLogin = Object.values(logins).some(loginActive);
   if (state.view === 'admin') drawLoginCard();
   // 로그인 진행 중이면 5초마다 (인증번호 입력칸이 늦게 뜨지 않게), 업데이트 중이면 10초마다
-  if (busy || anyLogin) state.updateTimer = setTimeout(pollUpdate, anyLogin ? 5000 : 10000);
+  if (busy || cbusy || anyLogin) state.updateTimer = setTimeout(pollUpdate, anyLogin ? 5000 : busy ? 10000 : 30000);
 }
 
 function startUpdate() {
@@ -1620,8 +1755,27 @@ function startUpdate() {
     .catch((err) => { btn.disabled = false; state.flash = el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body', text: '업데이트를 요청하지 못했습니다: ' + (err && err.message ? err.message : err) })); renderStatus(); });
 }
 
+function startContentUpdate() {
+  const btn = document.getElementById('content-btn');
+  btn.disabled = true;
+  state.contentFlash = null;
+  call('requestContentUpdate').then((u) => { state.contentWatching = u.content && u.content.id; renderStatus(u); })
+    .catch((err) => { btn.disabled = false; state.contentFlash = el('div', { class: 'alert warn' }, svgIcon(ICON_WARN), el('div', { class: 'body', text: '콘텐츠 업데이트를 요청하지 못했습니다: ' + errText(err) })); renderStatus(); });
+}
+
 function pollUpdate() {
   call('getUpdateStatus').then((u) => {
+    // 지켜보던 콘텐츠 업데이트가 끝났으면 결과 표시 + 콘텐츠 다시 읽기
+    const cr = u.content;
+    if (cr && state.contentWatching === cr.id && (cr.status === 'done' || cr.status === 'failed')) {
+      state.contentWatching = null;
+      const ok = cr.status === 'done';
+      state.contentFlash = el('div', { class: 'alert ' + (ok ? 'ok' : 'warn') }, svgIcon(ok ? ICON_OK : ICON_WARN), el('div', { class: 'body' },
+        el('b', { text: (ok ? '콘텐츠 업데이트 완료' : '콘텐츠 업데이트 실패') + ' · ' + when(cr.finishedAt) }),
+        cr.note ? el('div', { text: cr.note }) : null));
+      state.content = null;
+      if (state.view === 'content') show(state.pid, state.view);
+    }
     // 지켜보던 로그인이 끝났으면: 성공 → 데이터 다시 읽기, 실패 → 이유 표시
     const watch = state.loginWatch || {};
     for (const k of Object.keys(watch)) {
@@ -1999,6 +2153,7 @@ const sortVideos = (rows, key) => rows.sort((a, b) => key === 'date'
   ? (b.date || '').localeCompare(a.date || '') || (b.gmv || 0) - (a.gmv || 0)
   : (b[key] || 0) - (a[key] || 0) || (b.gmv || 0) - (a.gmv || 0));
 function renderContent(fresh) {
+  if (!state.cnotes || fresh) loadContentNotes();
   if (state.content && !fresh) { drawContent(); return; }
   if (!state.content) document.getElementById('view').replaceChildren(el('div', { class: 'loading', text: '콘텐츠 시트를 불러오는 중…' }));
   state.contentBusy = true;
@@ -2032,14 +2187,16 @@ function vidCard(r, rank, key, opt = {}) {
     el('span', { class: 'vk', text: label }), el('span', { class: 'vv', text: short[k] }));
   const who = r.creator ? '@' + r.creator : '크리에이터 —';
   const day = r.date ? md(r.date) : '게시일 —';
-  return el('a', { class: 'vcard', href: r.url, target: '_blank', rel: 'noopener',
+  const card = el('a', { class: 'vcard', href: r.url, target: '_blank', rel: 'noopener',
       'aria-label': (rank ? rank + '위 · ' : '') + prodName(r.tab) + ' · ' + who + ' · ' + day + ' 게시 · GMV ' + full.gmv + ' · 조회 ' + full.views + ' · 판매 ' + full.sold + ' — 영상 새 창에서 열기' },
     el('div', { class: 'bimg' }, thumbFor(r, true), rank ? el('span', { class: 'rank', text: String(rank) }) : null),
     el('div', { class: 'vbody' },
       opt.product ? el('div', { class: 'vprod' }, r.tab.country ? el('span', { class: 'chip', text: r.tab.country }) : null, el('span', { text: prodName(r.tab) })) : null,
       el('div', { class: 'vby' }, el('span', { class: 'who', text: who }), el('span', { class: 'day' + (key === 'date' ? ' on' : ''), text: day })),
       el('div', { class: 'vstats' }, stat('gmv', 'GMV'), stat('views', '조회'), stat('sold', '판매')),
-      opt.memo && r.memo ? el('div', { class: 'vmemo', text: r.memo }) : null));
+      opt.memo && r.memo ? el('div', { class: 'vmemo', text: r.memo }) : null,
+      opt.favBy ? favByLine(opt.favBy) : null));
+  return el('div', { class: 'vwrap' }, card, favBtn(r.url, favInfo(r), prodName(r.tab) + ' · ' + who + ' · ' + day));
 }
 // 베스트 영상 한 줄에 들어갈 카드 수 (화면 너비에 맞춤)
 function bestPerPage() {
@@ -2051,7 +2208,172 @@ window.addEventListener('resize', () => {
   state.bestResize = setTimeout(() => { if (state.view === 'content' && !state.contentTab && state.bestPer !== bestPerPage()) drawContent(); }, 150);
 });
 
+// ===== 콘텐츠 즐겨찾기 · 메모장 =====
+// 회사 계정이면 누구나 넣고 빼고 쓰고 고치고 지움. 팀이 함께 봄 (대시보드 시트의 숨긴 탭 「콘텐츠즐겨찾기」·「콘텐츠메모」)
+const STAR = ['M12 2.8l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.36l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93z'];
+const normUrl = (u) => String(u || '').trim().split('?')[0];
+const favIndex = () => new Map(((state.cnotes && state.cnotes.favs) || []).map((f) => [normUrl(f.url), f]));
+const favOf = (url) => (state.favIdx && state.favIdx.get(normUrl(url))) || null;
+const isFav = (url) => Boolean(favOf(url));
+const favInfo = (r) => ({ pid: (r.tab && r.tab.pid) || r.pid || '', tab: r.tab ? r.tab.key : '', country: r.tab ? r.tab.country : '' });
+const scopeOf = (t) => 'p:' + (t.pid || t.key);
+const byName = (e) => String(e || '').split('@')[0];
+function openContentTab(key, favOnly) {
+  state.contentPage = ''; state.contentTab = key; state.contentFavOnly = favOnly; state.favUndo = null; state.favErr = null;
+  drawContent(); window.scrollTo({ top: 0 });
+}
+function goFavPage() {
+  state.contentPage = 'fav'; state.contentTab = ''; state.favUndo = null; state.favErr = null;
+  drawContent(); window.scrollTo({ top: 0 });
+}
+function loadContentNotes() {
+  if (state.cnotesBusy) return;
+  state.cnotesBusy = true;
+  call('getContentNotes')
+    .then((n) => { state.cnotes = n; state.cnotesErr = null; })
+    .catch((x) => { state.cnotesErr = errText(x); })
+    .finally(() => { state.cnotesBusy = false; if (state.view === 'content' && state.content) drawContent(); });
+}
+function favBtn(url, info, label) {
+  if (!state.cnotes || !videoIdOf(url)) return null;
+  const on = isFav(url);
+  return el('button', { class: 'fav-btn' + (on ? ' on' : ''), type: 'button', id: 'fav-' + videoIdOf(url), 'aria-pressed': String(on),
+    'aria-label': '즐겨찾기 · ' + label, title: on ? '즐겨찾기에서 빼기' : '즐겨찾기에 넣기',
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); toggleFav(url, info, !on); } }, svgIcon(STAR));
+}
+const favByLine = (f) => el('div', { class: 'vfav', text: '★ ' + [byName(f.by), f.at && when(f.at)].filter(Boolean).join(' · ') + ' 추가' });
+// 즐겨찾기했지만 지금 콘텐츠 시트에 없는 영상 (기준 미달로 빠짐 등): 링크만
+function goneCard(f) {
+  const who = (normUrl(f.url).match(/tiktok\.com\/@([^\/?#]+)/) || [])[1];
+  const card = el('a', { class: 'vcard gone', href: f.url, target: '_blank', rel: 'noopener', 'aria-label': (who ? '@' + who : '영상') + ' — 지금 콘텐츠 시트에 없는 영상, 새 창에서 열기' },
+    el('div', { class: 'bimg' }),
+    el('div', { class: 'vbody' },
+      el('div', { class: 'vby' }, el('span', { class: 'who', text: who ? '@' + who : '크리에이터 —' })),
+      el('div', { class: 'meta', text: '지금 콘텐츠 시트에 없는 영상이라 숫자를 볼 수 없습니다' }),
+      favByLine(f)));
+  return el('div', { class: 'vwrap' }, card, favBtn(f.url, { pid: f.pid, tab: f.tab, country: f.country }, who ? '@' + who : '영상'));
+}
+// ★ 누르기: 화면은 바로 바꾸고, 저장이 실패하면 되돌림. 여러 번 빨리 눌러도 마지막 결과만 반영
+function toggleFav(url, info, on) {
+  if (!state.cnotes) return;
+  const u = normUrl(url);
+  const old = state.cnotes.favs.find((f) => normUrl(f.url) === u) || null;
+  state.cnotes.favs = state.cnotes.favs.filter((f) => normUrl(f.url) !== u);
+  if (on) state.cnotes.favs.push(old || { url: u, pid: info.pid || '', tab: info.tab || '', country: info.country || '', by: state.cnotes.me || '', at: new Date().toISOString() });
+  state.favUndo = !on && state.contentPage === 'fav' ? { url: u, info } : null;
+  state.favErr = null;
+  state.favPending = (state.favPending || 0) + 1;
+  drawContent();
+  call('setContentFav', u, on, info)
+    .then((n) => {
+      state.favPending--;
+      if (state.favPending) return;
+      const same = JSON.stringify(n.favs.map((f) => f.url).sort()) === JSON.stringify(state.cnotes.favs.map((f) => normUrl(f.url)).sort());
+      state.cnotes = n;
+      if (!same && state.view === 'content') drawContent();
+    })
+    .catch((x) => {
+      state.favPending--;
+      state.cnotes.favs = state.cnotes.favs.filter((f) => normUrl(f.url) !== u);
+      if (!on && old) state.cnotes.favs.push(old);
+      state.favUndo = null;
+      state.favErr = '즐겨찾기를 저장하지 못했습니다: ' + errText(x);
+      if (state.view === 'content') drawContent();
+    });
+}
+// 메모장: 화면 맨 아래. scope 'all' = 콘텐츠 공통(첫 화면·즐겨찾기), 'p:PID' = 그 제품 상세
+function memoPad(scope, label) {
+  const head = el('div', { class: 'section-row' },
+    el('div', { class: 'srow-l' }, el('h2', { text: '메모장' }), el('span', { class: 'meta', text: label + ' · 팀이 함께 보고 고칠 수 있습니다' })));
+  const n = state.cnotes;
+  if (!n) return [head, el('div', { class: state.cnotesErr ? 'error' : 'empty', text: state.cnotesErr ? '메모를 불러오지 못했습니다: ' + state.cnotesErr : '메모를 불러오는 중…' })];
+  state.memoDraft = state.memoDraft || {};
+  const list = n.memos.filter((m) => m.scope === scope);
+  const msg = el('div', { class: 'msg', 'aria-live': 'polite' });
+  if (state.memoFlash && state.memoFlash.scope === scope) { msg.className = 'msg ' + state.memoFlash.cls; msg.textContent = state.memoFlash.text; }
+  state.memoFlash = null;
+  const bad = (t) => { msg.className = 'msg bad'; msg.textContent = t; };
+  const done = (nn, text) => { state.cnotes = nn; state.memoFlash = { scope, cls: 'ok', text }; };
+  const ta = el('textarea', { id: 'memo-new', maxlength: '2000', placeholder: '여기에 바로 적고 「메모 추가」 (Ctrl+Enter)', 'aria-label': label + ' 새 메모' });
+  ta.value = state.memoDraft[scope] || '';
+  ta.addEventListener('input', () => { state.memoDraft[scope] = ta.value; });
+  const add = el('button', { class: 'primary sm', type: 'button', text: '메모 추가' });
+  const doAdd = () => {
+    if (!ta.value.trim()) { bad('메모 내용을 적어 주세요.'); ta.focus(); return; }
+    add.disabled = true; add.textContent = '저장하는 중…';
+    call('saveContentMemo', { scope, text: ta.value })
+      .then((nn) => { state.memoDraft[scope] = ''; done(nn, '메모를 추가했습니다.'); state.memoFocus = 'memo-new'; drawContent(); })
+      .catch((x) => { add.disabled = false; add.textContent = '메모 추가'; bad(errText(x)); });
+  };
+  add.addEventListener('click', doAdd);
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doAdd(); } });
+
+  const item = (m) => {
+    if (state.memoEdit && state.memoEdit.id === m.id) {
+      const et = el('textarea', { id: 'memo-edit-' + m.id, maxlength: '2000', 'aria-label': '메모 고치기' });
+      et.value = state.memoEdit.text;
+      et.addEventListener('input', () => { state.memoEdit.text = et.value; });
+      const err = el('div', { class: 'msg bad', 'aria-live': 'polite' });
+      const save = el('button', { class: 'primary sm', type: 'button', text: '저장' });
+      const cancel = () => { state.memoEdit = null; drawContent(); };
+      const doSave = () => {
+        if (!et.value.trim()) { err.textContent = '내용이 비었습니다. 지우려면 「취소」 뒤 「삭제」를 누르세요.'; return; }
+        save.disabled = true; save.textContent = '저장하는 중…';
+        call('saveContentMemo', { id: m.id, scope, text: et.value })
+          .then((nn) => { state.memoEdit = null; done(nn, '메모를 고쳤습니다.'); drawContent(); })
+          .catch((x) => { save.disabled = false; save.textContent = '저장'; err.textContent = errText(x); });
+      };
+      save.addEventListener('click', doSave);
+      et.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doSave(); }
+        else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+      });
+      return el('li', { class: 'mitem editing' }, et,
+        el('div', { class: 'mrow' }, el('span', { class: 'meta', text: 'Ctrl+Enter 저장 · Esc 취소' }),
+          el('div', { class: 'btns' }, el('button', { class: 'ghost', type: 'button', text: '취소', onclick: cancel }), save)), err);
+    }
+    const meta = [byName(m.by), when(m.at)].filter(Boolean).join(' · ') + (m.editAt ? ' · 고침 ' + [byName(m.editBy), when(m.editAt)].filter(Boolean).join(' ') : '');
+    const del = el('button', { class: 'ghost sm danger', type: 'button', text: '삭제', 'aria-label': '메모 삭제' });
+    del.addEventListener('click', () => {
+      if (!del.classList.contains('confirm')) {
+        del.classList.add('confirm'); del.textContent = '정말 삭제';
+        setTimeout(() => { if (!del.disabled) { del.classList.remove('confirm'); del.textContent = '삭제'; } }, 4000);
+        return;
+      }
+      del.disabled = true; del.textContent = '지우는 중…';
+      call('deleteContentMemo', m.id)
+        .then((nn) => { if (state.memoEdit && state.memoEdit.id === m.id) state.memoEdit = null; done(nn, '메모를 지웠습니다.'); state.memoFocus = 'memo-new'; drawContent(); })
+        .catch((x) => { del.disabled = false; del.classList.remove('confirm'); del.textContent = '삭제'; bad(errText(x)); });
+    });
+    return el('li', { class: 'mitem' },
+      el('p', { class: 'mtext', text: m.text }),
+      el('div', { class: 'mby', text: meta }),
+      el('div', { class: 'acts' },
+        el('button', { class: 'ghost icon', type: 'button', title: '고치기', 'aria-label': '메모 고치기',
+          onclick: () => { state.memoEdit = { id: m.id, text: m.text }; state.memoFocus = 'memo-edit-' + m.id; drawContent(); } }, svgIcon(PENCIL)),
+        del));
+  };
+  return [head, el('section', { class: 'card mpad', 'aria-label': '메모장 · ' + label },
+    ta, el('div', { class: 'mrow' }, el('span', { class: 'meta', text: list.length ? '메모 ' + list.length + '개 · 최근에 쓴 것부터' : '아직 메모가 없습니다' }), add), msg,
+    list.length ? el('ul', { class: 'mlist' }, list.map(item)) : null)];
+}
+
+// 다시 그려도 쓰던 칸(메모)·누른 버튼(★)의 포커스와 커서 위치를 지킴
 function drawContent() {
+  const view = document.getElementById('view');
+  const act = document.activeElement;
+  const keep = act && act.id && view.contains(act) ? { id: act.id, s: act.selectionStart, e: act.selectionEnd } : null;
+  state.favIdx = favIndex();
+  drawContentBody();
+  const want = state.memoFocus ? { id: state.memoFocus, end: true } : keep;
+  state.memoFocus = null;
+  const n = want && document.getElementById(want.id);
+  if (n) {
+    n.focus({ preventScroll: true });
+    try { if (want.end) n.setSelectionRange(n.value.length, n.value.length); else if (want.s != null) n.setSelectionRange(want.s, want.e); } catch (e) { /* 버튼 */ }
+  }
+}
+function drawContentBody() {
   const view = document.getElementById('view');
   const d = state.content;
   if (!d) {
@@ -2090,27 +2412,92 @@ function drawContent() {
     .concat((d.sheets || []).filter((x) => x.error).map((x) => el('div', { class: 'notice', text: x.name + ': ' + x.error })));
   const emptyText = cr.label ? cr.label + '에 게시된 영상이 없습니다. 오른쪽 위에서 기간을 바꿔 보세요.' : '콘텐츠 시트에 아직 영상이 없습니다.';
   const shown = [];
+  const favTotal = state.cnotes ? state.cnotes.favs.length : 0;
+  const favOpen = state.cnotes ? el('button', { class: 'ghost fav-link', type: 'button', onclick: goFavPage, 'aria-label': '즐겨찾기 페이지 열기 (' + favTotal + '개)' },
+    svgIcon(STAR), '즐겨찾기 ' + favTotal) : null;
+  const favErr = state.favErr ? el('div', { class: 'msg bad', role: 'alert', text: state.favErr }) : null;
+
+  if (state.contentPage === 'fav') {
+    // ── 즐겨찾기 페이지: 제품별로 묶어서. 기간과 관계없이 모두
+    const sortKey = state.favSort || 'gmv';
+    const byUrl = new Map();
+    tabs.filter((t) => !t.error).forEach((t) => t.videos.forEach((v) => byUrl.set(normUrl(v.url), Object.assign({ tab: t }, v))));
+    const groups = new Map();
+    for (const f of state.cnotes ? state.cnotes.favs : []) {
+      const r = byUrl.get(normUrl(f.url));
+      const t = r ? r.tab : tabs.find((x) => !x.error && ((f.pid && x.pid === f.pid) || x.key === f.tab)) || null;
+      const k = t ? t.key : '?' + (f.tab || f.pid || '');
+      if (!groups.has(k)) groups.set(k, { tab: t, name: t ? t.product || t.key : f.tab || '제품을 알 수 없음', country: t ? t.country : f.country, rows: [], gone: [] });
+      if (r) groups.get(k).rows.push(Object.assign({ fav: f }, r)); else groups.get(k).gone.push(f);
+    }
+    const order = tabs.map((t) => t.key);
+    const list = [...groups.entries()].sort((a, b) => ((order.indexOf(a[0]) + 1) || 1e6) - ((order.indexOf(b[0]) + 1) || 1e6)).map(([, g]) => g);
+    const section = (g) => {
+      sortVideos(g.rows, sortKey);
+      shown.push(...g.rows);
+      const n = g.rows.length + g.gone.length;
+      return el('section', { class: 'fgroup', 'aria-label': g.name + ' 즐겨찾기' },
+        el('div', { class: 'fgroup-head' },
+          el('div', { class: 'who' },
+            g.tab && g.tab.image ? el('img', { src: g.tab.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : el('div', { class: 'ph', 'aria-hidden': 'true' }),
+            el('div', { style: 'min-width:0' }, el('h2', {}, g.country ? el('span', { class: 'chip', text: g.country }) : null, g.tab ? prodName(g.tab) : g.name),
+              el('div', { class: 'meta', text: '즐겨찾기 ' + n + '개' + (g.gone.length ? ' · 그중 ' + g.gone.length + '개는 지금 콘텐츠 시트에 없음' : '') }))),
+          g.tab ? el('button', { class: 'ghost', type: 'button', text: '제품 상세보기 →', onclick: () => openContentTab(g.tab.key, false) }) : null),
+        el('div', { class: 'vgrid' }, g.rows.map((r) => vidCard(r, 0, sortKey, { favBy: r.fav, memo: true })), g.gone.map(goneCard)));
+    };
+    const undo = state.favUndo ? el('div', { class: 'undo-bar', role: 'status' }, el('span', { text: '즐겨찾기에서 뺐습니다.' }),
+      el('button', { class: 'ghost sm', type: 'button', text: '되돌리기', onclick: () => { const u = state.favUndo; state.favUndo = null; toggleFav(u.url, u.info, true); } })) : null;
+    if (undo) {
+      const mine = state.favUndo;
+      clearTimeout(state.favUndoTimer);
+      state.favUndoTimer = setTimeout(() => { if (state.favUndo === mine) { state.favUndo = null; undo.remove(); } }, 10000);
+    }
+    view.replaceChildren(...[
+      el('div', { class: 'title-row' },
+        el('button', { class: 'ghost', type: 'button', text: '← 콘텐츠 대시보드', onclick: () => { state.contentPage = ''; state.favUndo = null; state.favErr = null; drawContent(); window.scrollTo({ top: 0 }); } }),
+        el('div', { class: 'title-actions' }, refresh)),
+      el('h2', { class: 'page-title', style: 'margin-top:16px', text: '즐겨찾기' }),
+      el('p', { class: 'page-sub', text: state.cnotes ? '영상 ' + favTotal + '개 · 제품 ' + list.length + '개 · 팀이 함께 보는 목록 · 기간과 관계없이 모두 보여 줍니다 · ★를 다시 누르면 빠집니다'
+        : state.cnotesErr ? '즐겨찾기를 불러오지 못했습니다: ' + state.cnotesErr : '즐겨찾기를 불러오는 중…' }),
+      favErr, undo,
+      list.length ? el('div', { class: 'ctools' }, el('span', { class: 'meta', text: '제품별로 묶음 · 카드 아래에 누가 언제 넣었는지' }),
+        sortSeg('fsort', sortKey, (k) => { state.favSort = k; drawContent(); })) : null,
+      ...(list.length ? list.map(section) : state.cnotes ? [el('div', { class: 'empty', style: 'margin-top:8px', text: '아직 즐겨찾기한 영상이 없습니다. 영상 카드 오른쪽 위 ☆를 누르면 여기에 모입니다.' })] : []),
+      ...memoPad('all', '콘텐츠 공통')].filter(Boolean));
+    loadThumbs(shown);
+    return;
+  }
 
   if (selTab) {
     // ── 상세보기: 그 제품의 영상 갤러리 (특이사항까지)
     const sortKey = state.contentSort || 'gmv';
+    const favRows = rowsOf([selTab], (v) => isFav(v.url));
+    const favOnly = Boolean(state.contentFavOnly);
+    if (favOnly) rows.splice(0, rows.length, ...favRows);
     sortVideos(rows, sortKey);
     shown.push(...rows);
+    const favSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '보기' },
+      radio('cfav', 'all', !favOnly, '전체 영상', () => { state.contentFavOnly = false; drawContent(); }),
+      radio('cfav', 'fav', favOnly, '★ 즐겨찾기 ' + favRows.length, () => { state.contentFavOnly = true; drawContent(); }));
     const sheetLink = selTab.url || (d.sheet && d.sheet.url) + '#gid=' + selTab.gid;
     view.replaceChildren(...[
       el('div', { class: 'title-row' },
-        el('button', { class: 'ghost', type: 'button', text: '← 제품 목록', onclick: () => { state.contentTab = ''; drawContent(); window.scrollTo({ top: 0 }); } }),
-        el('div', { class: 'title-actions' }, el('a', { class: 'ghost', href: sheetLink, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }), refresh)),
+        el('button', { class: 'ghost', type: 'button', text: '← 제품 목록', onclick: () => { state.contentTab = ''; state.contentFavOnly = false; state.favErr = null; drawContent(); window.scrollTo({ top: 0 }); } }),
+        el('div', { class: 'title-actions' }, favOpen, el('a', { class: 'ghost', href: sheetLink, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }), refresh)),
       el('div', { class: 'cprod' },
         selTab.image ? el('img', { src: selTab.image, alt: '', referrerpolicy: 'no-referrer' }) : null,
         el('div', { style: 'min-width:0' }, el('h2', { class: 'page-title', style: 'margin:0', text: selTab.product || selTab.key }),
           el('div', { class: 'meta', text: [selTab.product ? '콘텐츠 탭 ' + selTab.key : '', selTab.pid ? 'PID ' + selTab.pid : '', '전체 기간 영상 ' + selTab.videos.length + '개'].filter(Boolean).join(' · ') }))),
       state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
+      favErr,
       el('div', { class: 'ctools' },
-        el('div', { class: 'cperiod' }, mNav, el('span', { class: 'meta', text: periodText + ' · 영상 ' + rows.length + '개' })),
+        el('div', { class: 'cperiod' }, state.cnotes ? favSeg : null, favOnly ? null : mNav,
+          el('span', { class: 'meta', text: favOnly ? '즐겨찾기는 기간과 관계없이 모두 · 영상 ' + rows.length + '개' : periodText + ' · 영상 ' + rows.length + '개' })),
         sortSeg('csort', sortKey, (k) => { state.contentSort = k; drawContent(); })),
-      rows.length ? el('div', { class: 'vgrid' }, rows.map((r, i) => vidCard(r, i + 1, sortKey, { memo: true })))
-        : el('div', { class: 'empty', text: selTab.videos.length ? emptyText : '이 탭에는 아직 영상이 없습니다.' })].filter(Boolean));
+      rows.length ? el('div', { class: 'vgrid' }, rows.map((r, i) => vidCard(r, i + 1, sortKey, { memo: true, favBy: favOnly ? favOf(r.url) : null })))
+        : el('div', { class: 'empty', text: favOnly ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드 오른쪽 위 ☆를 누르세요.'
+          : selTab.videos.length ? emptyText : '이 탭에는 아직 영상이 없습니다.' }),
+      ...memoPad(scopeOf(selTab), prodName(selTab) + ' 메모')].filter(Boolean));
     loadThumbs(shown);
     return;
   }
@@ -2154,7 +2541,9 @@ function drawContent() {
     const vids = rowsOf([t], inCur);
     const top = sortVideos(vids.slice(), sortKey).slice(0, CARD_THUMBS);
     shown.push(...top);
-    const openDetail = () => { state.contentTab = t.key; drawContent(); window.scrollTo({ top: 0 }); };
+    const openDetail = () => openContentTab(t.key, false);
+    const nFav = t.videos.filter((v) => isFav(v.url)).length;
+    const nMemo = state.cnotes ? state.cnotes.memos.filter((m) => m.scope === scopeOf(t)).length : 0;
     const tagOf = (r) => sortKey === 'views' ? (r.views == null ? '—' : '조회 ' + fmtCompact.format(r.views))
       : sortKey === 'sold' ? (r.sold == null ? '—' : '판매 ' + fmtInt.format(r.sold))
       : sortKey === 'date' ? (r.date ? md(r.date) : '—')
@@ -2166,12 +2555,16 @@ function drawContent() {
         t.image ? el('img', { class: 'thumb', src: t.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : el('div', { class: 'thumb ph', 'aria-hidden': 'true', text: '▶' }),
         el('div', { style: 'min-width:0' },
           el('div', {}, t.country ? el('span', { class: 'chip', text: t.country }) : null, el('span', { class: 'pname', text: prodName(t) })),
-          el('div', { class: 'meta', text: (cr.label || '') + ' 영상 ' + vids.length + '개' }))),
+          el('div', { class: 'meta' }, (cr.label || '') + ' 영상 ' + vids.length + '개',
+            nFav ? ' · ' : null, nFav ? el('button', { class: 'linkish fav-mini', type: 'button', 'aria-label': prodName(t) + ' 즐겨찾기 ' + nFav + '개 보기',
+              onclick: () => openContentTab(t.key, true) }, svgIcon(STAR), '즐겨찾기 ' + nFav) : null,
+            nMemo ? ' · 메모 ' + nMemo : null))),
       el('div', { class: 'cbest' },
         el('div', { class: 'k', text: '베스트 영상 · ' + sortLabel }),
         top.length ? el('div', { class: 'cthumbs' }, top.map((r, i) => el('a', { class: 'cthumb', href: r.url, target: '_blank', rel: 'noopener', title: tip(r),
             'aria-label': prodName(t) + ' ' + (i + 1) + '위 영상 · ' + tip(r) + ' — 새 창에서 열기' },
-            thumbFor(r, true), el('span', { class: 'no', text: String(i + 1) }), el('span', { class: 'tag', text: tagOf(r) }))))
+            thumbFor(r, true), el('span', { class: 'no', text: String(i + 1) }), isFav(r.url) ? el('span', { class: 'star', title: '즐겨찾기' }, svgIcon(STAR)) : null,
+            el('span', { class: 'tag', text: tagOf(r) }))))
           : el('div', { class: 'cempty', text: cr.label ? cr.label + '에 게시된 영상 없음' : '영상 없음' })),
       el('button', { class: 'more', type: 'button', onclick: openDetail, 'aria-label': (t.product || t.key) + ' 상세보기' }, '상세보기', svgChevron()));
   };
@@ -2179,9 +2572,10 @@ function drawContent() {
   const sheetLink = okSheets.length === 1 ? okSheets[0].url : '';
   view.replaceChildren(...[
     el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: '콘텐츠 대시보드' }),
-      el('div', { class: 'title-actions' }, sheetLink ? el('a', { class: 'ghost', href: sheetLink, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }) : null, refresh)),
+      el('div', { class: 'title-actions' }, favOpen, sheetLink ? el('a', { class: 'ghost', href: sheetLink, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }) : null, refresh)),
     el('p', { class: 'page-sub', text: (okSheets.map((x) => x.name).join(' · ') || '연동된 콘텐츠 시트 없음') + ' · 제품 ' + cardTabs.length + '개 · 영상 ' + fmtInt.format(total) + '개 · 불러온 시각 ' + d.generatedAt }),
     state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
+    favErr,
     el('div', { class: 'ctools' },
       el('div', { class: 'cperiod' }, mNav, el('span', { class: 'meta', text: periodText })),
       sortSeg('bsort', sortKey, (k) => { state.bestSort = k; drawContent(); })),
@@ -2192,7 +2586,8 @@ function drawContent() {
     bestBody,
     el('div', { class: 'section-row' }, el('h2', { text: '제품별' }), el('span', { class: 'meta', text: cardTabs.length + '개 · 카드를 누르면 그 제품 영상 전체' })),
     cardTabs.length ? el('div', { class: 'ccards' }, cardTabs.map(cardOf))
-      : el('div', { class: 'empty', text: okSheets.length ? '콘텐츠 시트에 제품 탭이 없습니다.' : '연동된 콘텐츠 시트가 없습니다. 관리자 → 시트 설정에서 추가하세요.' })
+      : el('div', { class: 'empty', text: okSheets.length ? '콘텐츠 시트에 제품 탭이 없습니다.' : '연동된 콘텐츠 시트가 없습니다. 관리자 → 시트 설정에서 추가하세요.' }),
+    ...memoPad('all', '콘텐츠 공통')
   ].filter(Boolean)); // replaceChildren은 null을 글자로 넣으므로 뺌
   // 다시 그린 뒤에도 키보드 위치 유지 (끝에 닿아 버튼이 꺼지면 반대쪽 버튼으로)
   if (state.focusBest) {
@@ -2242,6 +2637,7 @@ function start(data) {
   document.getElementById('tab-sales').addEventListener('click', () => { if (state.view || state.pid) goBack(); });
   document.getElementById('tab-content').addEventListener('click', () => { if (state.view !== 'content') goContent(); });
   document.getElementById('update-btn').addEventListener('click', startUpdate);
+  document.getElementById('content-btn').addEventListener('click', startContentUpdate);
   if (updateBusy(data.update && data.update.request)) state.watching = data.update.request.id;
   renderStatus(data.update);
   document.querySelectorAll('input[name=period]').forEach((i) => i.addEventListener('change', () => {

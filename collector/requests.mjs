@@ -2,7 +2,9 @@
 // "B팀 매출 대시보드 제품 추가 확인" (tools\run-requests-hidden.vbs → run-requests.cmd):
 //   1. products added on the admin page ('수집 대기') → read the last 90 days, send them, report done
 //      (the sheet then makes the product tab and the site shows it)
-//   2. the site's '지금 업데이트' button → run the daily collection now (collector/daily.mjs)
+//   2. the site's 「매출 업데이트」 / 「콘텐츠 업데이트」 buttons and the admin page's 자동화 일정 (요일·시각):
+//      the dashboard hands each job to one PC → collector/auto-run.mjs (checks sign-ins, signs in with the saved
+//      password if needed, runs daily.mjs / content-periods.mjs / invitations-weekly.mjs, reports the result)
 //   3. the site's '로그인 창 열기' button → open that country's sign-in window on this PC (collector/login.mjs);
 //      after the sign-in, login.mjs updates that country and tells the site
 //   4. video thumbnails the content dashboard is missing → read each TikTok video page's cover image and send it
@@ -11,21 +13,32 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-import { ROOT, REGIONS } from "./regions.mjs";
+import { ROOT, REGIONS, PROFILE_ROOT } from "./regions.mjs";
 import { DATA, LATEST, log, toast, callWebApp, sendRows, collectRegion, withLock, LoginNeeded } from "./common.mjs";
 
-let pending, days, update, logins, thumbs;
+let pending, days, update, logins, thumbs, auto, contentReq, scheduleOn;
+// jobs this PC can run: sales and content always; invites only with its job list and the Google sign-in it writes with
+const CAN = ["sales", "content"];
+if (fs.existsSync(path.join(DATA, "invitation-jobs.json")) && fs.existsSync(path.join(PROFILE_ROOT, "google-chrome"))) CAN.push("invites");
 try {
-  const res = await callWebApp({ action: "pending" }, { tries: 2 });
+  const res = await callWebApp({ action: "pending", can: CAN }, { tries: 2 });
   pending = res.pending ?? [];
   days = res.days ?? 90;
   update = res.update ?? null;
   logins = res.logins ?? [];
   thumbs = res.thumbs ?? [];
+  auto = res.auto ?? [];
+  contentReq = res.content ?? null;
+  scheduleOn = Array.isArray(res.auto); // the dashboard runs the schedule (관리자 「자동화 일정」)
 } catch (err) {
   // The PC may be offline for a moment; the next run (2 minutes later) tries again.
   process.exit(0);
 }
+// The schedule now lives on the dashboard: the old fixed-time Windows tasks would run the same jobs again
+if (scheduleOn) retireFixedTasks();
+// scheduled runs and the content button: each in its own process (a run takes minutes; this check repeats every 2 minutes)
+for (const a of auto) { log(`schedule: ${a.kind} ${a.slot} → auto-run`); startAutoRun([a.kind, "--slot", a.slot]); }
+if (contentReq) { log(`content update requested on the site by ${contentReq.by} → auto-run`); startAutoRun(["content", "--request", contentReq.id]); }
 if (!pending.length && !update && !logins.length && !thumbs.length) process.exit(0);
 
 // ---- 3. sign-in windows asked for on the site (opened first: someone may be waiting at the PC) ----
@@ -111,18 +124,34 @@ if (pending.length) {
   // If the daily run is busy, the products stay '수집 대기' and the next run picks them up.
 }
 
-// ---- 2. '지금 업데이트' button ----
+// ---- 2. 「매출 업데이트」 button: sign-in check + daily.mjs (which reports the result for this request id) ----
 if (update) {
-  const countries = (update.countries ?? []).filter((c) => REGIONS[c]);
-  log(`update requested on the site by ${update.by} → ${countries.join(", ") || "all"}`);
+  log(`sales update requested on the site by ${update.by} → auto-run`);
   await callWebApp({ action: "updateStarted", id: update.id }).catch(() => {});
-  const runLog = fs.openSync(path.join(DATA, "sync-run.log"), "a");
-  fs.writeSync(runLog, `==== ${new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" })} site button (${update.by}) ====\n`);
-  // daily.mjs takes the browser lock itself, collects, sends, and reports the result for this request id.
-  spawnSync(process.execPath, ["--no-deprecation", path.join(ROOT, "collector", "daily.mjs"), ...countries, "--request", update.id], {
-    cwd: ROOT, stdio: ["ignore", runLog, runLog], windowsHide: true, timeout: 25 * 60_000,
-  });
-  fs.closeSync(runLog);
-  log(`update request ${update.id} finished`);
+  startAutoRun(["sales", "--request", update.id]);
 }
 process.exit(0);
+
+function startAutoRun(args) {
+  const out = fs.openSync(path.join(DATA, "auto-run.log"), "a");
+  const child = spawn(process.execPath, ["--no-deprecation", path.join(ROOT, "collector", "auto-run.mjs"), ...args], {
+    cwd: ROOT, detached: true, stdio: ["ignore", out, out], windowsHide: true,
+  });
+  child.unref();
+}
+
+// once per PC: remove the fixed-time tasks the dashboard schedule replaces (매출 15:00 · 콘텐츠 · 초대장 주간)
+function retireFixedTasks() {
+  const mark = path.join(DATA, "fixed-tasks-retired");
+  if (fs.existsSync(mark)) return;
+  const names = ["B팀 매출 대시보드 수집", "B팀 콘텐츠 기간별 정리", "B팀 초대장 주간"];
+  const gone = [];
+  for (const n of names) {
+    const q = spawnSync("schtasks", ["/Query", "/TN", n], { windowsHide: true });
+    if (q.status !== 0) continue;
+    const d = spawnSync("schtasks", ["/Delete", "/TN", n, "/F"], { windowsHide: true });
+    if (d.status === 0) gone.push(n);
+  }
+  fs.writeFileSync(mark, `${new Date().toISOString()} ${gone.join(", ")}\n`);
+  log(`schedule moved to the dashboard (관리자 「자동화 일정」) — removed fixed tasks: ${gone.join(", ") || "none"}`);
+}

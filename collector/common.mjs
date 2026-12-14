@@ -95,7 +95,7 @@ export async function runInShop(key, src, arg, { maxMs, account = false } = {}) 
   if (r.egoProfile) return egoRunInShop(key, r, src, arg, maxMs ? { maxMs } : {});
   if (!fs.existsSync(r.profile)) return { login: false };
   if (profileInUse(r)) {
-    throw new Error(`${r.label}(${r.browserName}) 브라우저가 다른 작업(다마고치 동기화 등)에서 아직 열려 있어 건너뜀 — 그 작업이 끝난 뒤 '지금 업데이트'를 다시 눌러 주세요`);
+    throw new Error(`${r.label}(${r.browserName}) 브라우저가 다른 작업(다마고치 동기화 등)에서 아직 열려 있어 건너뜀 — 그 작업이 끝난 뒤 '매출 업데이트'를 다시 눌러 주세요`);
   }
   const context = await openProfile(r);
   try {

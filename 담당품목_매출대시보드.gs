@@ -289,6 +289,8 @@ function updateStatus_() {
   var poll = PropertiesService.getScriptProperties().getProperty('LAST_POLL');
   return {
     request: readJsonProp_('UPDATE_REQUEST'),
+    content: readJsonProp_('CONTENT_REQUEST'),
+    auto: { schedule: autoSchedule_(), runs: readJsonProp_('AUTO_RUNS') || {} },
     collect: readJsonProp_('COLLECT_STATUS') || {},
     login: readJsonProp_('LOGIN_REQUESTS') || {},
     accounts: readJsonProp_('LOGIN_ACCOUNTS') || {},
@@ -346,12 +348,131 @@ function requestUpdate() {
       var countries = [];
       products_().forEach(function (p) { if (countries.indexOf(p.country) < 0) countries.push(p.country); });
       writeJsonProp_('UPDATE_REQUEST', { id: Utilities.getUuid(), at: new Date().toISOString(), by: me, countries: countries, status: 'requested' });
-      log_('정보', '업데이트', me + ' — 지금 업데이트 요청 (' + countries.join(', ') + ')');
+      log_('정보', '업데이트', me + ' — 매출 업데이트 요청 (' + countries.join(', ') + ')');
     }
   } finally {
     lock.releaseLock();
   }
   return updateStatus_();
+}
+
+// ===== 자동화 일정 (관리자 페이지에서 요일·시각을 고름) =====
+// 수집 PC가 2분마다 확인(pending)할 때, 정한 요일·시각이 지났고 아직 아무 PC도 맡지 않았으면 그 PC에 맡김.
+// PC는 나라별 로그인을 확인해 풀렸으면 저장된 비밀번호로 로그인(인증번호는 관리자 페이지에서)한 뒤 실행하고 결과를 알림(autoDone).
+var AUTO_TZ = 'Asia/Seoul';
+var AUTO_KINDS = { sales: '매출 자동화', invites: '초대/수락 수 자동화', content: '콘텐츠 자동화' };
+var AUTO_DEFAULT = {
+  sales:   { on: true, days: [0, 1, 2, 3, 4, 5, 6], time: '15:00' },
+  invites: { on: true, days: [1], time: '08:00' },
+  content: { on: true, days: [0, 1, 2, 3, 4, 5, 6], time: '09:00' }
+};
+var AUTO_GRACE_MIN = 180;  // PC가 꺼져 있었으면 정한 시각부터 이 시간 안에 켜질 때 실행
+var AUTO_CLAIM_MIN = 150;  // 맡은 PC가 이 시간 안에 결과를 안 보내면 다른 PC가 다시 맡을 수 있음
+function autoSchedule_() {
+  var s = readJsonProp_('AUTO_SCHEDULE') || {}, out = {};
+  Object.keys(AUTO_KINDS).forEach(function (k) {
+    var x = s[k] || AUTO_DEFAULT[k];
+    out[k] = { on: x.on !== false,
+               days: (Array.isArray(x.days) ? x.days : []).map(Number).filter(function (d) { return d >= 0 && d <= 6; }),
+               time: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(x.time)) ? String(x.time) : AUTO_DEFAULT[k].time };
+  });
+  return out;
+}
+function getAutoSchedule() {
+  requireCompany_();
+  return { schedule: autoSchedule_(), runs: readJsonProp_('AUTO_RUNS') || {}, kinds: AUTO_KINDS, content: readJsonProp_('CONTENT_REQUEST'), pcs: pcsStatus_() };
+}
+function setAutoSchedule(s) {
+  var me = requireCompany_();
+  if (!isAdmin_(me)) throw new Error('자동화 일정은 관리자만 바꿀 수 있습니다.');
+  var clean = {};
+  Object.keys(AUTO_KINDS).forEach(function (k) {
+    var x = (s || {})[k] || {};
+    var days = (Array.isArray(x.days) ? x.days : []).map(Number).filter(function (d, i, a) { return d >= 0 && d <= 6 && a.indexOf(d) === i; }).sort();
+    var time = String(x.time || '');
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error(AUTO_KINDS[k] + ' 시각을 확인해 주세요 (예: 09:00).');
+    if (x.on !== false && !days.length) throw new Error(AUTO_KINDS[k] + ' 요일을 하나 이상 골라 주세요 (끄려면 「사용」을 끄세요).');
+    clean[k] = { on: x.on !== false, days: days, time: time };
+  });
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 눌러 주세요.');
+  try { writeJsonProp_('AUTO_SCHEDULE', clean); } finally { lock.releaseLock(); }
+  var D = ['일', '월', '화', '수', '목', '금', '토'];
+  log_('정보', '자동화', me + ' — 일정 변경: ' + Object.keys(clean).map(function (k) {
+    var x = clean[k]; return AUTO_KINDS[k] + ' ' + (x.on ? x.days.map(function (d) { return D[d]; }).join('') + ' ' + x.time : '꺼짐');
+  }).join(' · '));
+  return getAutoSchedule();
+}
+// 지금 실행할 일정 (잠금 안에서 부름): [{ kind, slot }]
+function autoDue_(pc, can) {
+  var sch = autoSchedule_(), runs = readJsonProp_('AUTO_RUNS') || {}, now = Date.now(), out = [];
+  var day = Utilities.formatDate(new Date(), AUTO_TZ, 'yyyy-MM-dd'), dow = Number(Utilities.formatDate(new Date(), AUTO_TZ, 'u')) % 7;
+  Object.keys(sch).forEach(function (k) {
+    var x = sch[k];
+    if (!x.on || can.indexOf(k) < 0 || x.days.indexOf(dow) < 0) return;
+    var slot = day + ' ' + x.time, at = Utilities.parseDate(slot, AUTO_TZ, 'yyyy-MM-dd HH:mm').getTime();
+    if (now < at || now - at > AUTO_GRACE_MIN * 60000) return;
+    var r = runs[k];
+    if (r && r.slot === slot && (r.status !== 'started' || now - new Date(r.at).getTime() < AUTO_CLAIM_MIN * 60000)) return;
+    runs[k] = { slot: slot, pc: pc, at: new Date(now).toISOString(), status: 'started' };
+    out.push({ kind: k, slot: slot });
+    log_('정보', '자동화', AUTO_KINDS[k] + ' (' + slot + ') → ' + pc + ' 에서 시작');
+  });
+  if (out.length) writeJsonProp_('AUTO_RUNS', runs);
+  return out;
+}
+// 사이트의 「콘텐츠 업데이트」 버튼
+function requestContentUpdate() {
+  var me = requireCompany_();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 눌러 주세요.');
+  try {
+    var cur = readJsonProp_('CONTENT_REQUEST');
+    var busy = cur && (cur.status === 'requested' || (cur.status === 'started' && Date.now() - new Date(cur.startedAt || cur.at).getTime() < AUTO_CLAIM_MIN * 60000));
+    if (!busy) {
+      writeJsonProp_('CONTENT_REQUEST', { id: Utilities.getUuid(), at: new Date().toISOString(), by: me, status: 'requested' });
+      log_('정보', '업데이트', me + ' — 콘텐츠 업데이트 요청');
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  return updateStatus_();
+}
+function claimContentRequest_(pc, can) {
+  if (can.indexOf('content') < 0) return null;
+  var r = readJsonProp_('CONTENT_REQUEST');
+  if (!r) return null;
+  var stale = r.status === 'started' && Date.now() - new Date(r.startedAt || r.at).getTime() > AUTO_CLAIM_MIN * 60000;
+  if (r.status !== 'requested' && !stale) return null;
+  r.status = 'started'; r.pc = pc; r.startedAt = new Date().toISOString();
+  writeJsonProp_('CONTENT_REQUEST', r);
+  return { id: r.id, by: r.by };
+}
+// PC가 알리는 결과: { kind, slot?, id?, ok, note }
+function autoDone_(b) {
+  var now = new Date().toISOString(), note = String(b.note || '').slice(0, 300), st = b.ok ? 'done' : 'failed';
+  if (b.id) {
+    var r = readJsonProp_('CONTENT_REQUEST');
+    if (r && r.id === b.id) { r.status = st; r.finishedAt = now; r.note = note; writeJsonProp_('CONTENT_REQUEST', r); }
+  }
+  if (b.slot && AUTO_KINDS[b.kind]) {
+    var runs = readJsonProp_('AUTO_RUNS') || {}, x = runs[b.kind];
+    if (x && x.slot === b.slot) { x.status = st; x.finishedAt = now; x.note = note; writeJsonProp_('AUTO_RUNS', runs); }
+  }
+  log_(b.ok ? '정보' : '경고', '자동화', (AUTO_KINDS[b.kind] || b.kind) + (b.slot ? ' (' + b.slot + ')' : ' (버튼)') + ' ' + (b.ok ? '완료' : '실패') + (note ? ' — ' + note : '') + ' · ' + (b.pc || ''));
+  return { ok: true };
+}
+// 자동화 전에 로그인이 풀린 나라: 그 PC의 '사이트에서 로그인' 요청을 만들어 id를 줌 (PC가 바로 login.mjs --auto 실행)
+function autoLogin_(pc, b) {
+  var country = String(b.country || '').toUpperCase();
+  if (!COUNTRY_INFO[country]) throw new Error('나라를 알 수 없습니다: ' + country);
+  var all = readJsonProp_('LOGIN_REQUESTS') || {}, key = loginKey_(pc, country), cur = all[key];
+  if (cur && LOGIN_ACTIVE.test(cur.status) && Date.now() - new Date(cur.at).getTime() < 25 * 60000) return { ok: true, busy: true };
+  var id = Utilities.getUuid();
+  all[key] = { id: id, at: new Date().toISOString(), by: '자동화(' + (AUTO_KINDS[b.kind] || '') + ')', status: 'signing', mode: 'auto', country: country, pc: pc };
+  writeJsonProp_('LOGIN_REQUESTS', all);
+  log_('정보', '로그인', (pc ? pc + ' · ' : '') + COUNTRY_INFO[country].label + ' 로그인이 풀려 자동화 전에 저장된 비밀번호로 로그인 시작');
+  return { ok: true, id: id };
 }
 
 // '로그인 창 열기' 버튼: 수집 PC가 2분 안에 그 나라 로그인 창을 띄움 (로그인은 PC 앞에서 사람이 직접)
@@ -442,6 +563,25 @@ function doPost(e) {
     if (body.action === 'products') {
       return json_({ ok: true, products: products_().map(function (p) { return { pid: p.pid, country: p.country }; }) });
     }
+    if (body.action === 'inviteAppend') {
+      var lockI = LockService.getScriptLock();
+      if (!lockI.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
+      try {
+        return json_(inviteAppend_(body));
+      } finally {
+        lockI.releaseLock();
+      }
+    }
+    if (body.action === 'autoDone') {
+      var lockD2 = LockService.getScriptLock();
+      if (!lockD2.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
+      try { return json_(autoDone_(body)); } finally { lockD2.releaseLock(); }
+    }
+    if (body.action === 'autoLogin') {
+      var lockL2 = LockService.getScriptLock();
+      if (!lockL2.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
+      try { return json_(autoLogin_(pc, body)); } finally { lockL2.releaseLock(); }
+    }
     if (body.action === 'contentJobs') {
       return json_({ ok: true, jobs: contentJobs_() });
     }
@@ -468,7 +608,16 @@ function doPost(e) {
       var logins = Object.keys(lr).filter(function (k) { return lr[k].status === 'requested' && (!lr[k].pc || lr[k].pc === pc); })
         .map(function (k) { return { country: lr[k].country || k, id: lr[k].id, by: lr[k].by, mode: lr[k].mode || 'window' }; });
       var thumbWant = (readJsonProp_('THUMB_WANT') || []).slice(0, 60);
-      return json_({ ok: true, days: NEW_PRODUCT_DAYS, update: offer, logins: logins, thumbs: thumbWant, pending: allProducts_().filter(function (p) { return p.status === STATUS.PENDING; })
+      // 자동화 일정·콘텐츠 업데이트 버튼: 할 수 있다고 알린 PC(can) 한 대에만 맡김 (PC가 두 대여도 한 번만 실행)
+      var can = Array.isArray(body.can) ? body.can.map(String) : [];
+      var auto = [], contentReq = null;
+      if (pc && can.length) {
+        var lockA = LockService.getScriptLock();
+        if (lockA.tryLock(10000)) {
+          try { auto = autoDue_(pc, can); contentReq = claimContentRequest_(pc, can); } finally { lockA.releaseLock(); }
+        }
+      }
+      return json_({ ok: true, days: NEW_PRODUCT_DAYS, update: offer, logins: logins, thumbs: thumbWant, auto: auto, content: contentReq, pending: allProducts_().filter(function (p) { return p.status === STATUS.PENDING; })
         .map(function (p) { return { pid: p.pid, country: p.country, name: p.name }; }) });
     }
     if (body.action === 'thumbs') {
@@ -1166,7 +1315,12 @@ function collectionCheck() {
   var ss = ss_();
   var tz = ss.getSpreadsheetTimeZone();
   var today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
-  var since = Utilities.parseDate(today + ' ' + (COLLECT_HOUR < 10 ? '0' : '') + COLLECT_HOUR + ':00', tz, 'yyyy-MM-dd HH:mm');
+  // 매출 자동화 일정(관리자에서 정함): 오늘 수집하는 날이 아니거나, 수집 시각 + 1시간이 아직 안 됐으면 확인 메일은 건너뜀
+  var sales = autoSchedule_().sales;
+  var dow = Number(Utilities.formatDate(new Date(), AUTO_TZ, 'u')) % 7;
+  if (!sales.on || sales.days.indexOf(dow) < 0) { log_('정보', '수집 확인', '오늘은 매출 자동화 요일이 아니라 수집 확인을 건너뜀'); return; }
+  var since = Utilities.parseDate(today + ' ' + sales.time, AUTO_TZ, 'yyyy-MM-dd HH:mm');
+  if (Date.now() < since.getTime() + 60 * 60000) { log_('정보', '수집 확인', '매출 자동화(' + sales.time + ') 뒤 1시간이 안 돼 수집 확인을 건너뜀'); return; }
   var last = lastCollectedByCountry_();
   var used = {};
   products_().forEach(function (p) { used[p.country] = true; });
@@ -1177,7 +1331,7 @@ function collectionCheck() {
   }
   var props = PropertiesService.getScriptProperties();
   var names = failed.map(function (c) { return COUNTRY_INFO[c].label; }).join('·');
-  log_('경고', '수집 확인', '오늘 ' + COLLECT_HOUR + '시 이후 데이터가 안 들어온 나라: ' + names);
+  log_('경고', '수집 확인', '오늘 ' + sales.time + ' 이후 데이터가 안 들어온 나라: ' + names);
   if (props.getProperty('ALERT_SENT_DAY') === today) return; // 하루에 한 번만
   sendCollectionAlert_(failed, last, tz);
   props.setProperty('ALERT_SENT_DAY', today);
@@ -1548,7 +1702,7 @@ function adminSetAdmins(list) {
 // 연결 목록은 Script Properties 'LINKED_SHEETS' = [{ id, name, by, at }]. 연결을 끊어도 시트 파일은 그대로 둠.
 // 사이트는 시트 주인 권한으로 실행되므로, 시트 주인 계정이 그 시트를 열 수 있어야 연결됨.
 var CONTENT_SUMMARY_SHEET = '콘텐츠요약';
-var SYSTEM_TABS = [RAW_SHEET, LIST_SHEET, DASH_SHEET, SUMMARY_SHEET, LOG_SHEET, OLD_VIDEO_SHEET, '썸네일', CONTENT_SUMMARY_SHEET];
+var SYSTEM_TABS = [RAW_SHEET, LIST_SHEET, DASH_SHEET, SUMMARY_SHEET, LOG_SHEET, OLD_VIDEO_SHEET, '썸네일', CONTENT_SUMMARY_SHEET, '콘텐츠즐겨찾기', '콘텐츠메모'];
 var MAX_LINKED_SHEETS = 20;
 
 // 탭 하나의 종류: 시스템(대시보드가 씀, 삭제 불가) / 제품(사용·수집 대기 중이면 삭제 불가) / 기타
@@ -2035,6 +2189,17 @@ function contentWrite_(b) {
   sh.getRange(1, C, 1, SW).setFontWeight('bold');
   SpreadsheetApp.flush();
   try { CacheService.getScriptCache().remove(CONTENT_CACHE_KEY); } catch (e) {}
+  // 썸네일: 커버가 없거나 오래된 최신 영상을 '받을 목록'에 넣어 수집 PC가 미리 받게 함 (사이트에서 볼 때 바로 보이게)
+  try {
+    var store = thumbStore_(), nowMs = Date.now(), list = readJsonProp_('THUMB_WANT') || [], n = 0;
+    rows.forEach(function (r) {
+      if (n >= 15) return;   // 받을 목록은 200개까지: 13개 제품 × 15
+      var id = videoIdFrom_(r[5]), x = id && store[id];
+      if (!id || (x && x.url && nowMs - x.at < THUMB_FRESH_MS) || (x && !x.url && nowMs - x.at < THUMB_FAIL_MS) || list.indexOf(r[5]) >= 0) return;
+      list.push(r[5]); n++;
+    });
+    if (n) writeJsonProp_('THUMB_WANT', list.slice(-THUMB_WANT_MAX));
+  } catch (e) {}
   var out = { ok: true, tab: name, videos: rows.length, kept: old.length, periods: per.length - 1 };
   log_('정보', '콘텐츠', '「' + name + '」 영상 ' + rows.length + '줄' + (old.length ? ' (+ 90일 전 ' + old.length + '줄 유지)' : '') + ' · 기간 ' + (per.length - 1) + '줄 (' + (b.pc || '수집 PC') + ')');
   return out;
@@ -2237,6 +2402,114 @@ function saveThumbs_(thumbs, failed) {
   writeJsonProp_('THUMB_WANT', list);
   CacheService.getScriptCache().remove('THUMBS_ALL');
   return n;
+}
+
+// ===== 콘텐츠 즐겨찾기 · 메모장 (회사 계정이면 누구나 쓰고, 팀이 함께 봄) =====
+// 이 대시보드 시트의 숨긴 탭 두 개에 저장. 콘텐츠 시트(수집 PC가 매일 다시 쓰는 시트)는 건드리지 않음
+//  · 콘텐츠즐겨찾기: 영상 한 개가 한 줄 (영상 URL로 찾음. 영상이 콘텐츠 시트에서 빠져도 즐겨찾기는 남음)
+//  · 콘텐츠메모: 메모 한 개가 한 줄. 구분 'all' = 콘텐츠 공통, 'p:제품PID(또는 탭 이름)' = 그 제품 상세 화면
+var FAV_SHEET = '콘텐츠즐겨찾기';
+var FAV_HEAD = ['영상 URL', '제품 PID', '콘텐츠 탭', '나라', '추가한 사람', '추가 시각'];
+var NOTE_SHEET = '콘텐츠메모';
+var NOTE_HEAD = ['ID', '구분', '내용', '쓴 사람', '쓴 시각', '고친 사람', '고친 시각'];
+var FAV_MAX = 3000;
+var NOTE_MAX = 1000;       // 메모 줄 수
+var NOTE_TEXT_MAX = 2000;  // 메모 한 개 글자 수
+var FAV_URL = /^https:\/\/(?:www\.|m\.)?tiktok\.com\/@[^\/?#\s]*\/video\/\d{8,}$/;
+
+function hiddenTab_(name, head) {
+  var sh = getOrCreateSheet_(name, head);
+  if (!sh.isSheetHidden()) { try { sh.hideSheet(); } catch (e) {} }
+  return sh;
+}
+function tabRows_(name, width) {
+  var sh = ss_().getSheetByName(name);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, width).getDisplayValues();
+}
+function contentNotes_() {
+  var favs = tabRows_(FAV_SHEET, FAV_HEAD.length).filter(function (r) { return r[0]; }).map(function (r) {
+    return { url: r[0], pid: r[1], tab: r[2], country: r[3], by: r[4], at: r[5] };
+  });
+  var memos = tabRows_(NOTE_SHEET, NOTE_HEAD.length).filter(function (r) { return r[0] && r[2]; }).map(function (r) {
+    return { id: r[0], scope: r[1], text: r[2], by: r[3], at: r[4], editBy: r[5], editAt: r[6] };
+  });
+  memos.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });   // 최근에 쓴 것부터
+  return { favs: favs, memos: memos, me: viewerEmail_() };
+}
+function getContentNotes() {
+  requireCompany_();
+  return contentNotes_();
+}
+function withNoteLock_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.');
+  try { fn(); SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
+  return contentNotes_();
+}
+
+// 즐겨찾기 켜기(on=true)·끄기. info: { pid, tab, country } — 영상이 시트에서 빠져도 어느 제품인지 보이게
+function setContentFav(url, on, info) {
+  var me = requireCompany_();
+  url = String(url || '').trim().split('?')[0];
+  if (!FAV_URL.test(url)) throw new Error('틱톡 영상 주소가 아닙니다.');
+  info = info || {};
+  var clip = function (v, n) { return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ').trim().slice(0, n); };
+  return withNoteLock_(function () {
+    var sh = hiddenTab_(FAV_SHEET, FAV_HEAD);
+    var n = sh.getLastRow() - 1;
+    var urls = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
+    var at = urls.indexOf(url);
+    if (on && at < 0) {
+      if (urls.length >= FAV_MAX) throw new Error('즐겨찾기는 ' + FAV_MAX + '개까지입니다. 안 쓰는 것을 빼 주세요.');
+      var row = sh.getLastRow() + 1;
+      sh.getRange(row, 1, 1, FAV_HEAD.length).setNumberFormat('@')
+        .setValues([[url, clip(info.pid, 30), clip(info.tab, 120), clip(info.country, 4), me, new Date().toISOString()]]);
+    } else if (!on) {
+      for (var i = urls.length - 1; i >= 0; i--) if (urls[i] === url) sh.deleteRow(i + 2);
+    }
+  });
+}
+
+// 메모 쓰기·고치기: m = { id(고칠 때), scope, text }
+function saveContentMemo(m) {
+  var me = requireCompany_();
+  m = m || {};
+  var text = String(m.text == null ? '' : m.text).replace(/\r\n?/g, '\n').trim();
+  if (!text) throw new Error('메모 내용을 적어 주세요.');
+  if (text.length > NOTE_TEXT_MAX) throw new Error('메모는 ' + NOTE_TEXT_MAX + '자까지입니다.');
+  var scope = String(m.scope || 'all').replace(/[\t\r\n]+/g, ' ').slice(0, 150);
+  if (scope !== 'all' && !/^p:\S/.test(scope)) throw new Error('메모 구분이 잘못되었습니다.');
+  var id = String(m.id || '');
+  return withNoteLock_(function () {
+    var sh = hiddenTab_(NOTE_SHEET, NOTE_HEAD);
+    var n = sh.getLastRow() - 1;
+    var ids = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
+    var now = new Date().toISOString();
+    if (id) {
+      var at = ids.indexOf(id);
+      if (at < 0) throw new Error('그 메모는 이미 지워졌습니다. 새로 고침해 주세요.');
+      sh.getRange(at + 2, 3).setNumberFormat('@').setValue(text);
+      sh.getRange(at + 2, 6, 1, 2).setNumberFormat('@').setValues([[me, now]]);
+    } else {
+      if (ids.length >= NOTE_MAX) throw new Error('메모가 ' + NOTE_MAX + '개를 넘었습니다. 안 쓰는 메모를 지워 주세요.');
+      var row = sh.getLastRow() + 1;
+      sh.getRange(row, 1, 1, NOTE_HEAD.length).setNumberFormat('@')
+        .setValues([[Utilities.getUuid().slice(0, 12), scope, text, me, now, '', '']]);
+    }
+  });
+}
+
+function deleteContentMemo(id) {
+  requireCompany_();
+  id = String(id || '');
+  if (!id) throw new Error('지울 메모를 찾지 못했습니다.');
+  return withNoteLock_(function () {
+    var sh = ss_().getSheetByName(NOTE_SHEET);
+    var n = sh ? sh.getLastRow() - 1 : 0;
+    var ids = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
+    for (var i = ids.length - 1; i >= 0; i--) if (ids[i] === id) sh.deleteRow(i + 2);
+  });
 }
 
 // ===== 초대장 연동 (제품별) =======================================
@@ -2468,6 +2741,43 @@ function cachedJson_(key, sec, fn) {
   if (s.length < 95000) { try { cache.put(key, s, sec); } catch (e) {} }
   return v;
 }
+// 수집 PC → 제품의 초대장 탭 (collector/invitations.mjs --dashboard-append):
+// 탭에 아직 없는 캠페인(초대장 이름, D열)의 줄만 A~J 마지막 줄 아래에 붙임. 이미 있는 캠페인·다른 열은 그대로
+var INVITE_HEAD = ['담당자', '요청일', '마감일', '캠페인 명', '제품 구분', '크리에이터명', 'GMV', '등급', '수락여부', '특이사항'];
+function inviteAppend_(b) {
+  var pid = String(b.pid || '');
+  var l = inviteLinks_().filter(function (x) { return x.pid === pid && x.invites; })[0];
+  if (!l) throw new Error('이 제품(' + pid + ')에 연동된 초대장 탭이 없습니다.');
+  var t = openTab_(l.invites, '초대장'), sh = t.sh, W = INVITE_HEAD.length;
+  var head = sh.getRange(1, 1, 1, W).getDisplayValues()[0];
+  if (head.slice(0, 6).map(normText_).join('|') !== INVITE_HEAD.slice(0, 6).map(normText_).join('|')) {
+    throw new Error('「' + sh.getName() + '」 탭 머리글이 양식과 다릅니다: ' + head.join(', '));
+  }
+  var last = sh.getLastRow(), cur = last > 1 ? sh.getRange(2, 1, last - 1, W).getDisplayValues() : [];
+  var used = 0, have = {};
+  cur.forEach(function (r, i) { if (r.some(function (v) { return String(v).trim() !== ''; })) used = i + 1; if (r[3]) have[String(r[3]).trim()] = true; });
+  var skipped = {}, rows = [];
+  (b.rows || []).forEach(function (x) {
+    var c = String(x[3] || '').trim();
+    if (!c) return;
+    if (have[c]) { skipped[c] = true; return; }
+    rows.push(INVITE_HEAD.map(function (_, k) { return x[k] == null ? '' : String(x[k]); }));
+  });
+  var added = {};
+  rows.forEach(function (r) { added[r[3].trim()] = true; });
+  if (rows.length) {
+    var at = used + 2;
+    if (sh.getMaxRows() < at + rows.length - 1) sh.insertRowsAfter(sh.getMaxRows(), at + rows.length - 1 - sh.getMaxRows());
+    sh.getRange(at, 1, rows.length, W).setValues(rows);
+    SpreadsheetApp.flush();
+    clearInviteCache_(pid);
+  }
+  var out = { ok: true, tab: t.ss.getName() + ' › ' + sh.getName(), rows: rows.length, campaigns: Object.keys(added).length,
+              skipped: Object.keys(skipped).length, from: used + 2 };
+  log_('정보', '초대장', '「' + out.tab + '」 캠페인 ' + out.campaigns + '개 ' + rows.length + '줄 추가 (이미 있는 캠페인 ' + out.skipped + '개는 그대로, ' + (b.pc || '수집 PC') + ')');
+  return out;
+}
+
 function clearInviteCache_(pid) {
   CacheService.getScriptCache().removeAll(['INV_W_' + pid, 'INV_C_' + pid]);
 }

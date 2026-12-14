@@ -274,6 +274,6 @@ if (REQUEST_ID) {
     cwd: ROOT, stdio: ["ignore", runLog, runLog], windowsHide: true, timeout: 20 * 60_000,
   });
   fs.closeSync(runLog);
-  await report(res.status === 0 ? "done" : "failed", res.status === 0 ? "" : "로그인은 됐지만 업데이트가 실패했습니다. 사이트에서 '지금 업데이트'를 눌러 주세요.");
+  await report(res.status === 0 ? "done" : "failed", res.status === 0 ? "" : "로그인은 됐지만 업데이트가 실패했습니다. 사이트에서 '매출 업데이트'를 눌러 주세요.");
 }
 process.exit(0);
