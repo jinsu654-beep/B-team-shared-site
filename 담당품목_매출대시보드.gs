@@ -2845,6 +2845,7 @@ function opsWriteCampaigns_(t, b, p, camps, res) {
   while (rows.length < n) rows.push(['', '', '', '']);
   var want = [['캠페인 (초대장 탭 자동)', '총 초대', '수락', '수락률']].concat(rows);
   var rng = t.getRange(b.head, OPS_CAMP_COL, n + 1, 4);
+  t.getRange(b.head + 1, OPS_CAMP_COL + 1, n, 3).setHorizontalAlignment('center').setVerticalAlignment('middle');   // 총 초대 · 수락 · 수락률 가운데
   var key = function (v) { return JSON.stringify(v.map(function (r) { return r.map(function (x) { return typeof x === 'number' ? Math.round(x * 10000) / 10000 : String(x); }); })); };
   if (key(rng.getValues()) === key(want)) return;
   rng.setValues(want);
@@ -3084,6 +3085,14 @@ function opsFillBlock_(o, b, p, gmv, tz, res, inv, posts) {
     var fmt = { GBP: '[$£]#,##0', EUR: '[$€]#,##0' }[CURRENCY[p.country]];
     if (fmt && dirtyCols[gcol]) t.getRange(b.head + 1 + lo, gcol + 1, hi - lo + 1, 1).setNumberFormat(fmt);
     if (cols.rate >= 0 && dirtyCols[cols.rate]) t.getRange(b.head + 1 + lo, cols.rate + 1, hi - lo + 1, 1).setNumberFormat('0.0%');
+  }
+  // 글자 정렬·숫자 형식 맞춤: 데이터 줄의 B~K열은 모두 가운데, 초대·수락·신규·게시 수는 1,234, 주간 매출은 나라 통화 형식
+  if (usable > 0) {
+    t.getRange(b.head + 1, 2, usable, 10).setHorizontalAlignment('center').setVerticalAlignment('middle');
+    [cols.total, cols.accepted, cols.newInv, cols.newAcc, cols.posts].forEach(function (c) {
+      if (c >= 0) t.getRange(b.head + 1, c + 1, usable, 1).setNumberFormat('#,##0');
+    });
+    t.getRange(b.head + 1, gcol + 1, usable, 1).setNumberFormat({ GBP: '[$£]#,##0', EUR: '[$€]#,##0' }[CURRENCY[p.country]] || '#,##0');
   }
   var trim = function (m) { var k = {}; Object.keys(m).sort().slice(-24).forEach(function (w) { k[w] = m[w]; }); return k; };
   writeJsonProp_('OPSW_' + p.pid, trim(wroteG));
