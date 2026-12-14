@@ -384,6 +384,19 @@ function requestLogin(country, mode, pc) {
   return updateStatus_();
 }
 
+// 매출 데이터가 들어온 뒤 1분 뒤에 운영현황(주간 매출·콘텐츠 게시 수·초대·캠페인) 맞추기. 이미 예약돼 있으면 그대로
+var SYNC_AFTER = 'syncAfterUpdate';
+function scheduleSheetSync_() {
+  if (ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === SYNC_AFTER; })) return;
+  ScriptApp.newTrigger(SYNC_AFTER).timeBased().after(60 * 1000).create();
+}
+function syncAfterUpdate() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === SYNC_AFTER) ScriptApp.deleteTrigger(t); });
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) { scheduleSheetSync_(); return; }
+  try { syncProductSheets_({}); } catch (e) { log_('경고', '시트 연동', errMsg_(e)); } finally { lock.releaseLock(); }
+}
+
 function getUpdateStatus() {
   requireCompany_();
   return updateStatus_();
@@ -401,6 +414,9 @@ function saveRunReport_(b) {
                   lastOkAt: r.ok ? at : (status[c] && status[c].lastOkAt) || '', pc: b.pc || '' };
   });
   writeJsonProp_('COLLECT_STATUS', status);
+  if (Object.keys(b.regions || {}).some(function (c) { return b.regions[c] && b.regions[c].ok; })) {
+    try { scheduleSheetSync_(); } catch (e) { log_('경고', '시트 연동', '자동 맞추기 예약 실패: ' + errMsg_(e)); }
+  }
   touchPc_(b.pc, function (e) {
     Object.keys(b.regions || {}).forEach(function (c) {
       if (!COUNTRY_INFO[c]) return;
@@ -2253,6 +2269,24 @@ function readCampaigns_(ref) {
   return out;
 }
 
+// 캠페인 이름 끝의 묶음 번호를 뗌: YBJ_1DCC_1203_9 → YBJ_1DCC_1203.
+// 날짜(숫자 4자리) 뒤에 붙은 _번호만 뗌 (AHJ_DCC_1014 처럼 날짜로 끝나는 이름은 그대로)
+function campaignBase_(name) { return String(name || '').trim().replace(/^(.*_\d{4})_\d{1,3}$/, '$1'); }
+// 같은 묶음 이름끼리 초대·수락을 더함. names = 원래 캠페인 키들
+function groupCampaigns_(list) {
+  var g = {}, order = [];
+  (list || []).forEach(function (c) {
+    var k = c.campaign ? campaignBase_(c.campaign) : c.key;
+    var x = g[k];
+    if (!x) { x = g[k] = { key: k, campaign: c.campaign ? k : '', date: c.date || '', end: c.end || '', total: 0, accepted: 0, owner: c.owner || '', parts: 0, names: [] }; order.push(k); }
+    x.total += c.total || 0; x.accepted += c.accepted || 0; x.parts++; x.names.push(c.key);
+    if (c.date && (!x.date || c.date < x.date)) x.date = c.date;
+    if (c.end && c.end > x.end) x.end = c.end;
+    if (!x.owner && c.owner) x.owner = c.owner;
+  });
+  return order.map(function (k) { return g[k]; });
+}
+
 function cachedJson_(key, sec, fn) {
   var cache = CacheService.getScriptCache();
   var hit = cache.get(key);
@@ -2301,11 +2335,18 @@ function getInviteDetail(pid, fresh) {
   if (!l || !l.invites) return null;
   if (fresh) clearInviteCache_(pid);
   var d = cachedJson_('INV_C_' + pid, INVITE_CACHE_SEC, function () { return readCampaigns_(l.invites); });
+  // 사이트에는 묶음(YBJ_1DCC_1203_1~13 → YBJ_1DCC_1203)으로. 예전에 낱개 캠페인에 쓴 메모는 묶음으로 옮겨 보여 줌
+  var memos = readJsonProp_('INVITE_MEMO_' + pid) || {};
+  var camps = groupCampaigns_(d.campaigns);
+  camps.forEach(function (c) {
+    if (!memos[c.key]) { var from = c.names.filter(function (k) { return memos[k]; })[0]; if (from) memos[c.key] = memos[from]; }
+    delete c.names;
+  });
   return {
-    campaigns: d.campaigns, sheetName: d.sheetName, tabName: d.tabName,
+    campaigns: camps, sheetName: d.sheetName, tabName: d.tabName,
     url: 'https://docs.google.com/spreadsheets/d/' + l.invites.id + '/edit#gid=' + l.invites.gid,
     weeklyUrl: l.weekly ? 'https://docs.google.com/spreadsheets/d/' + l.weekly.id + '/edit#gid=' + l.weekly.gid : '',
-    memos: readJsonProp_('INVITE_MEMO_' + pid) || {},
+    memos: memos,
     today: Utilities.formatDate(new Date(), ss_().getSpreadsheetTimeZone(), 'yyyy-MM-dd')
   };
 }
@@ -2619,10 +2660,33 @@ function opsBlocks_(track) {
   return { blocks: blocks.filter(function (b) { return b.head; }), vals: vals, forms: forms };
 }
 
+// 블록 오른쪽 P~S열: 초대장 탭 캠페인 묶음별 총 초대 · 수락 · 수락률 (O열은 띄움). 최근 캠페인부터, 줄이 모자라면 마지막 줄에 '외 n개'
+var OPS_CAMP_COL = 16;
+function opsWriteCampaigns_(t, b, p, camps, res) {
+  var n = b.end - b.head;
+  if (n < 1) return;
+  var list = camps.slice().sort(function (x, y) { return (y.date || '').localeCompare(x.date || '') || (y.key < x.key ? -1 : 1); });
+  var row = function (c) { return [c.campaign || c.key, c.total, c.accepted, c.total ? Math.round((c.accepted / c.total) * 10000) / 10000 : 0]; };
+  var rows = list.length > n
+    ? list.slice(0, n - 1).map(row).concat([['외 ' + (list.length - n + 1) + '개 — 사이트 「초대장 추이」에서 전체 보기', '', '', '']])
+    : list.map(row);
+  while (rows.length < n) rows.push(['', '', '', '']);
+  var want = [['캠페인 (초대장 탭 자동)', '총 초대', '수락', '수락률']].concat(rows);
+  var rng = t.getRange(b.head, OPS_CAMP_COL, n + 1, 4);
+  var key = function (v) { return JSON.stringify(v.map(function (r) { return r.map(function (x) { return typeof x === 'number' ? Math.round(x * 10000) / 10000 : String(x); }); })); };
+  if (key(rng.getValues()) === key(want)) return;
+  rng.setValues(want);
+  t.getRange(b.head, 2).copyTo(t.getRange(b.head, OPS_CAMP_COL, 1, 4), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+  t.getRange(b.head + 1, OPS_CAMP_COL + 1, n, 2).setNumberFormat('#,##0');
+  t.getRange(b.head + 1, OPS_CAMP_COL + 3, n, 1).setNumberFormat('0.0%');
+  res.filled.push(label_(p) + ' — 캠페인 ' + list.length + '개 묶음');
+}
+
 // 블록의 데이터 줄 비우기: 수식 칸은 두고 입력 칸만 지움. shrink=true 면 기본 크기보다 늘어난 줄을 지움
 function opsClearBlock_(track, b, shrink) {
   var n = b.end - b.head;
   if (n < 1) return;
+  track.getRange(b.head, OPS_CAMP_COL, n + 1, 4).clearContent();
   var rng = track.getRange(b.head + 1, 1, n, OPS_COLS);
   var forms = rng.getFormulas();
   rng.setValues(forms.map(function (r) { return r.map(function (f) { return f || ''; }); }));
@@ -2703,6 +2767,23 @@ function opsMatch_(o, products, assign, res) {
 }
 
 // 원본데이터 → { pid: { 'yyyy-MM-dd(월요일)': GMV 합계 } }
+// 콘텐츠 시트(사이트 콘텐츠 대시보드와 같은 영상 목록) → { pid: { 주 시작일: 게시 영상 수 } }
+function weeklyPosts_() {
+  var out = {};
+  var d = contentData_(true);
+  (d.tabs || []).forEach(function (t) {
+    if (t.error) return;
+    (t.videos || []).forEach(function (v) {
+      var pid = v.pid || t.pid, day = v.date;
+      if (!pid || !/^\d{4}-\d{2}-\d{2}$/.test(day || '')) return;
+      var m = out[pid] = out[pid] || {};
+      var wk = weekOf_(day);
+      m[wk] = (m[wk] || 0) + 1;
+    });
+  });
+  return out;
+}
+
 function weeklyGmv_() {
   var ss = ss_(), tz = ss.getSpreadsheetTimeZone(), out = {};
   var raw = ss.getSheetByName(RAW_SHEET);
@@ -2719,13 +2800,14 @@ function weeklyGmv_() {
 
 // 블록 하나 채우기: 주 시작일 + 주간 매출 + (초대장 탭이 있으면) 총 초대수·수락수·수락률·신규 초대·신규 수락·콘텐츠 게시 수.
 // 비어 있거나 지난번에 이 스크립트가 쓴 값과 같은 칸만 고침(팀이 직접 쓴 값·수식 칸은 그대로)
-function opsFillBlock_(o, b, p, gmv, tz, res, inv) {
+function opsFillBlock_(o, b, p, gmv, tz, res, inv, posts) {
   var t = o.track;
   gmv = gmv || {};
   inv = inv || {};
   var cutoff = Utilities.formatDate(new Date(Date.now() - OPS_KEEP_WEEKS * 7 * 86400000), tz, 'yyyy-MM-dd');
+  var thisWeek = weekOf_(Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'));
   var seen = {};
-  Object.keys(gmv).concat(Object.keys(inv)).forEach(function (w) { if (w >= cutoff) seen[w] = true; });
+  Object.keys(gmv).concat(Object.keys(inv), Object.keys(posts || {})).forEach(function (w) { if (w >= cutoff && w <= thisWeek) seen[w] = true; });
   var weeks = Object.keys(seen).sort();
   if (!weeks.length) return;
   var n = b.end - b.head;
@@ -2777,7 +2859,7 @@ function opsFillBlock_(o, b, p, gmv, tz, res, inv) {
   // 값 칸: 지난번에 쓴 값(OPSW_ = 매출, OPSI_ = 초대 숫자)과 같거나 빈 칸만 고침
   var wroteG = readJsonProp_('OPSW_' + p.pid) || {};
   var wroteI = readJsonProp_('OPSI_' + p.pid) || {};
-  var changed = { gmv: 0, inv: 0 };
+  var changed = { gmv: 0, inv: 0, posts: 0 };
   var put = function (w, c, v, store, key, kind) {
     var i = byWeek[w];
     if (i == null || c < 0 || forms[i][c] || v == null) return;
@@ -2793,6 +2875,8 @@ function opsFillBlock_(o, b, p, gmv, tz, res, inv) {
   };
   weeks.forEach(function (w) {
     if (gmv[w] != null) put(w, gcol, Math.round(gmv[w] * 100) / 100, wroteG, null, 'gmv');
+    // 콘텐츠 게시 수: 콘텐츠 시트에 이 제품 영상이 있으면 그 주 게시 수(없는 주는 0), 없으면 초대장 탭의 게시일
+    if (posts) put(w, cols.posts, posts[w] || 0, wroteI, 'p', 'posts');
     var s = inv[w];
     if (!s) return;
     put(w, cols.total, s.total, wroteI, 't', 'inv');
@@ -2800,7 +2884,7 @@ function opsFillBlock_(o, b, p, gmv, tz, res, inv) {
     put(w, cols.rate, s.total ? Math.round((s.accepted / s.total) * 10000) / 10000 : null, wroteI, 'r', 'inv');
     put(w, cols.newInv, s.newInv, wroteI, 'ni', 'inv');
     put(w, cols.newAcc, s.newAcc, wroteI, 'na', 'inv');
-    put(w, cols.posts, s.posts, wroteI, 'p', 'inv');
+    if (!posts) put(w, cols.posts, s.posts, wroteI, 'p', 'posts');
   });
   // 바뀐 줄 범위에서 바뀐 열만 한 번에 씀 (수식 칸은 수식 그대로 다시 씀)
   var idx = Object.keys(dirty).map(Number);
@@ -2818,9 +2902,9 @@ function opsFillBlock_(o, b, p, gmv, tz, res, inv) {
   var trim = function (m) { var k = {}; Object.keys(m).sort().slice(-24).forEach(function (w) { k[w] = m[w]; }); return k; };
   writeJsonProp_('OPSW_' + p.pid, trim(wroteG));
   if (Object.keys(wroteI).length) writeJsonProp_('OPSI_' + p.pid, trim(wroteI));
-  if (add.length || changed.gmv || changed.inv) {
+  if (add.length || changed.gmv || changed.inv || changed.posts) {
     res.filled.push(label_(p) + ' — 주 ' + add.length + '개 추가' + (inserted ? '(줄 ' + inserted + '개 늘림)' : '') +
-      ', 매출 ' + changed.gmv + '칸' + (changed.inv ? ', 초대 ' + changed.inv + '칸' : ''));
+      ', 매출 ' + changed.gmv + '칸' + (changed.inv ? ', 초대 ' + changed.inv + '칸' : '') + (changed.posts ? ', 게시 수 ' + changed.posts + '칸' : ''));
   }
 }
 
@@ -2943,6 +3027,8 @@ function syncProductSheets_(opt) {
     try { discoverInviteTabs_(o, products, map, res); } catch (e) { res.errors.push('초대장 탭 찾기: ' + errMsg_(e)); }
     if (opt.fill !== false) {
       var tz = ss_().getSpreadsheetTimeZone(), gmv = weeklyGmv_();
+      var posts = {};
+      try { posts = weeklyPosts_(); } catch (e) { res.errors.push('콘텐츠 게시 수: ' + errMsg_(e)); }
       var info = opsBlocks_(o.track);
       var todo = [];
       products.forEach(function (p) {
@@ -2954,12 +3040,13 @@ function syncProductSheets_(opt) {
       inviteLinks_().forEach(function (l) { if (l.invites) invRef[l.pid] = l.invites; });
       // 아래 블록부터: 줄을 넣어도 위쪽 블록 위치는 그대로
       todo.sort(function (a, b) { return b.b.title - a.b.title; }).forEach(function (x) {
-        var inv = null;
+        var inv = null, camps = null;
         if (invRef[x.p.pid]) {
-          try { inv = inviteWeeks_(readInviteRows_(invRef[x.p.pid]), today); }
+          try { inv = inviteWeeks_(readInviteRows_(invRef[x.p.pid]), today); camps = groupCampaigns_(readCampaigns_(invRef[x.p.pid]).campaigns); }
           catch (e) { res.errors.push(label_(x.p) + ' 초대장 탭: ' + errMsg_(e)); }
         }
-        try { opsFillBlock_(o, x.b, x.p, gmv[x.p.pid], tz, res, inv); SpreadsheetApp.flush(); } catch (e) { res.errors.push(label_(x.p) + ': ' + errMsg_(e)); }
+        try { opsFillBlock_(o, x.b, x.p, gmv[x.p.pid], tz, res, inv, posts[x.p.pid] || null); SpreadsheetApp.flush(); } catch (e) { res.errors.push(label_(x.p) + ': ' + errMsg_(e)); }
+        if (camps) { try { opsWriteCampaigns_(o.track, x.b, x.p, camps, res); SpreadsheetApp.flush(); } catch (e) { res.errors.push(label_(x.p) + ' 캠페인: ' + errMsg_(e)); } }
         clearInviteCache_(x.p.pid);
       });
     }
