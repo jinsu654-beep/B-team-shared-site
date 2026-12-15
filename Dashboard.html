@@ -410,11 +410,10 @@
   .cthumb:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; }
   .vcard:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: -3px; border-radius: 12px 12px 0 0; }
   @media (prefers-reduced-motion: reduce) { .btrack.from-right, .btrack.from-left { animation: none; } }
-  /* 즐겨찾기 ★: 영상 카드 오른쪽 위 (카드 링크 바깥에 둔 버튼) */
   /* 영상 카드 틀 = 왼쪽 영상(썸네일·숫자·✓★) + 오른쪽 메모 */
   .vwrap { position: relative; display: grid; grid-template-columns: min(54%, 200px) minmax(0, 1fr); min-width: 0; border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow);
     transition: transform .2s ease, box-shadow .2s ease; }
-  .vmain { display: flex; flex-direction: column; min-width: 0; }
+  .vmain { position: relative; display: flex; flex-direction: column; min-width: 0; }
   .vmain > .vcard { flex: 1; }
   .vside { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 10px 12px; border-left: 1px solid var(--line); }
   .vwrap:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
@@ -433,19 +432,19 @@
   .vnote-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
   .vnote-acts .del { margin-right: auto; }
   .vnote .err { color: var(--down); font-weight: 600; }
-  /* 영상 아래 줄 오른쪽: 카테고리 · 피드백 완료 ✓ · 즐겨찾기 ★ */
-  .vfoot { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 48px; padding: 6px 8px; border-top: 1px solid var(--line); }
-  .marks { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; margin-left: auto; }
-  .mark-btn { flex: none; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--line); border-radius: 50%;
-    background: var(--surface); color: var(--muted); cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, transform .15s; }
-  .mark-btn:hover { background: var(--surface-2); color: var(--ink); }
+  /* 썸네일 오른쪽 아래: 카테고리 · 피드백 완료 ✓ · 즐겨찾기 ★. 썸네일과 같은 3:4 칸을 겹쳐 두고, 버튼 밖은 눌러도 영상이 열림 */
+  .vmarks { position: absolute; z-index: 3; inset: 0 0 auto 0; aspect-ratio: 3 / 4; display: flex; align-items: flex-end; justify-content: flex-end; gap: 8px; padding: 8px; pointer-events: none; }
+  .vmarks > * { pointer-events: auto; }
+  .mark-btn { position: relative; flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 4px;
+    background: rgba(255,255,255,.94); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.2); cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, transform .15s; }
+  .mark-btn:hover { background: #fff; color: var(--blue); }
   .mark-btn:active { transform: scale(.92); }
   .mark-btn svg { width: 18px; height: 18px; }
-  .mark-btn.fav.on { background: #fff6e0; border-color: #f3d48a; color: #b87900; }
+  .mark-btn.fav.on { background: #fff6e0; color: #b87900; }
   .mark-btn.fav.on svg { fill: currentColor; }
-  .mark-btn.done.on { background: var(--up); border-color: var(--up); color: #fff; }
+  .mark-btn.done.on { background: var(--up); color: #fff; }
   .mark-btn.done.on svg { stroke-width: 3; }
-  .cat-chip { min-width: 0; padding: 2px 8px; border-radius: 999px; background: #fff6e0; color: #8a5a00; font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cat-chip { min-width: 0; margin: 0 auto 2px 0; padding: 2px 8px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.2); background: #fff6e0; color: #8a5a00; font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .vnote-text b { font-weight: 800; color: var(--ink); }
   .vnote-bar { display: flex; align-items: center; gap: 6px; }
   .bold-btn { flex: none; width: 30px; height: 30px; border: 1px solid #d2d2d7; border-radius: 8px; background: #fff; color: var(--ink); font-size: 14px; cursor: pointer; }
@@ -714,7 +713,10 @@
     .ghost.icon, .mnav-btn, .barrow, .days span, .grip, .vnote .ghost.icon, .pen, .chat-x, .chat-send { min-width: 44px; min-height: 44px; }
     .cmsg .acts button { width: 44px; height: 44px; }
     .cmenu button:not(.primary), .cmenu .minput button.primary, .cmenu .minput input { min-height: 44px; }
-    .mark-btn { width: 44px; height: 44px; }
+    .mark-btn { width: 34px; height: 34px; }
+    .mark-btn::after { content: ''; position: absolute; inset: -5px; }   /* 보이는 크기는 작게, 누르는 자리는 44px */
+    .vmarks { gap: 10px; }
+    .cat-chip { margin-bottom: 5px; }
     .bold-btn { width: 44px; height: 44px; }
     .chat-form textarea { min-height: 44px; border-radius: 22px; padding-top: 10px; padding-bottom: 10px; }
     .linkish, .sort-btn, .vnote-add, .prod-sel { min-height: 44px; }
@@ -2561,10 +2563,10 @@ function vidCard(r, rank, key, opt = {}) {
       el('div', { class: 'vby' }, el('span', { class: 'who', text: who }), el('span', { class: 'day' + (key === 'date' ? ' on' : ''), text: day })),
       el('div', { class: 'vstats' }, stat('gmv', 'GMV'), stat('views', '조회'), stat('sold', '판매')),
       opt.by || null));
-  return vwrap(card, cardFoot(r.url, favInfo(r), prodName(r.tab) + ' · ' + who + ' · ' + day), videoNote(r, who + ' · ' + day) || noteAdd(r, who + ' · ' + day));
+  return vwrap(card, cardMarks(r.url, favInfo(r), prodName(r.tab) + ' · ' + who + ' · ' + day), videoNote(r, who + ' · ' + day) || noteAdd(r, who + ' · ' + day));
 }
 // 카드 틀: 왼쪽 영상(썸네일·숫자·✓★), 오른쪽 메모
-const vwrap = (card, foot, side) => el('div', { class: 'vwrap' }, el('div', { class: 'vmain' }, card, foot), el('div', { class: 'vside' }, side));
+const vwrap = (card, marks, side) => el('div', { class: 'vwrap' }, el('div', { class: 'vmain' }, card, marks), el('div', { class: 'vside' }, side));
 // 영상 카드 오른쪽 메모: 콘텐츠 시트의 그 영상 '특이사항' 칸에 저장 (시트에서도 보이고, 수집 PC가 다시 써도 남음)
 // 바로 쓰기 · 고치기 · 지우기. 한 번에 카드 하나만 고침 (state.vnoteEdit)
 // 메모를 마지막으로 쓴 사람. 콘텐츠 시트에서 직접 쓰거나 고친 글은 누가 썼는지 알 수 없어 이름을 붙이지 않음
@@ -2745,8 +2747,8 @@ function loadContentNotes() {
     .catch((x) => { state.cnotesErr = errText(x); })
     .finally(() => { state.cnotesBusy = false; if (state.view === 'content' && state.content) drawContent(); else if (chatHere()) syncChat(); });
 }
-// 영상 아래 줄 오른쪽: 즐겨찾기 카테고리 · 피드백 완료 ✓ · 즐겨찾기 ★
-function cardFoot(url, info, label) {
+// 썸네일 오른쪽 아래: 즐겨찾기 카테고리 · 피드백 완료 ✓ · 즐겨찾기 ★
+function cardMarks(url, info, label) {
   if (!state.cnotes || !videoIdOf(url)) return null;
   const id = videoIdOf(url), f = favOf(url), d = doneOf(url), c = catOf(f);
   const doneB = el('button', { class: 'mark-btn done' + (d ? ' on' : ''), type: 'button', id: 'done-' + id, 'aria-pressed': String(Boolean(d)), 'aria-label': '피드백 완료 · ' + label,
@@ -2755,7 +2757,7 @@ function cardFoot(url, info, label) {
   const favB = el('button', { class: 'mark-btn fav' + (f ? ' on' : ''), type: 'button', id: 'fav-' + id, 'aria-haspopup': 'menu', 'aria-pressed': String(Boolean(f)),
     'aria-label': '즐겨찾기' + (f ? ' (' + (c ? c.name : '카테고리 없음') + ')' : '') + ' · ' + label, title: f ? '즐겨찾기: ' + (c ? c.name : '카테고리 없음') : '즐겨찾기 카테고리 고르기',
     onclick: (e) => favMenu(e.currentTarget, url, info) }, svgIcon(STAR));
-  return el('div', { class: 'vfoot' }, el('div', { class: 'marks' }, c ? el('span', { class: 'cat-chip', text: c.name, title: '즐겨찾기 · ' + c.name }) : null, doneB, favB));
+  return el('div', { class: 'vmarks' }, c ? el('span', { class: 'cat-chip', text: c.name, title: '즐겨찾기 · ' + c.name }) : null, doneB, favB);
 }
 // ★ 누르면: 카테고리 목록에서 고름 (이미 즐겨찾기면 옮기기 · 빼기)
 function favMenu(btn, url, info) {
@@ -2808,7 +2810,7 @@ function goneCard(kind, f) {
     el('div', { class: 'vbody' },
       el('div', { class: 'vby' }, el('span', { class: 'who', text: who ? '@' + who : '크리에이터 —' })),
       markLine(kind, f)));
-  return vwrap(card, cardFoot(f.url, { pid: f.pid, tab: f.tab, country: f.country }, who ? '@' + who : '영상'), el('div', { class: 'meta', text: '지금 콘텐츠 시트에 없는 영상이라 숫자와 메모를 볼 수 없습니다' }));
+  return vwrap(card, cardMarks(f.url, { pid: f.pid, tab: f.tab, country: f.country }, who ? '@' + who : '영상'), el('div', { class: 'meta', text: '지금 콘텐츠 시트에 없는 영상이라 숫자와 메모를 볼 수 없습니다' }));
 }
 // 즐겨찾기 · 피드백 완료 켜고 끄기: 화면은 바로 바꾸고, 저장이 실패하면 되돌림. 여러 번 빨리 눌러도 마지막 결과만 반영
 const MARKS = { fav: { list: 'favs', fn: 'setContentFav', what: '즐겨찾기' }, done: { list: 'done', fn: 'setFeedbackDone', what: '피드백 완료' } };
