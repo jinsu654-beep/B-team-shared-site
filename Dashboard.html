@@ -1750,7 +1750,7 @@ function renderSheets(flash) {
 
 // 사이트 데이터 다시 읽기 (제품 추가·제외 후)
 function refreshData() {
-  return call('getDashboardData').then((d) => { state.data = d; renderStatus(d.update); return d; }).catch(() => {});
+  return call('getDashboardData', true).then((d) => { setData(d); renderStatus(d.update); return d; }).catch(() => {});
 }
 
 // ===== 지금 업데이트 · 수집 상태 =====
@@ -2302,17 +2302,28 @@ const sortVideos = (rows, key) => rows.sort((a, b) => key === 'date'
 // 서버에 묻는 중인 요청이 있으면 같이 씀 (미리 받아 두기와 탭 누르기가 겹쳐도 한 번만)
 function fetchContent(fresh) {
   if (!fresh && state.contentLoad) return state.contentLoad;
-  const p = call('getContentData', Boolean(fresh)).finally(() => { if (state.contentLoad === p) state.contentLoad = null; });
+  const t0 = Date.now();
+  const p = call('getContentData', Boolean(fresh)).then((d) => keepMemos(d, t0)).finally(() => { if (state.contentLoad === p) state.contentLoad = null; });
   if (!fresh) state.contentLoad = p;
   return p;
 }
+// 시트를 읽는 사이에 저장한(또는 저장 중인) 영상 메모는, 늦게 도착한 데이터의 옛 글로 되돌아가지 않게 다시 덮음
+function keepMemos(d, t0) {
+  const saving = state.vnoteSaving || {}, done = state.vnoteDone || {};
+  for (const t of d.tabs || []) for (const v of t.videos) {
+    const u = normUrl(v.url);
+    if (saving[u]) { saving[u].old = v.memo || ''; v.memo = saving[u].text; }
+    else if (done[u] && done[u].at >= t0) v.memo = done[u].memo;
+  }
+  return d;
+}
 // 서버가 캐시에서 빠르게 준 데이터가 2분 넘었으면, 화면은 먼저 보여 주고 뒤에서 시트를 새로 읽어 바뀐 것이 있으면 바꿈
 function freshenContent(d) {
-  if (!d || !d.cached || Date.now() - (d.readAt || 0) < 120000 || state.contentFreshen) return;
+  if (!d || !d.cached || d.ageMs < 120000 || state.contentFreshen) return;
   state.contentFreshen = true;
-  call('getContentData', true)
+  fetchContent(true)
     .then((n) => {
-      if (!state.content || Object.keys(state.vnoteSaving || {}).length) return;
+      if (!state.content || (n.readAt || 0) < (state.content.readAt || 0)) return;
       const same = JSON.stringify(n.tabs) === JSON.stringify(state.content.tabs);
       state.content = n;
       if (!same && state.view === 'content') drawContent();
@@ -2402,19 +2413,21 @@ function videoNote(r, label) {
     // 같은 영상이 여러 탭에 있어도 화면의 모든 줄을 같은 글로
     const setAll = (val) => { for (const t of (state.content && state.content.tabs) || []) for (const v of t.videos) if (normUrl(v.url) === u) v.memo = val; };
     state.vnoteSaving = state.vnoteSaving || {};
-    state.vnoteSaving[u] = true;
+    state.vnoteSaving[u] = { text: clean, old };
     setAll(clean);
     state.vnoteEdit = null;
     drawContent();
     call('saveVideoMemo', { sheet: r.tab.sheetId, gid: r.tab.gid, url: r.url, text: clean })
       .then((res) => {
         delete state.vnoteSaving[u];
+        (state.vnoteDone = state.vnoteDone || {})[u] = { memo: res.memo, at: Date.now() };
         setAll(res.memo);
         if (!state.vnoteEdit && document.activeElement === document.body) state.memoFocus = (res.memo ? 'vn-edit-' : 'vn-add-') + vid;
       })
       .catch((x) => {
+        const was = state.vnoteSaving[u].old;
         delete state.vnoteSaving[u];
-        setAll(old);
+        setAll(was);
         if (!state.vnoteEdit) { state.vnoteEdit = { url: r.url, text, err: '저장하지 못했습니다: ' + errText(x) }; state.memoFocus = 'vn-ta-' + vid; }
         else state.favErr = '「' + clean.slice(0, 20) + '」 메모를 저장하지 못했습니다: ' + errText(x);
       })
@@ -3068,10 +3081,42 @@ function thumbBroken(id) {
 }
 
 // ===== 시작 =====
+// 매출 데이터를 화면 상태에 넣고 머리글의 시각을 맞춤. 먼저 읽은 데이터가 늦게 도착하면 버림 (false)
+function setData(d) {
+  if (state.data && (d.readAt || 0) < (state.data.readAt || 0)) return false;
+  state.data = d;
+  asofText();
+  return true;
+}
+function asofText() {
+  const d = state.data, lasts = [...new Set(d.products.map((p) => latestOf(p.pid)).filter(Boolean))].sort();
+  document.getElementById('asof').textContent = '최근 데이터 ' + (lasts.length ? lasts.join(' / ') : '없음') + ' · 불러온 시각 ' + d.generatedAt +
+    (state.dataFreshen ? ' · 새 데이터 확인 중…' : '');
+}
+// 서버가 저장해 둔 데이터로 먼저 그린 뒤(1분 넘은 것이면), 뒤에서 시트를 새로 읽어 바뀐 것이 있으면 다시 그림
+function freshenData() {
+  if (!state.data.cached || state.data.ageMs < 60000 || state.dataFreshen) return;
+  state.dataFreshen = true;
+  asofText();
+  const key = (d) => JSON.stringify([d.products, d.rows, d.invites, d.isAdmin]);
+  call('getDashboardData', true)
+    .then((n) => { const old = key(state.data); if (setData(n) && key(n) !== old) redrawSales(); })
+    .catch(() => { /* 화면에 보이는 데이터와 그 시각은 그대로 */ })
+    .finally(() => { state.dataFreshen = false; asofText(); });
+}
+// 보던 자리·누르던 버튼을 지키며 매출 화면만 다시 그림. 글을 쓰는 중이면 끝난 뒤에
+function redrawSales() {
+  if (state.view) { document.getElementById('admin-btn').hidden = !state.data.isAdmin || state.view === 'admin'; return; }
+  const a = document.activeElement;
+  if (a && a.closest('#view') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { setTimeout(redrawSales, 2000); return; }
+  const y = window.scrollY, id = a && a.id, inView = a && a.closest('#view');
+  show(state.pid, state.view);
+  window.scrollTo({ top: y });
+  const back = id && document.getElementById(id);
+  if (back) back.focus({ preventScroll: true }); else if (!inView && a && a !== document.body && a.isConnected) a.focus({ preventScroll: true });
+}
 function start(data) {
-  state.data = data;
-  const lasts = [...new Set(data.products.map((p) => latestOf(p.pid)).filter(Boolean))].sort();
-  document.getElementById('asof').textContent = '최근 데이터 ' + (lasts.length ? lasts.join(' / ') : '없음') + ' · 불러온 시각 ' + data.generatedAt;
+  setData(data);
   document.getElementById('view').setAttribute('tabindex', '-1');
   document.getElementById('back').addEventListener('click', goBack);
   document.getElementById('admin-btn').addEventListener('click', goAdmin);
@@ -3087,7 +3132,7 @@ function start(data) {
   // 브라우저 뒤로/앞으로 가기
   google.script.history.setChangeHandler((e) => { const r = routeOf(e.location); show(r.pid, r.view); });
   // 제품 주소(?product=PID)나 관리자 주소(?view=admin)로 바로 들어온 경우
-  google.script.url.getLocation((loc) => { const r = routeOf(loc); show(r.pid, r.view); setTimeout(prefetchContent, 1500); });
+  google.script.url.getLocation((loc) => { const r = routeOf(loc); show(r.pid, r.view); setTimeout(prefetchContent, 1500); freshenData(); });
 }
 
 function fail(err) {
@@ -3098,7 +3143,9 @@ function fail(err) {
   document.getElementById('view').replaceChildren();
 }
 
-google.script.run.withSuccessHandler(start).withFailureHandler(fail).getDashboardData();
+google.script.run.withSuccessHandler(start).withFailureHandler(fail).getDashboardData(false);
+// 콘텐츠 주소로 바로 들어왔으면 매출 데이터를 기다리지 않고 콘텐츠도 동시에 받음
+google.script.url.getLocation((loc) => { if (!state.data && (loc.parameter || {}).view === 'content') prefetchContent(); });
 </script>
 </body>
 </html>

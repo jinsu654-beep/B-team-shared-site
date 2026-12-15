@@ -236,9 +236,38 @@ function doGet() {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-// 사이트가 부르는 함수: 제품·일별 수치 (최근 180일, 금액은 나라별 통화 그대로)
-function getDashboardData() {
+// 사이트가 부르는 함수. 제품·수치·초대장은 캐시에서 바로 주고(cached, ageMs), 접속자·관리자 여부·수집 상태는 늘 지금 값.
+// fresh=true: 시트를 새로 읽음 (사이트가 첫 화면을 보여 준 뒤 뒤에서, 그리고 제품을 바꾸거나 수집이 끝난 뒤에 부름)
+var SALES_CACHE_KEY = 'SALES_V1';
+var SALES_CACHE_SEC = 21600;
+function getDashboardData(fresh) {
   var viewer = requireCompany_();
+  var d = salesData_(fresh === true);
+  d.viewer = viewer;
+  d.isAdmin = isAdmin_(viewer);
+  d.update = updateStatus_();
+  return d;
+}
+
+// 매출 원본·제품목록이 바뀜: 저장해 둔 첫 화면 데이터를 버림 (writing=true: 쓰는 중이라 이때 읽은 값은 캐시에 넣지 않음)
+function salesChanged_(writing) {
+  cacheTouch_(SALES_CACHE_KEY, writing);
+  bigCacheDrop_(SALES_CACHE_KEY);
+}
+
+// 제품·일별 수치 (최근 180일, 금액은 나라별 통화 그대로)
+function salesData_(fresh) {
+  var startedAt = Date.now();
+  if (!fresh) {
+    var c = bigCacheGet_(SALES_CACHE_KEY);
+    // 날짜가 바뀌면 '오늘' 기준 집계가 달라지므로 새로 읽음
+    if (c && c.rows && String(c.generatedAt).slice(0, 10) === Utilities.formatDate(new Date(), c.tz, 'yyyy-MM-dd')) {
+      c.cached = true;
+      c.ageMs = Math.max(0, startedAt - c.readAt);
+      return c;
+    }
+  }
+  var ver = cacheVer_(SALES_CACHE_KEY);
   var PRODUCTS = products_();
   var ss = ss_();
   var tz = ss.getSpreadsheetTimeZone();
@@ -259,19 +288,20 @@ function getDashboardData() {
   }
   Object.keys(rows).forEach(function (pid) { rows[pid].sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }); });
 
-  return {
+  var out = {
     products: PRODUCTS.map(function (p) {
       return { pid: p.pid, country: p.country, name: p.name, label: label_(p), currency: CURRENCY[p.country],
                image: p.image || imageUrl_(p.pid), title: p.title || '',
                sheet: p.sheet ? { url: p.sheet.url, name: p.sheet.name, tab: p.sheet.tab } : null, links: links[p.pid] || null };
     }),
     rows: rows,
-    viewer: viewer,
-    isAdmin: isAdmin_(viewer),
-    update: updateStatus_(),
     invites: inviteSummaries_(),
+    tz: tz,
+    readAt: startedAt,   // 읽기 시작한 시각 (늦게 도착한 옛 데이터가 새 데이터를 덮지 않게)
     generatedAt: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm')
   };
+  cachePutIfSame_(SALES_CACHE_KEY, out, SALES_CACHE_SEC, ver);
+  return out;
 }
 
 // ===== '지금 업데이트' 버튼 =======================================
@@ -696,8 +726,11 @@ function doPost(e) {
     var result;
     try {
       ensureAllSheets_();
+      salesChanged_(true);
       result = upsertRows_(body.rows || []);
       if (body.products && body.products.length) updateTitles_(body.products);
+      SpreadsheetApp.flush();
+      salesChanged_(false);
     } finally {
       lock.releaseLock();
     }
@@ -2069,7 +2102,7 @@ function contentData_(fresh) {
   var ids = contentSheetIds_();
   if (!fresh) {
     var c = bigCacheGet_(CONTENT_CACHE_KEY);
-    if (c && c.ids && c.ids.join() === ids.join()) { c.cached = true; return c; }
+    if (c && c.ids && c.ids.join() === ids.join()) { c.cached = true; c.ageMs = Math.max(0, Date.now() - (c.readAt || 0)); return c; }
   }
   var ver = cacheVer_(CONTENT_CACHE_KEY);
   var known = {};
@@ -2948,6 +2981,7 @@ function inviteAppend_(b) {
 
 function clearInviteCache_(pid) {
   CacheService.getScriptCache().removeAll(['INV_W_' + pid, 'INV_C_' + pid]);
+  salesChanged_(false);   // 첫 화면 데이터에 초대장 요약이 들어 있음
 }
 
 // 사이트 첫 화면용: { pid: { weeks, title } 또는 { error } }
