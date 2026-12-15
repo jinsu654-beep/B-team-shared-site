@@ -136,7 +136,9 @@
   .loading { color: var(--muted); padding: 40px 0; text-align: center; }
 
   /* 관리자 */
-  .right { display: flex; align-items: center; gap: var(--gap-s); flex-wrap: wrap; }
+  /* 오른쪽 위: 업데이트·관리자 버튼 줄, 그 아래 기간 선택 */
+  .right { display: flex; flex-direction: column; align-items: flex-end; gap: var(--gap-s); }
+  .top-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--gap-s); flex-wrap: wrap; }
   .admin-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line);
                background: var(--surface); color: var(--ink-2); font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color .2s, color .2s; }
   .admin-btn:hover { border-color: var(--blue); color: var(--blue); }
@@ -209,6 +211,17 @@
   .ghost.icon svg { width: 16px; height: 16px; }
   .ghost:disabled { opacity: .3; cursor: default; border-color: var(--line); color: var(--ink-2); }
   .ptable .sub { color: var(--muted); font-size: 12px; }
+  /* 제품 이름 + 오른쪽 아래 연필 버튼 */
+  .pname { display: flex; align-items: flex-end; gap: 2px; }
+  .pname .chip { align-self: center; }
+  .pen { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; margin-bottom: -3px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+  .pen:hover { background: var(--blue-soft); color: var(--blue); }
+  .pen:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .pen .icon { width: 14px; height: 14px; }
+  .rename-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 260px; }
+  .rename-row input { flex: 1 1 100%; min-width: 0; width: 100%; min-height: 34px; padding: 0 10px; border: 1px solid #d2d2d7; border-radius: 8px; font: inherit; font-size: 14px; }
+  .rename-row input:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 40%, transparent); border-color: var(--blue); }
+  .rename .err { font-size: 12px; color: var(--down); margin-top: 4px; }
   .admins li { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-m); padding: 8px 0; border-bottom: 1px solid var(--line); list-style: none; }
   .admins { padding: 0; margin: 0 0 var(--gap-m); }
   .admins li:last-child { border-bottom: 0; }
@@ -555,6 +568,20 @@
       </div>
     </div>
     <div class="right">
+      <div class="top-actions">
+        <button class="update-btn" id="update-btn" type="button" hidden aria-label="매출 대시보드 데이터 지금 업데이트">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          <span>매출 업데이트</span>
+        </button>
+        <button class="update-btn" id="content-btn" type="button" hidden aria-label="콘텐츠 대시보드 데이터 지금 업데이트">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          <span>콘텐츠 업데이트</span>
+        </button>
+        <button class="admin-btn" id="admin-btn" type="button" hidden aria-label="관리자 페이지 열기">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          관리자
+        </button>
+      </div>
       <div class="seg" id="period-seg" role="radiogroup" aria-label="기간">
         <label><input type="radio" name="period" value="1"> 당일</label>
         <label><input type="radio" name="period" value="7"> 7일</label>
@@ -563,18 +590,6 @@
         <label><input type="radio" name="period" value="90"> 90일</label>
         <label><input type="radio" name="period" value="month" checked> 월별</label>
       </div>
-      <button class="update-btn" id="update-btn" type="button" hidden aria-label="매출 대시보드 데이터 지금 업데이트">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-        <span>매출 업데이트</span>
-      </button>
-      <button class="update-btn" id="content-btn" type="button" hidden aria-label="콘텐츠 대시보드 데이터 지금 업데이트">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-        <span>콘텐츠 업데이트</span>
-      </button>
-      <button class="admin-btn" id="admin-btn" type="button" hidden aria-label="관리자 페이지 열기">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-        관리자
-      </button>
     </div>
   </div>
   <nav class="dash-tabs" aria-label="대시보드 선택">
@@ -1071,12 +1086,37 @@ function drawAdmin(a, flash, keepInputs) {
         el('div', { class: 'field' }, el('label', { for: 'e-sheet-url', text: p.label + ' — 제품 시트 주소와 초대장 탭' }), pk.node),
         el('div', { class: 'acts' }, save, cancel))));
   };
+  // 제품 이름 바꾸기 (연필 버튼 → 이 칸에서 바로 고침. Enter 저장 · Esc 취소)
+  const renameForm = (p) => {
+    const input = el('input', { id: 'r-name', value: state.renameValue ?? p.name, maxlength: '60', autocomplete: 'off', 'aria-label': p.country + ' 제품 이름', 'aria-describedby': 'r-name-err' });
+    const err = el('div', { class: 'err', id: 'r-name-err', 'aria-live': 'polite' });
+    const save = el('button', { class: 'primary sm', type: 'submit', text: '저장' });
+    const cancel = () => { state.renaming = null; state.renameValue = null; drawAdmin(state.admin, null, true); };
+    input.addEventListener('input', () => { state.renameValue = input.value; });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } });
+    setTimeout(() => { if (document.activeElement !== input) { input.focus(); input.select(); } });
+    return el('form', { class: 'rename', novalidate: true, onsubmit: (e) => {
+        e.preventDefault();
+        const v = input.value.replace(/\s+/g, ' ').trim();
+        if (!v) { err.textContent = '제품 이름을 넣어 주세요.'; input.focus(); return; }
+        if (v === p.name) { cancel(); return; }
+        save.disabled = true; save.textContent = '저장 중…'; err.textContent = '';
+        call('adminRenameProduct', p.pid, v)
+          .then((d) => { state.renaming = null; state.renameValue = null; refreshData(); drawAdmin(d, ['ok', p.label + ' → ' + p.country + ' · ' + v + ' (으)로 이름을 바꿨습니다.'], true); })
+          .catch((x) => { save.disabled = false; save.textContent = '저장'; err.textContent = errText(x); input.focus(); });
+      } },
+      el('div', { class: 'rename-row' }, input, save,
+        el('button', { class: 'ghost', type: 'button', text: '취소', onclick: cancel })), err);
+  };
   const table = el('div', { class: 'table-wrap' }, el('table', { class: 'ptable' },
     el('thead', {}, el('tr', {}, ['순서', '', '제품', '연결', '상태', '최근 데이터', ''].map((h) => el('th', { scope: 'col', text: h })))),
     el('tbody', { id: 'prow-body' }, rows.flatMap((p) => [el('tr', { 'data-pid': p.pid },
       el('td', {}, grip(p)),
       el('td', {}, el('img', { class: 'mini-thumb', src: p.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })),
-      el('td', {}, el('div', {}, el('span', { class: 'chip', text: p.country }), el('b', { text: p.name || '(이름은 수집 후 채워짐)' })),
+      el('td', {}, state.renaming === p.pid ? renameForm(p)
+          : el('div', { class: 'pname' }, el('span', { class: 'chip', text: p.country }), el('b', { text: p.name || '(이름은 수집 후 채워짐)' }),
+              p.name ? el('button', { class: 'pen', type: 'button', title: '이름 바꾸기', 'aria-label': p.label + ' 이름 바꾸기',
+                onclick: () => { state.renaming = p.pid; state.renameValue = p.name; drawAdmin(state.admin, null, true); } }, svgIcon(ICON_PEN)) : null),
         el('div', { class: 'sub', text: 'PID ' + p.pid + (p.addedAt ? ' · 추가 ' + p.addedAt.slice(0, 10) : '') })),
       el('td', {}, sheetCell(p)),
       el('td', {}, statusChip(p.status), p.note ? el('div', { class: 'sub', text: p.note }) : null),
@@ -1669,6 +1709,7 @@ function svgIcon(d) {
 const ICON_WARN = ['M12 9v4', 'M12 17h.01', 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'];
 const ICON_SYNC = ['M21 12a9 9 0 1 1-2.64-6.36', 'M21 3v6h-6'];
 const ICON_OK = ['M20 6 9 17l-5-5'];
+const ICON_PEN = ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'];
 const ICON_PC = ['M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M8 20h8', 'M12 16v4'];
 // 로그인 요청 상태: requested(PC가 곧 시작) → opened(PC에 창 열림, 사람이 로그인) 또는
 // signing(저장된 비밀번호로 로그인) → needCode(사이트에서 인증번호 입력) → codeSent → … / needPc(PC 앞 확인 필요)

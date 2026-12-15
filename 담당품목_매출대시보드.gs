@@ -1505,6 +1505,31 @@ function adminRemoveProduct(pid) {
   return getAdminData();
 }
 
+// 제품 이름 바꾸기 (관리자 페이지 제품 목록의 연필 버튼). 사이트·요약 탭에 보이는 이름만 바뀌고
+// 제품 탭 이름·연동(운영현황·콘텐츠·초대장 탭)은 PID로 이어져 있어 그대로 둠
+function adminRenameProduct(pid, name) {
+  var me = requireAdmin_();
+  name = String(name || '').replace(/\s+/g, ' ').trim();
+  if (!name) throw new Error('제품 이름을 넣어 주세요.');
+  if (name.length > 60) throw new Error('제품 이름은 60자까지입니다.');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.');
+  try {
+    _productsCache = null;
+    var p = allProducts_().filter(function (x) { return x.pid === String(pid); })[0];
+    if (!p) throw new Error('제품목록에 없는 PID입니다.');
+    if (p.name === name) return getAdminData();
+    var old = label_(p);
+    setProductFields_(p, { name: name });
+    refreshProductRows_();
+    rebuildViews_();
+    log_('정보', '관리자', me + ' — 제품 이름 변경: ' + old + ' → ' + p.country + ' · ' + name);
+  } finally {
+    lock.releaseLock();
+  }
+  return getAdminData();
+}
+
 // 다시 수집: 실패했거나 제외된 제품을 다시 '수집 대기'로 (최근 데이터를 새로 가져와 다시 표시)
 function adminRecollect(pid) {
   var me = requireAdmin_();
