@@ -101,6 +101,9 @@
   .stat, .kpi { text-align: center; display: flex; flex-direction: column; align-items: center; }
   .stat .k, .kpi .label { justify-content: center; }
   .stat > :nth-child(2), .kpi > :nth-child(2) { margin-top: auto; }
+  /* 소제목과 숫자 사이 위아래 간격 (박스가 낮아도 붙지 않게) */
+  .stat > :nth-child(2) { padding-top: 8px; }
+  .kpi > :nth-child(2) { padding-top: 12px; }
   .stat::after, .kpi::after { content: ''; flex: none; margin-top: auto; height: 16px; }
   .kpi::after { height: 18px; }
   .stat > *, .kpi > * { max-width: 100%; }
