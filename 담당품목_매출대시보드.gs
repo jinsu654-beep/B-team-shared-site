@@ -958,7 +958,7 @@ function productSheetRef_(url, name, tab) {
 
 function setProductFields_(p, fields) {
   var sheet = listSheet_();
-  var col = { name: 3, title: 8, tab: 9, status: 10, note: 11, addedBy: 12, addedAt: 13 };
+  var col = { name: 3, image: 7, title: 8, tab: 9, status: 10, note: 11, addedBy: 12, addedAt: 13 };
   Object.keys(fields).forEach(function (k) { sheet.getRange(p.row, col[k]).setValue(fields[k]); });
   _productsCache = null;
 }
