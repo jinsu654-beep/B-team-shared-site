@@ -3,6 +3,7 @@
 //   node collector/content-periods.mjs                      (every job in data/content-jobs.json)
 //   node collector/content-periods.mjs --jobs <file>        (another jobs file)
 //   node collector/content-periods.mjs --only <job name>    (one job)   --no-push (files only)
+//   node collector/content-periods.mjs --dashboard --saved  (no TikTok: sends the newest files already saved in data/content again)
 //   node collector/content-periods.mjs --dashboard          (every product of the dashboard, written by the
 //        dashboard web app — collector/sheet-config.json — so no Google sign-in is needed on this PC; daily 09:00)
 //
@@ -25,6 +26,8 @@
 //    A past month is recomputed while the whole month is inside the 90 days; older months keep the
 //    row already in the sheet, so month rows build up over time.
 // 4. Reads the tab back and checks every cell.
+// With --dashboard it also sends "recent": every other video posted in the last 8 days that have data, whatever its VIEW or
+//    items sold (the site's 당일 · 7일 show all of them), plus the videos the team marked (job.keep). Older web apps ignore it.
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -41,6 +44,7 @@ const JOBS_FILE = path.resolve(ROOT, opt("jobs", path.join("data", "content-jobs
 const ONLY = opt("only");
 const PUSH = !flag("no-push");
 const DASH = flag("dashboard");
+const SAVED = DASH && flag("saved");
 const DAYS = 90;
 const RAW_HEADER = ["제품 PID", "날짜", "VIEW", "GMV", "iteam sold", "URL", "특이사항"];
 const SUM_HEADER = ["기간", "시작일", "종료일", "영상 수", "VIEW", "GMV", "iteam sold", "기준 충족 영상 수", "갱신(KST)"];
@@ -158,7 +162,7 @@ async function collectRegion(key, jobs) {
         }
         if (got.size < total * 0.97 - 2) throw new Error(`[${job.name}] ${d} 영상 ${total}개 중 ${got.size}개만 읽었습니다. 다시 실행하세요.`);
         hidden += Math.max(0, total - got.size);
-        got.forEach((v, id) => byId.set(id, v));
+        got.forEach((v, id) => byId.set(id, { ...v, day: d })); // day = the post date asked for (create_time is missing for some videos)
       }
       const uniq = [...byId.values()];
       log(`[${job.name}] 영상 ${uniq.length}개 읽음 (목록에 나오지 않는 영상 ${hidden}개 제외)`);
@@ -176,6 +180,28 @@ const rawRows = (job, videos) => videos
   .filter((v) => v.views >= job.minViews && v.sold >= job.minSold)
   .sort((a, b) => b.date.localeCompare(a.date) || b.gmv - a.gmv || b.views - a.views)
   .map((v) => [job.product, v.date, String(v.views), v.gmv.toFixed(2), String(v.sold), `https://www.tiktok.com/@${v.handle}/video/${v.id}`, ""]);
+
+// 당일 · 7일 on the site: every video posted in the newest 8 days with data, minus those already in the tab's rows.
+// The post date comes from create_time, else the day the list was asked for, else the time inside the video id.
+const RECENT_DAYS = 8;
+const meets = (job, v) => v.views >= job.minViews && v.sold >= job.minSold;
+const postDay = (v, tz) => (v.date >= "2000" ? v.date : v.day || ymd((Number(BigInt(v.id) >> 32n) + tz) * 1000));
+function recentRows(job, { tz, videos }) {
+  const vs = videos.filter((v) => v.handle).map((v) => ({ ...v, d: postDay(v, tz) }));
+  const last = vs.reduce((m, v) => (v.d > m ? v.d : m), "");
+  if (!last) return [];
+  const from = addDays(last, -(RECENT_DAYS - 1)), keep = new Set((job.keep || []).map(String));
+  return vs.filter((v) => (v.d >= from || keep.has(v.id)) && !(meets(job, v) && v.date >= "2000"))
+    .sort((a, b) => b.d.localeCompare(a.d) || b.gmv - a.gmv || b.views - a.views)
+    .map((v) => [v.d, v.views, Number(v.gmv.toFixed(2)), v.sold, `https://www.tiktok.com/@${v.handle}/video/${v.id}`]);
+}
+// --saved: the newest data/content/<product>-<stamp>.json of a job
+function savedData(job) {
+  const f = fs.readdirSync(OUT_DIR).filter((n) => n.startsWith(`${job.product}-`) && n.endsWith(".json")).sort().at(-1);
+  if (!f) throw new Error(`[${job.name}] 저장된 수집 파일이 없습니다`);
+  log(`[${job.name}] 저장된 파일 사용: ${f}`);
+  return JSON.parse(fs.readFileSync(path.join(OUT_DIR, f), "utf8"));
+}
 
 function summaryRows(job, { today, first, videos }, oldRows) {
   const now = kst().slice(0, 16);
@@ -334,6 +360,10 @@ const byRegion = new Map();
 for (const j of JOBS) byRegion.set(j.region, [...(byRegion.get(j.region) || []), j]);
 const collected = new Map();
 for (const [key, jobs] of byRegion) {
+  if (SAVED) {
+    for (const job of jobs) { try { collected.set(job.name, savedData(job)); } catch (err) { log(`✘ ${err.message}`); failed++; } }
+    continue;
+  }
   try {
     // --dashboard: the countries' browser profiles are shared with the daily collector, so take its lock
     // one country at a time (waits up to an hour for a run in progress)
@@ -349,15 +379,21 @@ try {
     if (!d) continue;
     const raw = rawRows(job, d.videos);
     const base = path.join(OUT_DIR, `${job.product}-${stamp}`);
-    fs.writeFileSync(`${base}.json`, JSON.stringify({ job: job.name, ...d }, null, 1));
-    fs.writeFileSync(`${base}.tsv`, [RAW_HEADER, ...raw].map((x) => x.join("\t")).join("\n"));
+    if (!SAVED) {
+      fs.writeFileSync(`${base}.json`, JSON.stringify({ job: job.name, ...d }, null, 1));
+      fs.writeFileSync(`${base}.tsv`, [RAW_HEADER, ...raw].map((x) => x.join("\t")).join("\n"));
+    }
     log(`[${job.name}] 영상 ${d.videos.length}개 · 기준 충족 ${raw.length}개 → ${base}.tsv`);
+    const recent = DASH ? recentRows(job, d) : [];
+    if (DASH) log(`[${job.name}] 당일·7일용 최근 영상 ${recent.length}개 (기준과 관계없이)`);
     if (!PUSH) continue;
     if (DASH) {
       try {
         const r = await common.callWebApp({ action: "contentWrite", sheet: job.sheet, gid: job.gid, tab: job.tab, first: d.first,
+          product: job.product, recent,
           rows: raw.map((x) => x.slice(0, 6)), summary: summaryRows(job, d, []) });
-        log(`✔ [${job.name}] '${r.tab}' 영상 ${r.videos}행${r.kept ? ` (+ 90일 전 ${r.kept}행 유지)` : ""} · 기간 ${r.periods}행`);
+        log(`✔ [${job.name}] '${r.tab}' 영상 ${r.videos}행${r.kept ? ` (+ 90일 전 ${r.kept}행 유지)` : ""} · 기간 ${r.periods}행${r.recent == null ? "" : ` · 최근 영상 ${r.recent}행`}${r.recentError ? ` · 최근 영상 저장 실패: ${r.recentError}` : ""}`);
+        if (r.recentError) failed++;
       } catch (err) { log(`✘ [${job.name}] ${err.message}`); failed++; }
       continue;
     }

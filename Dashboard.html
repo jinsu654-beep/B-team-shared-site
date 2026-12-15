@@ -18,6 +18,10 @@
     --gap-xs: 4px; --gap-s: 8px; --gap-m: 12px; --gap-l: 16px; --gap-xl: 24px;
     --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   }
+  /* 본문은 화면 너비를 모두 씀. 왼쪽 여백(--rail)에는 채팅 아이콘이 떠 있고, 채팅을 열면 그만큼 넓어짐 */
+  body { --rail: 24px; --side: 24px; }
+  @media (min-width: 1100px) { body { --rail: 96px; --side: 32px; } }
+  @media (min-width: 1360px) { body.chat-docked { --rail: 412px; } }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--font); -webkit-font-smoothing: antialiased; letter-spacing: -0.01em; }
@@ -27,7 +31,7 @@
   /* 상단 바: 반투명 흰색 */
   .top { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.82); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
          border-bottom: 1px solid rgba(0,0,0,.06); }
-  .top-inner { max-width: 1320px; margin: 0 auto; padding: 14px 24px 12px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; min-height: 52px; }
+  .top-inner { padding: 14px var(--side) 12px var(--rail); display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; min-height: 52px; }
   .brand { display: flex; align-items: center; gap: var(--gap-s); min-width: 0; }
   .brand h1 { font-size: 16px; font-weight: 700; margin: 0; letter-spacing: -0.02em; white-space: nowrap; line-height: 1.3; }
   .brand p { margin: 0; font-size: 12px; color: var(--muted); }
@@ -39,10 +43,12 @@
   #view:focus { outline: none; }
   /* 매출 / 콘텐츠 대시보드 탭 */
   /* 탭 줄: 왼쪽 = 대시보드 탭, 오른쪽 끝 = 기간 선택 */
-  .tab-row { max-width: 1320px; margin: 0 auto; padding: 0 24px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 4px 16px; }
+  .tab-row { padding: 0 var(--side) 0 var(--rail); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 4px 16px; }
   .tab-row > .seg { margin: 0 0 6px auto; }
+  @media (min-width: 721px) { .tab-row { min-height: 44px; } }   /* 기간 선택이 없는 페이지에서도 높이 그대로 */
   .dash-tabs { display: flex; gap: 20px; }  /* 탭 글자 = 로고·페이지 제목과 같은 왼쪽 줄 */
   .dtab { min-height: 38px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .2s, border-color .2s; }
+  .dtab svg { display: none; }   /* 아이콘은 휴대폰 아래 메뉴에서만 */
   .dtab:hover { color: var(--ink); }
   .dash-tabs[hidden] { display: none; }
   .dtab[aria-current="page"] { color: var(--ink); border-bottom-color: var(--blue); }
@@ -67,7 +73,7 @@
   .seg label:has(input:checked) { background: var(--surface); color: var(--blue); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 1px 1px rgba(0,0,0,.04); }
   .seg label:has(input:focus-visible) { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 1px; }
 
-  main { max-width: 1320px; margin: 0 auto; padding: var(--gap-l) 24px 48px; }
+  main { padding: var(--gap-l) var(--side) 96px var(--rail); }
   .page-title { font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -0.03em; margin: 4px 0 2px; }
   .page-sub { color: var(--muted); margin: 0 0 var(--gap-m); font-size: 13px; }
   h2 { font-size: 18px; line-height: 1.3; font-weight: 700; letter-spacing: -0.02em; margin: var(--gap-xl) 0 var(--gap-m); }
@@ -396,11 +402,15 @@
   .vs.on { background: var(--blue-soft); }
   .vs.on .vk, .vs.on .vv { color: var(--blue-strong); }
   .vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--gap-m); margin-top: var(--gap-m); }
+  @media (min-width: 1100px) { .vgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--gap-l) var(--gap-m); } .big-chart { height: 340px; } }
+  .gal-more { display: flex; justify-content: center; margin: var(--gap-xl) 0 0; }
+  .gal-more[hidden] { display: none; }
+  .notice.soft { background: var(--blue-soft); color: var(--blue-strong); }
   .cthumb:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; }
   .vcard:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: -3px; border-radius: 12px 12px 0 0; }
   @media (prefers-reduced-motion: reduce) { .btrack.from-right, .btrack.from-left { animation: none; } }
   /* 즐겨찾기 ★: 영상 카드 오른쪽 위 (카드 링크 바깥에 둔 버튼) */
-  /* 영상 카드 틀 = 링크(썸네일·숫자) + 아래 메모 칸. ★는 오른쪽 위 */
+  /* 영상 카드 틀 = 링크(썸네일·숫자) + 아래 메모 칸. 맨 아래 줄에 ✓ · ★ */
   .vwrap { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow);
     transition: transform .2s ease, box-shadow .2s ease; }
   .vwrap > .vcard { flex: 1; }
@@ -419,39 +429,62 @@
   .vnote-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
   .vnote-acts .del { margin-right: auto; }
   .vnote .err { color: var(--down); font-weight: 600; }
-  .fav-btn { position: absolute; z-index: 3; top: 6px; right: 6px; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
-    border: 0; border-radius: 50%; background: rgba(0,0,0,.5); color: #fff; cursor: pointer; transition: background-color .2s, color .2s, transform .15s; }
-  .fav-btn:hover { background: rgba(0,0,0,.72); }
-  .fav-btn:active { transform: scale(.9); }
-  .fav-btn svg { width: 19px; height: 19px; }
-  .fav-btn.on { background: #fff; color: #e09b00; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
-  .fav-btn.on svg { fill: currentColor; }
-  .fav-btn:disabled { cursor: progress; opacity: .7; }
+  /* 카드 맨 아래 줄: 왼쪽 「+ 메모」, 오른쪽 피드백 완료 ✓ · 즐겨찾기 ★ */
+  .vfoot { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 48px; padding: 6px 8px; border-top: 1px solid var(--line); }
+  .vnote + .vfoot { border-top: 0; padding-top: 0; min-height: 42px; }
+  .marks { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; margin-left: auto; }
+  .mark-btn { flex: none; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--line); border-radius: 50%;
+    background: var(--surface); color: var(--muted); cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, transform .15s; }
+  .mark-btn:hover { background: var(--surface-2); color: var(--ink); }
+  .mark-btn:active { transform: scale(.92); }
+  .mark-btn svg { width: 18px; height: 18px; }
+  .mark-btn.fav.on { background: #fff6e0; border-color: #f3d48a; color: #b87900; }
+  .mark-btn.fav.on svg { fill: currentColor; }
+  .mark-btn.done.on { background: var(--up); border-color: var(--up); color: #fff; }
+  .mark-btn.done.on svg { stroke-width: 3; }
+  .cat-chip { min-width: 0; padding: 2px 8px; border-radius: 999px; background: #fff6e0; color: #8a5a00; font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vnote-text b { font-weight: 800; color: var(--ink); }
+  .vnote-bar { display: flex; align-items: center; gap: 6px; }
+  .bold-btn { flex: none; width: 30px; height: 30px; border: 1px solid #d2d2d7; border-radius: 8px; background: #fff; color: var(--ink); font-size: 14px; cursor: pointer; }
+  .bold-btn b { font-weight: 800; }
+  .bold-btn:hover { border-color: var(--blue); color: var(--blue); }
   .vfav { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vcard.gone .bimg::before { content: '시트에 없음'; font-size: 13px; }
   .cthumb .star { position: absolute; z-index: 2; top: 5px; right: 5px; width: 20px; height: 20px; border-radius: 50%; background: #fff; color: #e09b00;
     display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
-  .cthumb .star svg, .fav-link svg, .fav-mini svg { width: 13px; height: 13px; fill: #e09b00; stroke: #e09b00; }
-  .fav-link { display: inline-flex; align-items: center; gap: 6px; }
-  .fav-link svg { width: 16px; height: 16px; }
+  .cthumb .star svg, .fav-mini svg { width: 13px; height: 13px; fill: #e09b00; stroke: #e09b00; }
+  .page-link { display: inline-flex; align-items: center; gap: 6px; }
+  .page-link svg { width: 16px; height: 16px; }
+  .page-link.fav svg { fill: #e09b00; stroke: #e09b00; }
+  .page-link.done svg { color: var(--up); stroke-width: 3; }
+  .page-link .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .page-link[aria-current="page"] { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+  .ghost.strong { color: var(--blue); }
+  .cat-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-s); min-width: 0; }
   .fav-mini { display: inline-flex; align-items: center; gap: 3px; color: #9a6a00; font-weight: 700; }
   .fgroup { margin-top: var(--gap-l); }
   .fgroup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .fgroup-head .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .fgroup-head img, .fgroup-head .ph { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; background: var(--surface-2); flex: none; }
-  .fgroup-head h2 { margin: 0; font-size: 16px; }
+  .fgroup-head h2 { margin: 0; font-size: 18px; }
+  .fgroup-head h2 .n { margin-left: 6px; color: var(--muted); font-weight: 600; }
+  .fgroup-head { justify-content: flex-start; gap: 6px; }
+  .fgroup-head .ghost.icon svg { stroke-width: 3; }
   .fgroup .vgrid { margin-top: var(--gap-s); }
   .undo-bar { position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: var(--gap-m);
     padding: 10px 12px 10px 18px; border-radius: 14px; background: #1d1d1f; color: #fff; font-size: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.25); }
   .undo-bar .ghost { background: transparent; color: #fff; border-color: rgba(255,255,255,.4); }
   .undo-bar .ghost:hover { color: #fff; border-color: #fff; }
-  /* 메모 채팅: 콘텐츠 화면 오른쪽 위 「메모」로 여는 창. 팀 모두가 보는 대화 한 개 (내 글 오른쪽 파랑, 다른 사람 왼쪽 회색) */
+  /* 채팅: 왼쪽에 떠 있는 아이콘으로 여는 창. 팀 모두가 보는 대화 한 개 (내 글 오른쪽 파랑, 다른 사람 왼쪽 회색) */
   .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  .chat-btn { display: inline-flex; align-items: center; gap: 6px; }
-  .chat-btn svg { width: 16px; height: 16px; }
-  .chat-btn[aria-expanded="true"] { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
-  .chat-btn .badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #ff3b30; color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
-  .chat { position: fixed; z-index: 40; top: var(--chat-top, 96px); right: 16px; width: min(380px, calc(100vw - 32px)); height: min(620px, calc(100dvh - var(--chat-top, 96px) - 16px));
+  .chat-fab { position: fixed; z-index: 35; left: 20px; bottom: 24px; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 18px; background: none; cursor: pointer;
+    filter: drop-shadow(0 4px 10px rgba(0,80,180,.28)); transition: transform .2s ease; }
+  .chat-fab:hover { transform: translateY(-2px) scale(1.04); }
+  .chat-fab[hidden] { display: none; }
+  .chat-fab img { display: block; width: 100%; height: 100%; }
+  .chat-fab .badge { position: absolute; top: -4px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px; border: 2px solid #fff; border-radius: 11px; background: #d70015; color: #fff; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }
+  .chat-fab .badge[hidden] { display: none; }
+  .chat { position: fixed; z-index: 40; top: var(--chat-top, 96px); left: 16px; bottom: 16px; width: min(380px, calc(100vw - 32px));
     display: flex; flex-direction: column; background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,.18), 0 0 0 1px rgba(0,0,0,.05); }
   .chat[hidden] { display: none; }
   .chat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-s); padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--line); }
@@ -486,8 +519,17 @@
   .cmsg .acts button:hover { background: var(--surface-2); color: var(--ink); }
   /* 오른쪽 클릭 메뉴 */
   .cmenu { position: fixed; z-index: 60; min-width: 132px; padding: 6px; border-radius: 12px; background: #fff; box-shadow: 0 10px 32px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.06); display: flex; flex-direction: column; }
-  .cmenu button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-  .cmenu button:hover, .cmenu button:focus-visible { background: var(--surface-2); outline: none; }
+  .cmenu { max-height: min(440px, calc(100dvh - 16px)); overflow-y: auto; }
+  .cmenu .mhead { padding: 6px 12px 4px; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .cmenu .msep { height: 1px; margin: 6px 8px; background: var(--line); }
+  .cmenu .minput { display: flex; gap: 6px; padding: 4px 6px; }
+  .cmenu .minput input { flex: 1; min-width: 0; width: 150px; min-height: 34px; padding: 0 10px; border: 1px solid #d2d2d7; border-radius: 8px; font: inherit; font-size: 14px; }
+  .cmenu .pick { display: flex; align-items: center; gap: 8px; }
+  .cmenu .pick svg { flex: none; width: 16px; height: 16px; color: var(--blue); stroke-width: 3; visibility: hidden; }
+  .cmenu .pick[aria-checked="true"] { font-weight: 700; }
+  .cmenu .pick[aria-checked="true"] svg { visibility: visible; }
+  .cmenu button:not(.primary) { min-height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+  .cmenu button:not(.primary):hover, .cmenu button:not(.primary):focus-visible { background: var(--surface-2); outline: none; }
   .cmenu button.danger { color: var(--down); }
   .cmenu button.confirm { background: var(--down); color: #fff; font-weight: 600; }
   /* 공지: 대화 맨 위에 고정. 한 줄 → 누르면 펼침 */
@@ -502,8 +544,6 @@
   .nt-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chat-notice.open .nt-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow-y: auto; }
   .nt-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-s); padding: 0 12px 10px 40px; }
-  .page-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-s); }
-  .page-bar #page-tools:empty { display: none; }
   .chat .msg { margin: 0 16px 8px; }
   .chat-edit { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-s); padding: 8px 16px 0; border-top: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--blue); }
   .chat-edit[hidden] { display: none; }
@@ -516,7 +556,7 @@
   .chat-send:disabled { background: #c7c7cc; cursor: default; }
   .chat-send svg { width: 18px; height: 18px; }
   @media (max-width: 720px) {
-    .chat { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(80dvh, 640px); border-radius: 18px 18px 0 0; }
+    .chat { z-index: 50; top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(80dvh, 640px); border-radius: 18px 18px 0 0; }
     .chat-form textarea { font-size: 16px; }   /* 아이폰: 16px보다 작으면 글 쓸 때 화면이 확대됨 */
   }
   .linkish { min-height: 28px; padding: 0 2px; border: 0; border-radius: 6px; background: none; font: inherit; cursor: pointer; }
@@ -606,8 +646,40 @@
 
   @media (max-width: 900px) { .form { grid-template-columns: 1fr 1fr; } .form .field.submit { padding-top: 0; } .form .field.wide { grid-column: 1 / -1; } .sheet-edit { grid-template-columns: 1fr; } }
   @media (max-width: 720px) {
-    .top-inner, main, .tab-row { padding-left: 12px; padding-right: 12px; }
-    .top { position: static; }   /* 휴대폰: 위쪽 바가 화면을 가리지 않게 함께 스크롤 */
+    /* 휴대폰 전용 배치: 대시보드 탭은 화면 아래 메뉴로, 기간 선택은 위에 붙어 따라오고, 채팅 아이콘은 아래 메뉴 위에 뜸 */
+    body { --rail: 12px; --side: 12px; --nav: 58px; --safe: env(safe-area-inset-bottom, 0px); }
+    main { padding-top: var(--gap-m); padding-bottom: calc(var(--nav) + var(--safe) + 88px); }
+    .top { display: contents; }
+    .top-inner { padding-top: 12px; padding-bottom: 8px; background: #fff; }
+    .top-inner .right, .top-actions { width: 100%; }
+    .top-actions { display: flex; gap: var(--gap-s); }
+    .top-actions > button { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
+    .tab-row { position: sticky; top: 0; z-index: 10; padding-top: 6px; padding-bottom: 6px; background: rgba(255,255,255,.96); border-bottom: 1px solid var(--line); }
+    .tab-row:has(#period-seg[hidden]) { display: contents; }
+    .tab-row > .seg { display: flex; width: 100%; margin: 0; }
+    .tab-row > .seg[hidden] { display: none; }
+    .tab-row > .seg label { flex: 1; padding: 0 4px; }
+    .dash-tabs { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; gap: 0; padding-bottom: var(--safe); background: #fff; border-top: 1px solid var(--line); }
+    .dtab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: var(--nav); border-bottom: 0; font-size: 12px; }
+    .dtab svg { display: block; width: 22px; height: 22px; }
+    .dtab[aria-current="page"] { color: var(--blue); }
+    .chat-fab { left: 12px; bottom: calc(var(--nav) + var(--safe) + 14px); width: 52px; height: 52px; }
+    .undo-bar { bottom: calc(var(--nav) + var(--safe) + 14px); left: auto; right: 12px; transform: none; max-width: calc(100vw - 88px); }
+    .title-row > .title-actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+    .title-actions > .ghost { justify-content: center; }
+    .title-actions > .ghost:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .title-row + .page-sub { margin-top: var(--gap-s); }
+    .ctools { flex-direction: column; align-items: stretch; }
+    .title-row + .ctools { margin-top: var(--gap-m); }
+    .ctools > .seg { display: flex; } .ctools > .seg label { flex: 1; padding: 0 4px; }
+    .vgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    /* 알림: 글을 넓게, 버튼은 그 아래 줄에 */
+    .alert { flex-wrap: wrap; }
+    .alert .body { flex: 1 1 0; }
+    .alert .act { flex: 1 1 100%; } .alert .act button { flex: 1; }
+    /* 베스트 영상: 화살표 대신 손으로 옆으로 넘김 */
+    .btrack { display: flex; gap: 10px; margin: 0 -12px; padding: 0 12px 10px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: 12px; -webkit-overflow-scrolling: touch; }
+    .btrack > .vwrap { flex: 0 0 44vw; scroll-snap-align: start; }
     .page-title { font-size: 20px; }
     .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .hero { grid-template-columns: 64px 1fr; gap: 12px; } .hero img { width: 64px; height: 64px; border-radius: 12px; } .hero .name { font-size: 20px; }
@@ -633,9 +705,11 @@
   }
   @media (pointer: coarse) {
     .primary, .ghost, .ghost.sm, .primary.sm, .seg label, .dtab, .update-btn, .admin-btn, .back, .more, .field input, .field select, .alert .act button { min-height: 44px; }
-    .ghost.icon, .mnav-btn, .barrow, .days span, .grip, .fav-btn, .vnote .ghost.icon, .pen, .chat-x, .chat-send { min-width: 44px; min-height: 44px; }
+    .ghost.icon, .mnav-btn, .barrow, .days span, .grip, .vnote .ghost.icon, .pen, .chat-x, .chat-send { min-width: 44px; min-height: 44px; }
     .cmsg .acts button { width: 44px; height: 44px; }
-    .cmenu button { min-height: 44px; }
+    .cmenu button:not(.primary), .cmenu .minput button.primary, .cmenu .minput input { min-height: 44px; }
+    .mark-btn { width: 44px; height: 44px; }
+    .bold-btn { width: 44px; height: 44px; }
     .chat-form textarea { min-height: 44px; border-radius: 22px; padding-top: 10px; padding-bottom: 10px; }
     .linkish, .sort-btn, .vnote-add { min-height: 44px; }
   }
@@ -670,8 +744,8 @@
   </div>
   <div class="tab-row">
     <nav class="dash-tabs" aria-label="대시보드 선택">
-      <button class="dtab" id="tab-sales" type="button" aria-current="page">매출 대시보드</button>
-      <button class="dtab" id="tab-content" type="button">콘텐츠 대시보드</button>
+      <button class="dtab" id="tab-sales" type="button" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>매출 대시보드</button>
+      <button class="dtab" id="tab-content" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z"/></svg>콘텐츠 대시보드</button>
     </nav>
     <div class="seg" id="period-seg" role="radiogroup" aria-label="기간">
       <label><input type="radio" name="period" value="1"> 당일</label>
@@ -687,13 +761,10 @@
 <main>
   <div id="error" class="error" hidden></div>
   <div id="status-bar" class="status-bar" aria-live="polite"></div>
-  <div class="page-bar">
-    <button class="back" id="back" type="button" hidden aria-label="전체 제품으로 돌아가기">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-      전체 제품
-    </button>
-    <div class="title-actions" id="page-tools"></div>
-  </div>
+  <button class="back" id="back" type="button" hidden aria-label="전체 제품으로 돌아가기">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    전체 제품
+  </button>
   <div id="view"><div class="loading">데이터를 불러오는 중…</div></div>
 </main>
 
@@ -925,12 +996,16 @@ function routeOf(loc) {
   const q = (loc && loc.parameter) || {};
   return { pid: q.product || null, view: q.view === 'admin' || q.view === 'content' ? q.view : null };
 }
+// 기간 선택: 관리자 화면과, 기간과 관계없이 모두 보여 주는 즐겨찾기·피드백 완료 페이지에서는 숨김
+function syncPeriodSeg() {
+  document.getElementById('period-seg').hidden = state.view === 'admin' || (state.view === 'content' && (state.contentPage === 'fav' || state.contentPage === 'done'));
+}
 function show(pid, view) {
   state.view = view === 'admin' || view === 'content' ? view : null;
   state.pid = !state.view && pid && product(pid) ? pid : null;
   const sub = Boolean(state.pid || state.view === 'admin');
   document.getElementById('back').hidden = !sub;
-  document.getElementById('period-seg').hidden = state.view === 'admin';
+  syncPeriodSeg();
   // 관리자 화면에서는 매출·콘텐츠 대시보드 탭을 숨김 (뒤로 가기로 돌아감)
   document.querySelector('.dash-tabs').hidden = state.view === 'admin';
   // 위쪽 탭: 콘텐츠 화면이면 콘텐츠, 관리자 화면이면 둘 다 아님, 나머지(목록·제품)는 매출
@@ -943,8 +1018,7 @@ function show(pid, view) {
   clearTimeout(state.adminTimer);
   destroyCharts();
   if (state.view === 'admin') renderAdmin(); else if (state.view === 'content') renderContent(); else if (state.pid) renderProduct(); else renderList();
-  document.getElementById('page-tools').replaceChildren(...(state.pid ? [chatBtn()] : []));   // 제품 상세: 「전체 제품」 옆 오른쪽
-  syncChat();   // 메모 채팅은 관리자 화면 빼고 어디서나
+  syncChat();   // 채팅은 관리자 화면 빼고 어디서나
   window.scrollTo({ top: 0 });
   // 채팅을 쓰는 중에 화면이 새로 그려져도 입력칸을 빼앗지 않음
   if (!document.activeElement || !document.activeElement.closest('#memo-chat')) document.getElementById('view').focus({ preventScroll: true });
@@ -2043,7 +2117,7 @@ function renderList() {
   const cards = state.data.products.map((p) => buildCard(p));
   const isMonth = state.period === 'month';
   view.replaceChildren(
-    el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: '전체 제품' }), el('div', { class: 'title-actions' }, chatBtn())),
+    el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: '전체 제품' })),
     el('p', { class: 'page-sub', text: PERIOD[state.period] + ' 기준 · 금액은 나라별 통화 그대로 표시합니다.' }),
     el('div', { class: 'kpis' }, gmvTile, SERIES.slice(1).map(tile)),
     el('div', { class: 'section-row' }, el('h2', { text: '제품별' + (isMonth ? ' · ' + monthLabel(viewMonth()) : '') }), isMonth ? monthNav() : null),
@@ -2305,37 +2379,54 @@ function drawProductChart(p) {
 // 첫 화면: 베스트 영상(모든 제품, GMV·조회·판매·최신순, 양 끝 화살표로 넘김, 접기/펼치기) + 제품 카드(그 기간 베스트 영상 썸네일 · 상세보기).
 // 상세보기: 그 제품의 영상 카드 전체. 합계 칸 없이 영상 자체에 집중 (카드마다 GMV·조회·판매·게시일 모두 표시). 서버는 5분 동안 캐시, '새로 고침'은 바로 다시 읽음
 const CONTENT_SORT = [['gmv', 'GMV순'], ['views', '조회순'], ['sold', '판매순'], ['date', '최신순']];
-const CONTENT_PREV = { 1: '전일', 7: '전주', 30: '이전 30일', month: '전월 같은 기간', 60: '이전 60일', 90: '이전 90일' };
 const BEST_MAX = 30;   // 베스트 영상 수 (화살표로 넘겨 봄)
 const CARD_THUMBS = 4; // 제품 카드의 베스트 영상 썸네일 수
 const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
 // 콘텐츠 기간: start~end(포함)와 비교 기간. 당일·N일은 가장 최근 게시일 기준, 월별은 고른 달(기본: 가장 최근 달)
+// 당일·7일: 조회수·판매 기준과 관계없이 그 기간에 올라온 영상 모두 (t.extra 포함). 나라마다 틱톡 데이터가 들어온 최신 날짜가 달라서 나라별로 그 날짜를 기준으로 함.
+// 30·60·90일·월별: 콘텐츠 시트의 영상(조회수 2,000 · 판매 5 이상)만, 모든 나라에서 가장 최근 게시일 기준
+const shortPeriod = () => Number(state.period) === 1 || Number(state.period) === 7;
+const allVids = (t) => (t.extra && t.extra.length ? t.videos.concat(t.extra) : t.videos);
 function contentRange(tabs) {
   const days = tabs.flatMap((t) => t.videos.map((v) => v.date)).filter(isDay).sort();
-  const last = days.at(-1) || '';
+  let last = days.at(-1) || '';
   const months = [...new Set(days.map((d) => d.slice(0, 7)))];
   const period = state.period === 'month' ? 'month' : Number(state.period) || 30;
   const month = months.includes(state.contentMonth) ? state.contentMonth : months.at(-1) || '';
-  const out = { period, months, month, last, start: '', end: '', prevStart: '', prevEnd: '', label: '' };
+  const out = { period, months, month, last, start: '', end: '', label: '', text: '', by: null };
+  if (period === 1 || period === 7) {
+    out.by = {};
+    for (const t of tabs) if (!t.error) for (const v of allVids(t)) {
+      const c = t.country || '', g = out.by[c] = out.by[c] || { start: '', end: '' };
+      if (isDay(v.date) && v.date > g.end) g.end = v.date;
+    }
+    const list = Object.entries(out.by).filter(([, g]) => g.end);
+    for (const [, g] of list) g.start = addDays(g.end, -(period - 1));
+    if (!list.length) return out;
+    out.start = list.map(([, g]) => g.start).sort()[0]; out.end = out.last = list.map(([, g]) => g.end).sort().at(-1);
+    out.label = period === 1 ? '당일' : '최근 7일';
+    const span = out.span = (g) => (period === 1 ? md(g.end) : md(g.start) + ' ~ ' + md(g.end));
+    out.text = out.label + ' · ' + (new Set(list.map(([, g]) => g.end)).size === 1 ? span(list[0][1])
+      : ['US', 'UK', 'DE', ''].filter((c) => out.by[c] && out.by[c].end).map((c) => (c || '기타') + ' ' + span(out.by[c])).join(' · '));
+    return out;
+  }
   if (!last) return out;
   if (period === 'month') {
-    // 그 달 1일 ~ (말일과 최근 게시일 중 이른 날). 비교: 지난달 같은 날짜까지
+    // 그 달 1일 ~ (말일과 최근 게시일 중 이른 날)
     out.start = month + '-01';
     const monthEnd = month + '-' + pad2(daysInMonth(out.start));
     out.end = last < monthEnd ? last : monthEnd;
-    out.prevStart = shiftMonth(month, -1) + '-01';
-    out.prevEnd = out.prevStart.slice(0, 8) + pad2(Math.min(+out.end.slice(8, 10), daysInMonth(out.prevStart)));
     out.label = monthLabel(month);
-    return out;
+  } else {
+    out.start = addDays(last, -(period - 1)); out.end = last;
+    out.label = '최근 ' + period + '일';
   }
-  out.start = addDays(last, -(period - 1)); out.end = last;
-  out.prevStart = addDays(out.start, -period); out.prevEnd = addDays(out.start, -1);
-  out.label = period === 1 ? '당일 (최근 게시일)' : '최근 ' + period + '일';
+  out.text = out.label + ' · ' + out.start + ' ~ ' + out.end;
   return out;
 }
 const sortVideos = (rows, key) => rows.sort((a, b) => key === 'date'
   ? (b.date || '').localeCompare(a.date || '') || (b.gmv || 0) - (a.gmv || 0)
-  : (b[key] || 0) - (a[key] || 0) || (b.gmv || 0) - (a.gmv || 0));
+  : (b[key] || 0) - (a[key] || 0) || (b.gmv || 0) - (a.gmv || 0) || (b.views || 0) - (a.views || 0));
 // 서버에 묻는 중인 요청이 있으면 같이 씀 (미리 받아 두기와 탭 누르기가 겹쳐도 한 번만)
 function fetchContent(fresh) {
   if (!fresh && state.contentLoad) return state.contentLoad;
@@ -2345,14 +2436,53 @@ function fetchContent(fresh) {
   return p;
 }
 // 시트를 읽는 사이에 저장한(또는 저장 중인) 영상 메모는, 늦게 도착한 데이터의 옛 글로 되돌아가지 않게 다시 덮음
+function keepMemo(v, t0) {
+  const u = normUrl(v.url), saving = (state.vnoteSaving || {})[u], done = (state.vnoteDone || {})[u];
+  if (saving) { saving.old = v.memo || ''; v.memo = saving.text; }
+  else if (done && done.at >= t0) v.memo = done.memo;
+}
 function keepMemos(d, t0) {
-  const saving = state.vnoteSaving || {}, done = state.vnoteDone || {};
-  for (const t of d.tabs || []) for (const v of t.videos) {
-    const u = normUrl(v.url);
-    if (saving[u]) { saving[u].old = v.memo || ''; v.memo = saving[u].text; }
-    else if (done[u] && done[u].at >= t0) v.memo = done[u].memo;
-  }
+  for (const t of d.tabs || []) for (const v of t.videos) keepMemo(v, t0);
   return d;
+}
+// 콘텐츠 데이터를 새로 받으면: 이미 받아 둔 최근 영상을 붙이고, 최근 영상도 뒤에서 다시 받음
+function setContent(d) {
+  state.content = d; state.contentErr = null;
+  if (state.recent) applyRecent();
+  loadRecent();
+}
+// 당일·7일용 최근 영상(수천 개)은 화면이 뜬 뒤 따로 받음. 탭마다 t.extra 로 붙임
+function applyRecent() {
+  for (const t of (state.content && state.content.tabs) || []) {
+    const rows = state.recent.tabs[t.sheetId + '|' + t.gid] || [], at = new Map(t.videos.map((v) => [v.url, v]));
+    t.extra = [];
+    for (const [k, date, views, gmv, sold, memo] of rows) {
+      const i = k.lastIndexOf('/'), creator = k.slice(0, i), url = 'https://www.tiktok.com/@' + creator + '/video/' + k.slice(i + 1), same = at.get(url);
+      if (same && isDay(same.date) && same.date > '2000') continue;
+      const v = { pid: t.pid, date, views, gmv, sold, url, creator, memo: memo || '' };
+      keepMemo(v, state.recent.t0);
+      t.extra.push(v);
+    }
+  }
+}
+function loadRecent() {
+  if (state.recentBusy) { state.recentAgain = true; return; }
+  state.recentBusy = true; state.recentAgain = false;
+  const t0 = Date.now();
+  call('getContentRecent')
+    .then((r) => {
+      const same = state.recent && JSON.stringify(state.recent.tabs) === JSON.stringify(r.tabs);
+      state.recentErr = null;
+      state.recent = { tabs: r.tabs || {}, t0 };
+      applyRecent();
+      return same;
+    })
+    .catch((x) => { state.recentErr = errText(x); return false; })
+    .then((same) => {
+      state.recentBusy = false;
+      if (state.view === 'content' && state.content && !same && (shortPeriod() || state.contentPage || state.contentTab)) drawContent();
+      if (state.recentAgain) loadRecent();
+    });
 }
 // 서버가 캐시에서 빠르게 준 데이터가 2분 넘었으면, 화면은 먼저 보여 주고 뒤에서 시트를 새로 읽어 바뀐 것이 있으면 바꿈
 function freshenContent(d) {
@@ -2362,7 +2492,7 @@ function freshenContent(d) {
     .then((n) => {
       if (!state.content || (n.readAt || 0) < (state.content.readAt || 0)) return;
       const same = JSON.stringify(n.tabs) === JSON.stringify(state.content.tabs);
-      state.content = n;
+      setContent(n);
       if (!same && state.view === 'content') drawContent();
       else if (state.view === 'content') { const sub = document.querySelector('#view .page-sub'); if (sub) sub.textContent = sub.textContent.replace(/불러온 시각 .*$/, '불러온 시각 ' + n.generatedAt); }
     })
@@ -2372,7 +2502,7 @@ function freshenContent(d) {
 // 첫 화면(매출)이 뜬 뒤 콘텐츠 데이터를 미리 받아 둠 → 콘텐츠 탭을 누르면 바로 보임
 function prefetchContent() {
   if (state.content || state.contentBusy) return;
-  fetchContent(false).then((d) => { if (!state.content) { state.content = d; state.contentErr = null; } freshenContent(d); }).catch(() => { /* 탭을 누를 때 다시 */ });
+  fetchContent(false).then((d) => { if (!state.content) setContent(d); freshenContent(d); }).catch(() => { /* 탭을 누를 때 다시 */ });
   if (!state.cnotes) loadContentNotes();
 }
 function renderContent(fresh) {
@@ -2382,7 +2512,7 @@ function renderContent(fresh) {
   state.contentBusy = true;
   if (state.content) drawContent();
   fetchContent(fresh)
-    .then((d) => { state.content = d; state.contentErr = null; freshenContent(d); })
+    .then((d) => { setContent(d); freshenContent(d); })
     .catch((x) => { state.contentErr = errText(x); })
     .finally(() => { state.contentBusy = false; if (state.view === 'content') drawContent(); });
 }
@@ -2420,8 +2550,8 @@ function vidCard(r, rank, key, opt = {}) {
       opt.product ? el('div', { class: 'vprod' }, r.tab.country ? el('span', { class: 'chip', text: r.tab.country }) : null, el('span', { text: prodName(r.tab) })) : null,
       el('div', { class: 'vby' }, el('span', { class: 'who', text: who }), el('span', { class: 'day' + (key === 'date' ? ' on' : ''), text: day })),
       el('div', { class: 'vstats' }, stat('gmv', 'GMV'), stat('views', '조회'), stat('sold', '판매')),
-      opt.favBy ? favByLine(opt.favBy) : null));
-  return el('div', { class: 'vwrap' }, card, videoNote(r, who + ' · ' + day), favBtn(r.url, favInfo(r), prodName(r.tab) + ' · ' + who + ' · ' + day));
+      opt.by || null));
+  return el('div', { class: 'vwrap' }, card, videoNote(r, who + ' · ' + day), cardFoot(r.url, favInfo(r), prodName(r.tab) + ' · ' + who + ' · ' + day, noteAdd(r, who + ' · ' + day)));
 }
 // 영상 카드 밑 메모: 콘텐츠 시트의 그 영상 '특이사항' 칸에 저장 (시트에서도 보이고, 수집 PC가 다시 써도 남음)
 // 바로 쓰기 · 고치기 · 지우기. 한 번에 카드 하나만 고침 (state.vnoteEdit)
@@ -2433,17 +2563,47 @@ function vnoteWho(r) {
   return hit.sort((a, b) => String(b.when || b.at).localeCompare(String(a.when || a.at)))[0] || null;
 }
 const vnoteBy = (w) => (w && w.by ? el('div', { class: 'vnote-by', text: [byName(w.by), (w.when || w.at) && when(w.when || w.at)].filter(Boolean).join(' · ') }) : null);
+// 메모 속 **글자** 는 굵게 (시트에는 별표가 붙은 채로 저장됨)
+function richText(text) {
+  return String(text || '').split(/(\*\*[^*]+\*\*)/).filter(Boolean).map((x) => (/^\*\*[^*]+\*\*$/.test(x) ? el('b', { text: x.slice(2, -2) }) : document.createTextNode(x)));
+}
+// 고른 글자를 굵게 ↔ 보통으로. 고른 것이 없으면 ** ** 를 넣고 그 사이에 커서를 둠
+function toggleBold(ta) {
+  let s = ta.selectionStart, e = ta.selectionEnd;
+  const v = ta.value;
+  while (s < e && /\s/.test(v[s])) s++;
+  while (e > s && /\s/.test(v[e - 1])) e--;
+  const sel = v.slice(s, e);
+  if (v.slice(s - 2, s) === '**' && v.slice(e, e + 2) === '**') { ta.setRangeText(sel, s - 2, e + 2, 'select'); }
+  else if (sel.includes('**')) ta.setRangeText(sel.replace(/\*\*/g, ''), s, e, 'select');
+  else {
+    if (v.length + 4 > ta.maxLength) return false;
+    ta.setRangeText('**' + sel + '**', s, e, 'end');
+    ta.setSelectionRange(s + 2, s + 2 + sel.length);
+  }
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  ta.focus();
+  return true;
+}
+const noteId = (r) => ((r.url.match(/\/video\/(\d+)/) || [])[1]) || String(r.url).replace(/[^\w]/g, '').slice(-40);   // 버튼·입력칸 id용
+// 「+ 메모」: 메모가 없는 영상 카드의 아래 줄 왼쪽
+function noteAdd(r, label) {
+  const ed = state.vnoteEdit && state.vnoteEdit.url === r.url, saving = state.vnoteSaving && state.vnoteSaving[normUrl(r.url)];
+  if (r.memo || ed || saving || !(r.tab && r.tab.sheetId)) return null;
+  const vid = noteId(r);
+  return el('button', { class: 'vnote-add', type: 'button', id: 'vn-add-' + vid, 'aria-label': label + ' 메모 쓰기',
+    onclick: () => { state.vnoteEdit = { url: r.url, text: '' }; state.memoFocus = 'vn-ta-' + vid; drawContent(); } }, '+ 메모');
+}
 function videoNote(r, label) {
-  const vid = ((r.url.match(/\/video\/(\d+)/) || [])[1]) || String(r.url).replace(/[^\w]/g, '').slice(-40);   // 버튼·입력칸 id용
+  const vid = noteId(r);
   const canEdit = Boolean(r.tab && r.tab.sheetId);
   const ed = state.vnoteEdit && state.vnoteEdit.url === r.url ? state.vnoteEdit : null;
   const saving = state.vnoteSaving && state.vnoteSaving[normUrl(r.url)];
-  if (!ed && saving) return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' }, el('p', { class: 'vnote-text', text: r.memo || '메모 지우는 중…' }), el('span', { class: 'meta', role: 'status', text: r.memo ? '저장 중…' : '' })), r.memo ? vnoteBy({ by: state.cnotes && state.cnotes.me }) : null);
+  if (!ed && saving) return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' }, el('p', { class: 'vnote-text' }, r.memo ? richText(r.memo) : '메모 지우는 중…'), el('span', { class: 'meta', role: 'status', text: r.memo ? '저장 중…' : '' })), r.memo ? vnoteBy({ by: state.cnotes && state.cnotes.me }) : null);
   if (!ed) {
-    if (!r.memo) return canEdit ? el('div', { class: 'vnote' }, el('button', { class: 'vnote-add', type: 'button', id: 'vn-add-' + vid, 'aria-label': label + ' 메모 쓰기',
-      onclick: () => { state.vnoteEdit = { url: r.url, text: '' }; state.memoFocus = 'vn-ta-' + vid; drawContent(); } }, '+ 메모')) : null;
+    if (!r.memo) return null;   // 메모가 없으면 카드 아래 줄의 「+ 메모」만
     return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' },
-      el('p', { class: 'vnote-text', text: r.memo }),
+      el('p', { class: 'vnote-text' }, richText(r.memo)),
       canEdit ? el('button', { class: 'ghost icon', type: 'button', id: 'vn-edit-' + vid, title: '메모 고치기', 'aria-label': label + ' 메모 고치기',
         onclick: () => { state.vnoteEdit = { url: r.url, text: r.memo }; state.memoFocus = 'vn-ta-' + vid; drawContent(); } }, svgIcon(PENCIL)) : null), vnoteBy(vnoteWho(r)));
   }
@@ -2456,7 +2616,7 @@ function videoNote(r, label) {
   const send = (text) => {
     const u = normUrl(r.url), old = r.memo || '', clean = String(text).replace(/[\t\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
     // 같은 영상이 여러 탭에 있어도 화면의 모든 줄을 같은 글로
-    const setAll = (val) => { for (const t of (state.content && state.content.tabs) || []) for (const v of t.videos) if (normUrl(v.url) === u) v.memo = val; };
+    const setAll = (val) => { for (const t of (state.content && state.content.tabs) || []) for (const v of allVids(t)) if (normUrl(v.url) === u) v.memo = val; };
     state.vnoteSaving = state.vnoteSaving || {};
     state.vnoteSaving[u] = { text: clean, old };
     setAll(clean);
@@ -2496,25 +2656,60 @@ function videoNote(r, label) {
   btns.push(save, cancelB); if (del) btns.push(del);
   ta.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); save.click(); }
+    else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyB') { e.preventDefault(); bold(); }
     else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
   });
-  return el('div', { class: 'vnote' }, ta, el('div', { class: 'vnote-acts' }, del, cancelB, save), err);
+  const bold = () => { if (!toggleBold(ta)) err.textContent = '글자 수(300자)가 꽉 차서 굵게 표시할 수 없습니다.'; };
+  const boldB = el('button', { class: 'bold-btn', type: 'button', title: '굵게 (Ctrl+B)', 'aria-label': '고른 글자 굵게', onmousedown: (e) => e.preventDefault(), onclick: bold }, el('b', { text: 'B' }));
+  return el('div', { class: 'vnote' }, el('div', { class: 'vnote-bar' }, boldB, el('span', { class: 'meta', text: '글자를 고르고 B를 누르면 굵게' })), ta, el('div', { class: 'vnote-acts' }, del, cancelB, save), err);
 }
-// 베스트 영상 한 줄에 들어갈 카드 수 (화면 너비에 맞춤)
+// 베스트 영상 한 줄에 들어갈 카드 수 (화면 너비에 맞춤). 휴대폰은 손으로 넘기는 줄이라 모두
+const phone = () => window.matchMedia('(max-width: 720px)').matches;
 function bestPerPage() {
-  // 카드 최소 160px + 사이 12px (CSS .btrack 과 같은 값). 화살표는 제목 줄에 있어 너비를 차지하지 않음
-  const w = (document.getElementById('view') || document.body).clientWidth;
-  return Math.max(1, Math.min(7, Math.floor((w + 12) / (160 + 12))));
+  if (phone()) return BEST_MAX;
+  // 카드 최소 너비 + 사이 12px. 화살표는 제목 줄에 있어 너비를 차지하지 않음
+  const w = (document.getElementById('view') || document.body).clientWidth, min = w >= 1000 ? 190 : 160;
+  return Math.max(1, Math.min(12, Math.floor((w + 12) / (min + 12))));
 }
-window.addEventListener('resize', () => {
+// 본문 너비가 바뀌면(창 크기 · 채팅 열고 닫기) 베스트 영상 수를 다시 맞춤
+function fitBest() {
   clearTimeout(state.bestResize);
-  state.bestResize = setTimeout(() => { if (state.view === 'content' && !state.contentTab && state.bestPer !== bestPerPage()) drawContent(); }, 150);
-});
+  state.bestResize = setTimeout(() => { if (state.view === 'content' && !state.contentTab && !state.contentPage && state.bestPer !== bestPerPage()) drawContent(); }, 120);
+}
+window.addEventListener('resize', fitBest);
+// 영상이 수백~수천 개인 목록: 처음 60개만 그리고, 아래로 내리면 이어서 그림
+const GAL_STEP = 60;
+function gallery(key, rows, make) {
+  if (state.galKey !== key) { state.galKey = key; state.galN = GAL_STEP; }
+  if (state.galObs) { state.galObs.disconnect(); state.galObs = null; }
+  const grid = el('div', { class: 'vgrid' });
+  const btn = el('button', { class: 'ghost', type: 'button' });
+  const foot = el('div', { class: 'gal-more' }, btn);
+  let n = 0;
+  const fill = (to) => {
+    grid.append(...rows.slice(n, to).map((r, i) => make(r, n + i)));
+    n = Math.min(to, rows.length); state.galN = Math.max(n, GAL_STEP);
+    btn.textContent = '더 보기 (' + fmtInt.format(n) + ' / ' + fmtInt.format(rows.length) + ')';
+    foot.hidden = n >= rows.length;
+  };
+  fill(state.galN);
+  const more = () => { if (n < rows.length) { fill(n + GAL_STEP); loadThumbs(rows.slice(0, n)); } };
+  btn.addEventListener('click', more);
+  if (window.IntersectionObserver && !foot.hidden) {
+    state.galObs = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) more(); }, { rootMargin: '700px 0px' });
+    state.galObs.observe(foot);
+  }
+  return { nodes: [grid, foot], shown: rows.slice(0, n) };
+}
 
-// ===== 콘텐츠 즐겨찾기 · 메모 채팅 =====
-// 회사 계정이면 누구나 넣고 빼고 쓰고 고치고 지움. 팀이 함께 봄 (대시보드 시트의 숨긴 탭 「콘텐츠즐겨찾기」·「콘텐츠메모」)
+// ===== 콘텐츠 즐겨찾기 · 피드백 완료 · 채팅 =====
+// 회사 계정이면 누구나 넣고 빼고 쓰고 고치고 지움. 팀이 함께 봄 (대시보드 시트의 숨긴 탭 「콘텐츠즐겨찾기」·「피드백완료」·「콘텐츠메모」)
 const STAR = ['M12 2.8l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.36l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93z'];
 const normUrl = (u) => String(u || '').trim().split('?')[0];
+const CHECK = ['M20 6 9 17l-5-5'];
+const doneOf = (url) => (state.doneIdx && state.doneIdx.get(normUrl(url))) || null;
+const favCats = () => (state.cnotes && state.cnotes.cats) || [];
+const catOf = (f) => (f && favCats().find((c) => c.id === f.cat)) || null;
 const favIndex = () => new Map(((state.cnotes && state.cnotes.favs) || []).map((f) => [normUrl(f.url), f]));
 const favOf = (url) => (state.favIdx && state.favIdx.get(normUrl(url))) || null;
 const isFav = (url) => Boolean(favOf(url));
@@ -2522,11 +2717,12 @@ const favInfo = (r) => ({ pid: (r.tab && r.tab.pid) || r.pid || '', tab: r.tab ?
 const scopeOf = (t) => 'p:' + (t.pid || t.key);
 const byName = (e) => String(e || '').split('@')[0];
 function openContentTab(key, favOnly) {
-  state.contentPage = ''; state.contentTab = key; state.contentFavOnly = favOnly; state.favUndo = null; state.favErr = null; state.vnoteEdit = null;
+  state.contentPage = ''; state.contentTab = key; state.contentFavOnly = favOnly; state.markUndo = null; state.favErr = null; state.vnoteEdit = null;
   drawContent(); window.scrollTo({ top: 0 });
 }
-function goFavPage() {
-  state.contentPage = 'fav'; state.contentTab = ''; state.favUndo = null; state.favErr = null; state.vnoteEdit = null;
+// 즐겨찾기('fav') · 피드백 완료('done') · 당일·7일 전체 영상('all') 페이지
+function goContentPage(page) {
+  state.contentPage = page; state.contentTab = ''; state.markUndo = null; state.favErr = null; state.vnoteEdit = null;
   drawContent(); window.scrollTo({ top: 0 });
 }
 function loadContentNotes() {
@@ -2537,57 +2733,109 @@ function loadContentNotes() {
     .catch((x) => { state.cnotesErr = errText(x); })
     .finally(() => { state.cnotesBusy = false; if (state.view === 'content' && state.content) drawContent(); else if (chatHere()) syncChat(); });
 }
-function favBtn(url, info, label) {
-  if (!state.cnotes || !videoIdOf(url)) return null;
-  const on = isFav(url);
-  return el('button', { class: 'fav-btn' + (on ? ' on' : ''), type: 'button', id: 'fav-' + videoIdOf(url), 'aria-pressed': String(on),
-    'aria-label': '즐겨찾기 · ' + label, title: on ? '즐겨찾기에서 빼기' : '즐겨찾기에 넣기',
-    onclick: (e) => { e.preventDefault(); e.stopPropagation(); toggleFav(url, info, !on); } }, svgIcon(STAR));
+// 영상 카드 맨 아래 줄: 왼쪽 「+ 메모」, 오른쪽 피드백 완료 ✓ · 즐겨찾기 ★
+function cardFoot(url, info, label, left) {
+  if (!state.cnotes || !videoIdOf(url)) return left ? el('div', { class: 'vfoot' }, left) : null;
+  const id = videoIdOf(url), f = favOf(url), d = doneOf(url), c = catOf(f);
+  const doneB = el('button', { class: 'mark-btn done' + (d ? ' on' : ''), type: 'button', id: 'done-' + id, 'aria-pressed': String(Boolean(d)), 'aria-label': '피드백 완료 · ' + label,
+    title: d ? '피드백 완료: ' + [byName(d.by), d.at && when(d.at)].filter(Boolean).join(' · ') + ' — 누르면 취소' : '피드백 완료로 표시',
+    onclick: () => setMark('done', url, info, !d) }, svgIcon(CHECK));
+  const favB = el('button', { class: 'mark-btn fav' + (f ? ' on' : ''), type: 'button', id: 'fav-' + id, 'aria-haspopup': 'menu', 'aria-pressed': String(Boolean(f)),
+    'aria-label': '즐겨찾기' + (f ? ' (' + (c ? c.name : '카테고리 없음') + ')' : '') + ' · ' + label, title: f ? '즐겨찾기: ' + (c ? c.name : '카테고리 없음') : '즐겨찾기 카테고리 고르기',
+    onclick: (e) => favMenu(e.currentTarget, url, info) }, svgIcon(STAR));
+  return el('div', { class: 'vfoot' }, left, el('div', { class: 'marks' }, c ? el('span', { class: 'cat-chip', text: c.name, title: '즐겨찾기 · ' + c.name }) : null, doneB, favB));
 }
-const favByLine = (f) => el('div', { class: 'vfav', text: '★ ' + [byName(f.by), f.at && when(f.at)].filter(Boolean).join(' · ') + ' 추가' });
-// 즐겨찾기했지만 지금 콘텐츠 시트에 없는 영상 (기준 미달로 빠짐 등): 링크만
-function goneCard(f) {
+// ★ 누르면: 카테고리 목록에서 고름 (이미 즐겨찾기면 옮기기 · 빼기)
+function favMenu(btn, url, info) {
+  const f = favOf(url), cur = f ? (catOf(f) || { id: '' }).id : null, b = btn.getBoundingClientRect(), back = btn.id;
+  const pick = (cat) => { state.memoFocus = back; setMark('fav', url, info, true, cat); };
+  openMenu([
+    { head: f ? '카테고리 바꾸기' : '즐겨찾기에 넣기' },
+    ...favCats().map((c) => ({ text: c.name, checked: cur === c.id, run: () => pick({ cat: c.id }) })),
+    { text: '카테고리 없음', checked: cur === '', run: () => pick({ cat: '' }) },
+    { sep: true },
+    { input: '새 카테고리 이름', button: '추가', run: (name) => pick({ newCat: name }) },
+    f ? { sep: true } : null,
+    f ? { text: '즐겨찾기에서 빼기', danger: true, run: () => { state.memoFocus = back; setMark('fav', url, info, false); } } : null,
+  ].filter(Boolean), b.right, b.bottom + 6, btn, { right: true, above: b.top - 6 });
+}
+// 카테고리 만들기 · 이름 바꾸기 · 지우기
+function catCall(fn, arg, after) {
+  state.favErr = null;
+  return call(fn, arg).then((n) => { setNotes(n); if (after) after(n); })
+    .catch((x) => { state.favErr = '카테고리를 저장하지 못했습니다: ' + errText(x); })
+    .finally(() => { if (state.view === 'content') drawContent(); });
+}
+function newCatMenu(btn) {
+  const b = btn.getBoundingClientRect();
+  openMenu([{ head: '새 카테고리' }, { input: '예: 후기 영상', button: '추가', run: (name) => catCall('saveFavCategory', { name }, (n) => { const c = n.cats.find((x) => x.name.toLowerCase() === name.toLowerCase()); if (c) state.favCat = c.id; }) }],
+    b.left, b.bottom + 6, btn, { above: b.top - 6 });
+}
+function catMenu(btn, c, n) {
+  const b = btn.getBoundingClientRect();
+  openMenu([{ head: '「' + c.name + '」 카테고리' }, { input: '새 이름', value: c.name, button: '이름 변경', run: (name) => { if (name !== c.name) catCall('saveFavCategory', { id: c.id, name }); } }, { sep: true },
+    { text: '카테고리 삭제', danger: true, confirm: n ? '정말 삭제 (영상은 남음)' : '정말 삭제', run: () => catCall('deleteFavCategory', c.id, () => { if (state.favCat === c.id) state.favCat = 'all'; }) }],
+    b.right, b.bottom + 6, btn, { right: true, above: b.top - 6 });
+}
+const markLine = (kind, f) => el('div', { class: 'vfav', text: (kind === 'done' ? '✓ ' : '★ ') + [byName(f.by), f.at && when(f.at)].filter(Boolean).join(' · ') + (kind === 'done' ? ' 완료' : ' 추가') });
+// 표시해 두었지만 지금 콘텐츠 시트에 없는 영상 (기준 미달로 빠짐 등): 링크만
+function goneCard(kind, f) {
   const who = (normUrl(f.url).match(/tiktok\.com\/@([^\/?#]+)/) || [])[1];
   const card = el('a', { class: 'vcard gone', href: f.url, target: '_blank', rel: 'noopener', 'aria-label': (who ? '@' + who : '영상') + ' — 지금 콘텐츠 시트에 없는 영상, 새 창에서 열기' },
     el('div', { class: 'bimg' }),
     el('div', { class: 'vbody' },
+      f.tab ? el('div', { class: 'vprod' }, f.country ? el('span', { class: 'chip', text: f.country }) : null, el('span', { text: f.tab })) : null,
       el('div', { class: 'vby' }, el('span', { class: 'who', text: who ? '@' + who : '크리에이터 —' })),
       el('div', { class: 'meta', text: '지금 콘텐츠 시트에 없는 영상이라 숫자를 볼 수 없습니다' }),
-      favByLine(f)));
-  return el('div', { class: 'vwrap' }, card, favBtn(f.url, { pid: f.pid, tab: f.tab, country: f.country }, who ? '@' + who : '영상'));
+      markLine(kind, f)));
+  return el('div', { class: 'vwrap' }, card, cardFoot(f.url, { pid: f.pid, tab: f.tab, country: f.country }, who ? '@' + who : '영상', null));
 }
-// ★ 누르기: 화면은 바로 바꾸고, 저장이 실패하면 되돌림. 여러 번 빨리 눌러도 마지막 결과만 반영
-function toggleFav(url, info, on) {
+// 즐겨찾기 · 피드백 완료 켜고 끄기: 화면은 바로 바꾸고, 저장이 실패하면 되돌림. 여러 번 빨리 눌러도 마지막 결과만 반영
+const MARKS = { fav: { list: 'favs', fn: 'setContentFav', what: '즐겨찾기' }, done: { list: 'done', fn: 'setFeedbackDone', what: '피드백 완료' } };
+const marksKey = () => JSON.stringify([state.cnotes.favs.map((f) => normUrl(f.url) + '|' + (catOf(f) ? f.cat : '')).sort(), (state.cnotes.done || []).map((f) => normUrl(f.url)).sort(), favCats()]);
+function setMark(kind, url, info, on, cat) {
   if (!state.cnotes) return;
-  const u = normUrl(url);
-  const old = state.cnotes.favs.find((f) => normUrl(f.url) === u) || null;
-  state.cnotes.favs = state.cnotes.favs.filter((f) => normUrl(f.url) !== u);
-  if (on) state.cnotes.favs.push(old || { url: u, pid: info.pid || '', tab: info.tab || '', country: info.country || '', by: state.cnotes.me || '', at: new Date().toISOString() });
-  state.favUndo = !on && state.contentPage === 'fav' ? { url: u, info } : null;
+  const M = MARKS[kind], n = state.cnotes, u = normUrl(url);
+  const without = () => (n[M.list] || []).filter((f) => normUrl(f.url) !== u);
+  const old = (n[M.list] || []).find((f) => normUrl(f.url) === u) || null;
+  n[M.list] = without();
+  if (on) {
+    let id = cat && cat.cat != null ? cat.cat : old ? old.cat : '';
+    if (cat && cat.newCat) {
+      const same = favCats().find((c) => c.name.toLowerCase() === cat.newCat.toLowerCase());
+      id = same ? same.id : 'new:' + cat.newCat;
+      if (!same) n.cats = favCats().concat({ id, name: cat.newCat });
+    }
+    n[M.list].push(Object.assign({ url: u, pid: info.pid || '', tab: info.tab || '', country: info.country || '', by: n.me || '', at: new Date().toISOString() }, old || {}, kind === 'fav' ? { cat: id } : {}));
+  }
+  state.markUndo = !on && state.contentPage === kind ? { kind, url: u, info, cat: old && old.cat ? { cat: old.cat } : undefined } : null;
   state.favErr = null;
   state.favPending = (state.favPending || 0) + 1;
   drawContent();
-  call('setContentFav', u, on, info)
-    .then((n) => {
+  call(M.fn, u, on, Object.assign({}, info, cat || {}))
+    .then((res) => {
       state.favPending--;
       if (state.favPending) return;
-      const same = JSON.stringify(n.favs.map((f) => f.url).sort()) === JSON.stringify(state.cnotes.favs.map((f) => normUrl(f.url)).sort());
-      setNotes(n);
-      if (!same && state.view === 'content') drawContent();
+      const was = marksKey();
+      setNotes(res);
+      if (marksKey() !== was && state.view === 'content') drawContent();
     })
     .catch((x) => {
       state.favPending--;
-      state.cnotes.favs = state.cnotes.favs.filter((f) => normUrl(f.url) !== u);
-      if (!on && old) state.cnotes.favs.push(old);
-      state.favUndo = null;
-      state.favErr = '즐겨찾기를 저장하지 못했습니다: ' + errText(x);
+      const c = state.cnotes;
+      c[M.list] = (c[M.list] || []).filter((f) => normUrl(f.url) !== u);
+      if (old) c[M.list].push(old);
+      c.cats = favCats().filter((y) => !String(y.id).startsWith('new:'));
+      state.markUndo = null;
+      state.favErr = M.what + (kind === 'done' ? ' 표시를' : '를') + ' 저장하지 못했습니다: ' + errText(x);
       if (state.view === 'content') drawContent();
     });
 }
-// 메모 채팅: 매출·콘텐츠 화면(첫 화면·제품 상세·즐겨찾기) 오른쪽 위 「메모」로 여는 창. 팀 모두가 보는 대화 한 개.
+// 채팅: 매출·콘텐츠 화면 왼쪽 빈 공간에 떠 있는 채팅 아이콘으로 여는 창. 팀 모두가 보는 대화 한 개.
+// 넓은 화면(1360px~)에서는 왼쪽에 자리를 잡고 본문이 옆으로 비켜서 숫자를 가리지 않음. 휴대폰은 아래에서 올라옴.
 // 예전 제품별 메모('p:PID')도 같은 대화에 제품 이름표를 달아 보여 줌. 새 글은 'all'.
 // 창은 #view 밖(body)에 한 번만 만들어, 화면을 다시 그려도 쓰던 글·스크롤이 그대로 남음.
-const CHAT_ICON = ['M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 20.5l1.6-4.8A8.4 8.4 0 1 1 21 11.5Z'];
+const CHAT_IMG = 'data:image/webp;base64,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';
 const SEND_ICON = ['M12 19V5', 'M5 12l7-7 7 7'];
 const X_ICON = ['M18 6 6 18', 'M6 6l12 12'];
 const chat = { open: false, sel: '', edit: null, draft: '', tick: 0, el: null, shown: false, stick: true, ops: [], seq: 0, base: null, baseNotice: null, noticeOpen: false };
@@ -2605,6 +2853,8 @@ function chatRebuild() {
   state.cnotes.notice = notice && ms.some((m) => m.id === notice.id) ? notice : null;
 }
 function setNotes(nn) {
+  // 즐겨찾기·피드백 완료를 저장하는 중이면 그 목록은 화면 것을 지킴
+  if (state.favPending && state.cnotes) nn = Object.assign({}, nn, { favs: state.cnotes.favs, done: state.cnotes.done, cats: state.cnotes.cats });
   chat.base = nn.memos; chat.baseNotice = nn.notice || null;
   state.cnotes = nn;
   chatRebuild();
@@ -2659,41 +2909,54 @@ function chatNotice(id, on) {
     fail: (x) => chatErr((on ? '공지로 올리지 못했습니다: ' : '공지를 내리지 못했습니다: ') + errText(x)) });
 }
 // 오른쪽 클릭(또는 ⋯ 버튼) 메뉴. items: [{ text, danger, confirm, run }]
-function openMenu(items, x, y, opener) {
+// { head } 제목 · { sep } 줄 · { text, checked } 고르는 항목 · { input, button, value } 글을 적는 칸. opt.right = x 가 메뉴 오른쪽 끝, opt.above = 아래 자리가 없을 때의 아래쪽 끝
+function openMenu(items, x, y, opener, opt = {}) {
   closeMenu();
   const menu = el('div', { class: 'cmenu', role: 'menu', id: 'chat-menu' }, items.map((it) => {
-    const b = el('button', { type: 'button', role: 'menuitem', class: it.danger ? 'danger' : '', text: it.text });
+    if (it.head) return el('div', { class: 'mhead', role: 'presentation', text: it.head });
+    if (it.sep) return el('div', { class: 'msep', role: 'separator' });
+    if (it.input) {
+      const inp = el('input', { type: 'text', maxlength: '20', placeholder: it.input, 'aria-label': it.input });
+      inp.value = it.value || '';
+      const go = () => { const v = inp.value.replace(/\s+/g, ' ').trim(); if (!v) { inp.focus(); return; } closeMenu(); it.run(v); };
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); go(); } });
+      return el('div', { class: 'minput', role: 'presentation' }, inp, el('button', { type: 'button', class: 'primary sm', text: it.button, onclick: go }));
+    }
+    const pickable = it.checked !== undefined;
+    const b = el('button', { type: 'button', role: pickable ? 'menuitemradio' : 'menuitem', 'aria-checked': pickable ? String(Boolean(it.checked)) : null, class: (it.danger ? 'danger' : '') + (pickable ? ' pick' : '') },
+      pickable ? svgIcon(CHECK) : null, el('span', { text: it.text }));
     b.addEventListener('click', () => {
-      if (it.confirm && !b.classList.contains('confirm')) { b.classList.add('confirm'); b.textContent = it.confirm; return; }
+      if (it.confirm && !b.classList.contains('confirm')) { b.classList.add('confirm'); b.lastChild.textContent = it.confirm; return; }
       closeMenu(); it.run();
     });
     return b;
   }));
   document.body.append(menu);
   const place = () => {
-    const w = menu.offsetWidth, h = menu.offsetHeight;
-    menu.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px';
-    menu.style.top = Math.max(8, y + h + 8 > innerHeight ? Math.min(y, innerHeight) - h - 8 : y) + 'px';
+    const w = menu.offsetWidth, h = menu.offsetHeight, left = opt.right ? x - w : x;
+    menu.style.left = Math.max(8, Math.min(left, innerWidth - w - 8)) + 'px';
+    menu.style.top = Math.max(8, y + h + 8 > innerHeight ? Math.min(opt.above !== undefined ? opt.above : y - 8, innerHeight - 8) - h : y) + 'px';
   };
   place();
   chat.menu = { el: menu, opener, place };
-  const btns = [...menu.children];
+  const btns = [...menu.querySelectorAll('button, input')];
   menu.addEventListener('keydown', (e) => {
     const i = btns.indexOf(document.activeElement);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); btns[(i + (e.key === 'ArrowDown' ? 1 : btns.length - 1)) % btns.length].focus(); }
-    else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
+    else if (e.key === 'Escape' || (e.key === 'Tab' && !menu.querySelector('input'))) { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
   });
-  menu.addEventListener('contextmenu', (e) => e.preventDefault());
-  btns[0].focus({ preventScroll: true });
+  menu.addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+  (btns.find((b) => b.getAttribute('aria-checked') === 'true') || btns[0]).focus({ preventScroll: true });
 }
 function closeMenu(refocus) {
   const m = chat.menu;
   if (!m) return;
   chat.menu = null;
   m.el.remove();
-  if (refocus) { if (m.opener && m.opener.isConnected) m.opener.focus({ preventScroll: true }); else if (chat.ta) chat.ta.focus({ preventScroll: true }); }
+  if (refocus) { if (m.opener && m.opener.isConnected) m.opener.focus({ preventScroll: true }); else if (chat.ta && chat.open) chat.ta.focus({ preventScroll: true }); }
 }
 document.addEventListener('pointerdown', (e) => { if (chat.menu && !chat.menu.el.contains(e.target)) closeMenu(); }, true);
+for (const ev of ['wheel', 'touchmove']) document.addEventListener(ev, (e) => { if (chat.menu && !chat.menu.el.contains(e.target)) closeMenu(); }, { passive: true });   // 화면을 넘기면 메뉴 닫기
 window.addEventListener('blur', () => closeMenu());
 window.addEventListener('resize', () => { if (chat.menu) chat.menu.place(); });   // 휴대폰 키보드가 내려가도 메뉴는 남게
 function memoMenu(id, x, y, opener) {
@@ -2742,27 +3005,28 @@ function chatUnread() {
   if (seen === null) { markChatSeen(); return 0; }   // 처음 온 사람: 지난 글은 읽은 것으로
   return n.memos.filter((m) => m.by !== n.me && String(m.at) > seen).length;
 }
-function chatBtn() {
-  const k = chat.open ? 0 : chatUnread();
-  return el('button', { class: 'ghost chat-btn', id: 'chat-btn', type: 'button', 'aria-expanded': String(chat.open), 'aria-controls': 'memo-chat',
-    'aria-label': '메모 ' + (chat.open ? '닫기' : '열기') + (k ? ' · 새 글 ' + k + '개' : ''), onclick: () => setChatOpen(!chat.open) },
-    svgIcon(CHAT_ICON), el('span', { text: '메모' }), k ? el('span', { class: 'badge', 'aria-hidden': 'true', text: k > 99 ? '99+' : String(k) }) : null);
-}
+// 떠 있는 채팅 아이콘 (한 번만 만들고 새 글 수만 바꿈)
 function syncChatBtn() {
-  const old = document.getElementById('chat-btn');
-  if (!old) return;
-  const f = document.activeElement === old;
-  const b = chatBtn();
-  old.replaceWith(b);
-  if (f) b.focus({ preventScroll: true });
+  let b = document.getElementById('chat-btn');
+  if (!b) {
+    b = el('button', { class: 'chat-fab', id: 'chat-btn', type: 'button', 'aria-controls': 'memo-chat', title: '채팅', onclick: () => setChatOpen(true) },
+      el('img', { src: CHAT_IMG, alt: '', width: '56', height: '56' }), el('span', { class: 'badge', 'aria-hidden': 'true', hidden: true }));
+    document.body.append(b);
+  }
+  const k = chat.open ? 0 : chatUnread();
+  b.hidden = !chatHere() || chat.open;
+  b.setAttribute('aria-expanded', String(chat.open));
+  b.setAttribute('aria-label', '채팅 열기' + (k ? ' · 새 글 ' + k + '개' : ''));
+  b.lastChild.hidden = !k;
+  b.lastChild.textContent = k > 99 ? '99+' : String(k);
 }
 function chatPanel() {
   if (chat.el) return chat.el;
-  const list = el('ol', { class: 'chat-list', 'aria-label': '메모 대화' });
-  const ta = el('textarea', { id: 'chat-input', rows: '1', maxlength: '2000', placeholder: '메시지 입력', 'aria-label': '메모 쓰기 (Enter 보내기 · Shift+Enter 줄바꿈)' });
+  const list = el('ol', { class: 'chat-list', 'aria-label': '채팅 대화' });
+  const ta = el('textarea', { id: 'chat-input', rows: '1', maxlength: '2000', placeholder: '메시지 입력', 'aria-label': '채팅 쓰기 (Enter 보내기 · Shift+Enter 줄바꿈)' });
   const send = el('button', { class: 'chat-send', type: 'submit', 'aria-label': '보내기', disabled: true }, svgIcon(SEND_ICON));
   const msg = el('div', { class: 'msg', 'aria-live': 'polite' });
-  const editBar = el('div', { class: 'chat-edit', hidden: true }, el('span', { text: '메모 수정 중 · Enter 저장' }),
+  const editBar = el('div', { class: 'chat-edit', hidden: true }, el('span', { text: '메시지 수정 중 · Enter 저장' }),
     el('button', { class: 'linkish', type: 'button', text: '취소', onclick: () => endChatEdit(true) }));
   const form = el('form', { class: 'chat-form' }, ta, send);
   const noticeBox = el('section', { class: 'chat-notice', 'aria-label': '공지', hidden: true });
@@ -2772,10 +3036,10 @@ function chatPanel() {
     e.preventDefault();
     openMenu([{ text: '공지 삭제', danger: true, run: () => { chatNotice(nt.id, false); chat.ta.focus(); } }], e.clientX, e.clientY, null);
   });
-  const panel = el('aside', { id: 'memo-chat', class: 'chat', 'aria-label': '메모', hidden: true },
+  const panel = el('aside', { id: 'memo-chat', class: 'chat', 'aria-label': '채팅', hidden: true },
     el('div', { class: 'chat-head' },
-      el('div', {}, el('h2', { text: '메모' }), el('span', { class: 'meta', text: '매출 · 콘텐츠 공통, 팀 모두가 함께 봅니다' })),
-      el('button', { class: 'chat-x', type: 'button', 'aria-label': '메모 닫기', onclick: () => setChatOpen(false) }, svgIcon(X_ICON))),
+      el('div', {}, el('h2', { text: '채팅' }), el('span', { class: 'meta', text: '팀 모두가 함께 봅니다' })),
+      el('button', { class: 'chat-x', type: 'button', 'aria-label': '채팅 닫기', onclick: () => setChatOpen(false) }, svgIcon(X_ICON))),
     noticeBox, list, msg, editBar, form);
   Object.assign(chat, { el: panel, noticeBox, list, ta, send, msg, editBar });
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 120) + 'px'; ta.style.overflowY = ta.scrollHeight > 118 ? 'auto' : 'hidden'; send.disabled = !ta.value.trim(); };
@@ -2808,7 +3072,6 @@ function chatPanel() {
   window.addEventListener('scroll', later, { passive: true });
   // 알림 줄이 생기거나 화면을 다시 그려 버튼 자리가 바뀌어도 따라감. 창 크기가 바뀌어도 최신 글을 보던 중이면 맨 아래 유지
   let lastH = 0;
-  for (const ev of ['wheel', 'touchmove']) list.addEventListener(ev, () => closeMenu(), { passive: true });   // 손으로 대화를 넘기면 메뉴 닫기
   list.addEventListener('scroll', () => {
     if (list.clientHeight !== lastH) { lastH = list.clientHeight; return; }   // 창 크기가 바뀌어 밀린 것은 읽던 자리로 치지 않음
     chat.stick = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
@@ -2820,15 +3083,15 @@ function chatPanel() {
   setInterval(pollChat, 30000);
   return panel;
 }
-// 넓은 화면: 「메모」 버튼 바로 아래 오른쪽에서 열리고, 내리면 위쪽 바 밑에 붙어 따라옴 (버튼들을 가리지 않게).
-// 휴대폰은 CSS가 아래에서 올라오는 창으로 바꿈
+// 넓은 화면(1360px~): 왼쪽에 세로로 길게 자리 잡고 본문이 비켜 줌. 그보다 좁으면 위쪽 바 밑에 겹쳐 뜸. 휴대폰은 CSS가 아래에서 올라오는 창으로 바꿈
+const CHAT_DOCK = '(min-width: 1360px)';
 function placeChat() {
-  if (!chat.el || chat.el.hidden) return;
+  const on = Boolean(chat.el && !chat.el.hidden), dock = on && window.matchMedia(CHAT_DOCK).matches;
+  if (document.body.classList.contains('chat-docked') !== dock) { document.body.classList.toggle('chat-docked', dock); fitBest(); }
+  if (!on) return;
   const top = document.querySelector('header.top');
-  const head = top && getComputedStyle(top).position === 'sticky' ? top.getBoundingClientRect().bottom : 0;
-  const btn = document.getElementById('chat-btn');
-  const under = btn ? btn.getBoundingClientRect().bottom : 0;
-  chat.el.style.setProperty('--chat-top', Math.round(Math.max(16, head + 12, under + 8)) + 'px');
+  const head = !dock && top && getComputedStyle(top).position === 'sticky' ? top.getBoundingClientRect().bottom : 4;
+  chat.el.style.setProperty('--chat-top', Math.round(Math.max(16, head + 12)) + 'px');
 }
 function setChatOpen(on) {
   chat.open = on;
@@ -2867,13 +3130,13 @@ function drawChat(toBottom) {
   const L = chat.list, n = state.cnotes;
   const atEnd = chat.stick, keepTop = L.scrollTop;
   if (!n) {
-    L.replaceChildren(el('li', { class: 'chat-empty', text: state.cnotesErr ? '메모를 불러오지 못했습니다: ' + state.cnotesErr : '메모를 불러오는 중…' }));
+    L.replaceChildren(el('li', { class: 'chat-empty', text: state.cnotesErr ? '채팅을 불러오지 못했습니다: ' + state.cnotesErr : '채팅을 불러오는 중…' }));
     return;
   }
   drawNotice();
   const ms = chatMemos();
   if (chat.edit && !ms.some((m) => m.id === chat.edit.id)) endChatEdit(false);   // 고치던 글을 누가 지움
-  if (!ms.length) { L.replaceChildren(el('li', { class: 'chat-empty', text: '아직 메모가 없습니다.\n아래에 적어 팀과 나눠 보세요.' })); return; }
+  if (!ms.length) { L.replaceChildren(el('li', { class: 'chat-empty', text: '아직 채팅이 없습니다.\n아래에 적어 팀과 나눠 보세요.' })); return; }
   const tabs = (state.content && state.content.tabs) || [];
   const tagOf = (scope) => {
     if (!scope || scope === 'all') return '';
@@ -2893,7 +3156,7 @@ function drawChat(toBottom) {
     const first = !same(ms[i - 1], m), last = !same(m, ms[i + 1]);
     const mine = m.by === n.me, tag = tagOf(m.scope);
     // ⋯: 오른쪽 클릭과 같은 메뉴 (휴대폰·키보드용)
-    const more = m.pending ? null : el('button', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': '이 메모 수정 · 삭제 · 공지', title: '수정 · 삭제 · 공지' }, svgIcon(DOTS_ICON));
+    const more = m.pending ? null : el('button', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': '이 메시지 수정 · 삭제 · 공지', title: '수정 · 삭제 · 공지' }, svgIcon(DOTS_ICON));
     if (more) more.addEventListener('click', () => { const r = more.getBoundingClientRect(); memoMenu(m.id, r.left, r.bottom + 4, more); });
     const acts = el('span', { class: 'acts' }, more);
     const bubble = el('div', { class: 'bubble' }, tag ? el('span', { class: 'ptag', text: tag }) : null, document.createTextNode(m.text));
@@ -2927,6 +3190,7 @@ function pollChat(now) {
   if (!chatHere() || document.hidden || chat.ops.length || state.cnotesBusy || !state.cnotes) return;
   if (now !== true && !chat.open && (++chat.tick % 4)) return;
   call('getContentNotes').then((nn) => {
+    if (state.cnotes && !state.favPending) Object.assign(state.cnotes, { favs: nn.favs, done: nn.done, cats: nn.cats });   // 다음에 그릴 때 보임
     if (state.cnotes && nn.vby) state.cnotes.vby = nn.vby;   // 다른 사람이 쓴 영상 메모의 이름 (다음에 그릴 때 보임)
     if (!state.cnotes || chat.ops.length || JSON.stringify([nn.memos, nn.notice || null]) === JSON.stringify([chat.base || state.cnotes.memos, chat.baseNotice])) return;
     chat.base = nn.memos; chat.baseNotice = nn.notice || null; chatRebuild();
@@ -2941,6 +3205,9 @@ function drawContent() {
   const act = document.activeElement;
   const keep = act && act.id && view.contains(act) ? { id: act.id, s: act.selectionStart, e: act.selectionEnd } : null;
   state.favIdx = favIndex();
+  state.doneIdx = new Map(((state.cnotes && state.cnotes.done) || []).map((f) => [normUrl(f.url), f]));
+  closeMenu();
+  syncPeriodSeg();
   drawContentBody();
   syncChat();
   const want = state.memoFocus ? { id: state.memoFocus, end: true } : keep;
@@ -2962,8 +3229,9 @@ function drawContentBody() {
   const okSheets = (d.sheets || [d.sheet]).filter((x) => x && !x.error);
   const tabs = d.tabs.map((t) => Object.assign({ key: t.name }, t)); // key: 시트가 여럿이면 '시트 › 탭'
   const cr = contentRange(tabs);
-  const inCur = (v) => isDay(v.date) && v.date >= cr.start && v.date <= cr.end;
-  const rowsOf = (list, pick) => list.flatMap((t) => t.videos.filter(pick).map((v) => Object.assign({ tab: t }, v)));
+  const inCur = (v, t) => { const g = cr.by ? cr.by[t.country || ''] : cr; return Boolean(g && g.start) && isDay(v.date) && v.date >= g.start && v.date <= g.end; };
+  const short = Boolean(cr.by);
+  const rowsOf = (list, pick, every = short) => list.flatMap((t) => (every ? allVids(t) : t.videos).filter((v) => pick(v, t)).map((v) => Object.assign({ tab: t }, v)));
   const total = tabs.reduce((n, t) => n + t.videos.length, 0);
   const selTab = tabs.find((t) => t.key === state.contentTab && !t.error) || null;
   const scope = selTab ? [selTab] : tabs.filter((t) => !t.error);
@@ -2980,7 +3248,11 @@ function drawContentBody() {
   };
   const mNav = cr.period === 'month' && cr.month ? el('div', { class: 'month-nav', role: 'group', 'aria-label': '달 선택' },
     mBtn(-1), el('span', { class: 'mlabel', 'aria-live': 'polite', text: monthLabel(cr.month) }), mBtn(1)) : null;
-  const periodText = cr.start ? cr.label + ' · ' + cr.start + ' ~ ' + cr.end : '게시일이 있는 영상이 없습니다';
+  const periodText = cr.start ? cr.text : '게시일이 있는 영상이 없습니다';
+  // 당일·7일: 전체 영상을 받는 중이거나 아직 수집되지 않았으면 알림
+  const recentNote = !short ? null : !state.recent ? (state.recentErr ? el('div', { class: 'notice', text: '기준 미달 영상까지 모두 불러오지 못했습니다: ' + state.recentErr })
+      : el('div', { class: 'notice soft', role: 'status', text: '이 기간에 올라온 영상을 모두 불러오는 중… 지금은 조회수 2,000 · 판매 5 이상인 영상만 보입니다.' }))
+    : !tabs.some((t) => t.extra && t.extra.length) ? el('div', { class: 'notice soft', text: '이 기간의 전체 영상은 다음 「콘텐츠 업데이트」부터 보입니다. 지금은 조회수 2,000 · 판매 5 이상인 영상만 있습니다.' }) : null;
   const radio = (name, value, checked, label, onpick) => el('label', {},
     el('input', { type: 'radio', name, value, checked: checked || null, onchange: onpick }), label);
   const sortSeg = (name, key, onpick) => el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' },
@@ -2991,56 +3263,97 @@ function drawContentBody() {
   const emptyText = cr.label ? cr.label + '에 게시된 영상이 없습니다. 오른쪽 위에서 기간을 바꿔 보세요.' : '콘텐츠 시트에 아직 영상이 없습니다.';
   const shown = [];
   const favTotal = state.cnotes ? state.cnotes.favs.length : 0;
-  const favOpen = state.cnotes ? el('button', { class: 'ghost fav-link', type: 'button', onclick: goFavPage, 'aria-label': '즐겨찾기 페이지 열기 (' + favTotal + '개)' },
-    svgIcon(STAR), '즐겨찾기 ' + favTotal) : null;
+  const doneTotal = state.cnotes ? (state.cnotes.done || []).length : 0;
+  const pageBtn = (page, icon, name, total) => (state.cnotes ? el('button', { class: 'ghost page-link ' + page, type: 'button', id: 'page-' + page, 'aria-current': state.contentPage === page ? 'page' : null,
+    'aria-label': name + ' 페이지 열기 (' + total + '개)', onclick: () => goContentPage(page) }, svgIcon(icon), name, el('span', { class: 'n', text: fmtInt.format(total) })) : null);
+  // 오른쪽 위: 피드백 완료 · 즐겨찾기 · 시트 열기 · 새로 고침
+  const actions = (link) => el('div', { class: 'title-actions' }, pageBtn('done', CHECK, '피드백 완료', doneTotal), pageBtn('fav', STAR, '즐겨찾기', favTotal),
+    link ? el('a', { class: 'ghost', href: link, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }) : null, refresh);
+  const backTo = (label, go) => {
+    const c = svgChevron(); c.style.transform = 'scaleX(-1)';
+    return el('button', { class: 'back', type: 'button', onclick: () => { go(); state.markUndo = null; state.favErr = null; drawContent(); window.scrollTo({ top: 0 }); } }, c, label);
+  };
   const favErr = state.favErr ? el('div', { class: 'msg bad', role: 'alert', text: state.favErr }) : null;
 
-  if (state.contentPage === 'fav') {
-    // ── 즐겨찾기 페이지: 제품별로 묶어서. 기간과 관계없이 모두
-    const sortKey = state.favSort || 'gmv';
+  if (state.contentPage === 'all' && short) {
+    // ── 당일·7일 전체 영상: 모든 제품
+    const sortKey = state.bestSort || 'gmv';
+    sortVideos(rows, sortKey);
+    const g = gallery(['all', cr.text, sortKey].join('|'), rows, (x, i) => vidCard(x, i + 1, sortKey, { product: true }));
+    view.replaceChildren(...[
+      backTo('콘텐츠 대시보드', () => { state.contentPage = ''; }),
+      el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: cr.label + ' 전체 영상' }), actions('')),
+      el('p', { class: 'page-sub', text: '모든 제품 · 조회수·판매와 관계없이 이 기간에 올라온 영상 모두' }),
+      favErr, recentNote,
+      el('div', { class: 'ctools' }, el('span', { class: 'meta', text: cr.text + ' · 영상 ' + fmtInt.format(rows.length) + '개' }),
+        sortSeg('asort', sortKey, (k) => { state.bestSort = k; drawContent(); })),
+      ...(rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: emptyText })])].filter(Boolean));
+    loadThumbs(g.shown);
+    return;
+  }
+
+  if (state.contentPage === 'fav' || state.contentPage === 'done') {
+    // ── 즐겨찾기(카테고리별) · 피드백 완료 페이지. 기간과 관계없이 모두
+    const kind = state.contentPage, isDone = kind === 'done';
+    const sortKey = (isDone ? state.doneSort : state.favSort) || 'at';
     const byUrl = new Map();
-    tabs.filter((t) => !t.error).forEach((t) => t.videos.forEach((v) => byUrl.set(normUrl(v.url), Object.assign({ tab: t }, v))));
-    const groups = new Map();
-    for (const f of state.cnotes ? state.cnotes.favs : []) {
-      const r = byUrl.get(normUrl(f.url));
-      const t = r ? r.tab : tabs.find((x) => !x.error && ((f.pid && x.pid === f.pid) || x.key === f.tab)) || null;
-      const k = t ? t.key : '?' + (f.tab || f.pid || '');
-      if (!groups.has(k)) groups.set(k, { tab: t, name: t ? t.product || t.key : f.tab || '제품을 알 수 없음', country: t ? t.country : f.country, rows: [], gone: [] });
-      if (r) groups.get(k).rows.push(Object.assign({ fav: f }, r)); else groups.get(k).gone.push(f);
-    }
-    const order = tabs.map((t) => t.key);
-    const list = [...groups.entries()].sort((a, b) => ((order.indexOf(a[0]) + 1) || 1e6) - ((order.indexOf(b[0]) + 1) || 1e6)).map(([, g]) => g);
-    const section = (g) => {
-      sortVideos(g.rows, sortKey);
-      shown.push(...g.rows);
-      const n = g.rows.length + g.gone.length;
-      return el('section', { class: 'fgroup', 'aria-label': g.name + ' 즐겨찾기' },
-        el('div', { class: 'fgroup-head' },
-          el('div', { class: 'who' },
-            g.tab && g.tab.image ? el('img', { src: g.tab.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : el('div', { class: 'ph', 'aria-hidden': 'true' }),
-            el('div', { style: 'min-width:0' }, el('h2', {}, g.country ? el('span', { class: 'chip', text: g.country }) : null, g.tab ? prodName(g.tab) : g.name),
-              el('div', { class: 'meta', text: '즐겨찾기 ' + n + '개' + (g.gone.length ? ' · 그중 ' + g.gone.length + '개는 지금 콘텐츠 시트에 없음' : '') }))),
-          g.tab ? el('button', { class: 'ghost', type: 'button', text: '제품 상세보기 →', onclick: () => openContentTab(g.tab.key, false) }) : null),
-        el('div', { class: 'vgrid' }, g.rows.map((r) => vidCard(r, 0, sortKey, { favBy: r.fav })), g.gone.map(goneCard)));
+    tabs.filter((t) => !t.error).forEach((t) => allVids(t).forEach((v) => { const u = normUrl(v.url); if (!byUrl.has(u)) byUrl.set(u, Object.assign({ tab: t }, v)); }));
+    const marks = (state.cnotes && state.cnotes[MARKS[kind].list]) || [];
+    const build = (list) => {
+      const have = [], gone = [];
+      for (const f of list) { const v = byUrl.get(normUrl(f.url)); if (v) have.push(Object.assign({}, v, { mark: f })); else gone.push({ mark: f }); }
+      const byAt = (a, b) => String(b.mark.at).localeCompare(String(a.mark.at));
+      if (sortKey === 'at') return have.concat(gone).sort(byAt);
+      return sortVideos(have, sortKey).concat(gone.sort(byAt));
     };
-    const undo = state.favUndo ? el('div', { class: 'undo-bar', role: 'status' }, el('span', { text: '즐겨찾기에서 뺐습니다.' }),
-      el('button', { class: 'ghost sm', type: 'button', text: '되돌리기', onclick: () => { const u = state.favUndo; state.favUndo = null; toggleFav(u.url, u.info, true); } })) : null;
+    const make = (x) => (x.tab ? vidCard(x, 0, sortKey, { product: true, by: markLine(kind, x.mark) }) : goneCard(kind, x.mark));
+    const sortBar = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' }, [['at', isDone ? '완료순' : '추가순'], ...CONTENT_SORT].map(([k, label]) =>
+      radio('msort', k, sortKey === k, label, () => { if (isDone) state.doneSort = k; else state.favSort = k; drawContent(); })));
+    const undo = state.markUndo ? el('div', { class: 'undo-bar', role: 'status' }, el('span', { text: isDone ? '피드백 완료를 취소했습니다.' : '즐겨찾기에서 뺐습니다.' }),
+      el('button', { class: 'ghost sm', type: 'button', text: '되돌리기', onclick: () => { const u = state.markUndo; state.markUndo = null; setMark(u.kind, u.url, u.info, true, u.cat); } })) : null;
     if (undo) {
-      const mine = state.favUndo;
-      clearTimeout(state.favUndoTimer);
-      state.favUndoTimer = setTimeout(() => { if (state.favUndo === mine) { state.favUndo = null; undo.remove(); } }, 10000);
+      const mine = state.markUndo;
+      clearTimeout(state.markUndoTimer);
+      state.markUndoTimer = setTimeout(() => { if (state.markUndo === mine) { state.markUndo = null; undo.remove(); } }, 10000);
+    }
+    const body = [];
+    let tools;
+    if (isDone) {
+      tools = el('div', { class: 'ctools' }, el('span', { class: 'meta', text: '영상 ' + fmtInt.format(marks.length) + '개' }), sortBar);
+      const list = build(marks), g = gallery('done|' + sortKey, list, make);
+      shown.push(...g.shown.filter((x) => x.tab));
+      if (list.length) body.push(...g.nodes);
+      else if (state.cnotes) body.push(el('div', { class: 'empty', style: 'margin-top:8px', text: '아직 피드백을 완료한 영상이 없습니다. 영상 카드 오른쪽 아래 ✓를 누르면 여기에 모입니다.' }));
+    } else {
+      const groupsAll = favCats().map((c) => ({ c, id: c.id, name: c.name })).concat({ c: null, id: 'none', name: '카테고리 없음' });
+      for (const g of groupsAll) g.list = marks.filter((f) => (catOf(f) ? f.cat : 'none') === g.id);
+      const none = groupsAll.at(-1);
+      if (state.favCat !== 'none' && !groupsAll.some((g) => g.id === state.favCat)) state.favCat = 'all';
+      const cur = state.favCat;
+      const chip = (id, name, n) => radio('fcat', id, cur === id, [name, el('span', { class: 'n', text: String(n) })], () => { state.favCat = id; drawContent(); });
+      tools = el('div', { class: 'ctools' },
+        el('div', { class: 'cat-bar' },
+          el('div', { class: 'seg wrap', role: 'radiogroup', 'aria-label': '카테고리' }, chip('all', '전체', marks.length),
+            groupsAll.filter((g) => g !== none || none.list.length || cur === 'none').map((g) => chip(g.id, g.name, g.list.length))),
+          el('button', { class: 'ghost', type: 'button', id: 'cat-new', 'aria-haspopup': 'menu', text: '+ 카테고리', onclick: (e) => newCatMenu(e.currentTarget) })),
+        sortBar);
+      const groups = groupsAll.filter((g) => (cur === 'all' ? g.list.length : g.id === cur));
+      for (const g of groups) {
+        const list = build(g.list);
+        shown.push(...list.filter((x) => x.tab));
+        body.push(el('section', { class: 'fgroup', 'aria-label': g.name + ' 즐겨찾기' },
+          el('div', { class: 'fgroup-head' }, el('h2', {}, g.name, el('span', { class: 'n', text: String(list.length) })),
+            g.c && !String(g.id).startsWith('new:') ? el('button', { class: 'ghost icon', type: 'button', id: 'cat-' + g.id, 'aria-haspopup': 'menu', title: '이름 변경 · 삭제', 'aria-label': g.name + ' 카테고리 이름 변경 · 삭제', onclick: (e) => catMenu(e.currentTarget, g.c, list.length) }, svgIcon(DOTS_ICON)) : null),
+          list.length ? el('div', { class: 'vgrid' }, list.map(make)) : el('div', { class: 'empty', text: '이 카테고리에는 아직 영상이 없습니다. 영상 카드의 ☆를 눌러 「' + g.name + '」 카테고리를 고르세요.' })));
+      }
+      if (!groups.length && state.cnotes) body.push(el('div', { class: 'empty', style: 'margin-top:8px', text: '아직 즐겨찾기한 영상이 없습니다. 영상 카드 오른쪽 아래 ☆를 누르고 카테고리를 고르면 여기에 모입니다.' }));
     }
     view.replaceChildren(...[
-      el('div', { class: 'title-row' },
-        el('button', { class: 'ghost', type: 'button', text: '← 콘텐츠 대시보드', onclick: () => { state.contentPage = ''; state.favUndo = null; state.favErr = null; drawContent(); window.scrollTo({ top: 0 }); } }),
-        el('div', { class: 'title-actions' }, chatBtn(), refresh)),
-      el('h2', { class: 'page-title', style: 'margin-top:16px', text: '즐겨찾기' }),
-      el('p', { class: 'page-sub', text: state.cnotes ? '영상 ' + favTotal + '개 · 제품 ' + list.length + '개 · 팀이 함께 보는 목록 · 기간과 관계없이 모두 보여 줍니다 · ★를 다시 누르면 빠집니다'
-        : state.cnotesErr ? '즐겨찾기를 불러오지 못했습니다: ' + state.cnotesErr : '즐겨찾기를 불러오는 중…' }),
-      favErr, undo,
-      list.length ? el('div', { class: 'ctools' }, el('span', { class: 'meta', text: '제품별로 묶음 · 카드 아래에 누가 언제 넣었는지' }),
-        sortSeg('fsort', sortKey, (k) => { state.favSort = k; drawContent(); })) : null,
-      ...(list.length ? list.map(section) : state.cnotes ? [el('div', { class: 'empty', style: 'margin-top:8px', text: '아직 즐겨찾기한 영상이 없습니다. 영상 카드 오른쪽 위 ☆를 누르면 여기에 모입니다.' })] : [])].filter(Boolean));
+      backTo('콘텐츠 대시보드', () => { state.contentPage = ''; }),
+      el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: MARKS[kind].what }), actions('')),
+      el('p', { class: 'page-sub', text: state.cnotes ? '팀이 함께 보는 목록 · 기간과 관계없이 모두 보여 줍니다'
+        : state.cnotesErr ? MARKS[kind].what + ' 목록을 불러오지 못했습니다: ' + state.cnotesErr : '불러오는 중…' }),
+      favErr, undo, tools, ...body].filter(Boolean));
     loadThumbs(shown);
     return;
   }
@@ -3048,32 +3361,32 @@ function drawContentBody() {
   if (selTab) {
     // ── 상세보기: 그 제품의 영상 갤러리 (특이사항까지)
     const sortKey = state.contentSort || 'gmv';
-    const favRows = rowsOf([selTab], (v) => isFav(v.url));
+    const favRows = rowsOf([selTab], (v) => isFav(v.url), true);
     const favOnly = Boolean(state.contentFavOnly);
     if (favOnly) rows.splice(0, rows.length, ...favRows);
     sortVideos(rows, sortKey);
-    shown.push(...rows);
+    const g = gallery([selTab.key, favOnly ? 'fav' : cr.text, sortKey].join('|'), rows, (x, i) => vidCard(x, i + 1, sortKey, { by: favOnly ? markLine('fav', favOf(x.url)) : null }));
+    shown.push(...g.shown);
     const favSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '보기' },
       radio('cfav', 'all', !favOnly, '전체 영상', () => { state.contentFavOnly = false; drawContent(); }),
       radio('cfav', 'fav', favOnly, '★ 즐겨찾기 ' + favRows.length, () => { state.contentFavOnly = true; drawContent(); }));
     const sheetLink = selTab.url || (d.sheet && d.sheet.url) + '#gid=' + selTab.gid;
     view.replaceChildren(...[
+      backTo('콘텐츠 대시보드', () => { state.contentTab = ''; state.contentFavOnly = false; }),
       el('div', { class: 'title-row' },
-        el('button', { class: 'ghost', type: 'button', text: '← 제품 목록', onclick: () => { state.contentTab = ''; state.contentFavOnly = false; state.favErr = null; drawContent(); window.scrollTo({ top: 0 }); } }),
-        el('div', { class: 'title-actions' }, chatBtn(), favOpen, el('a', { class: 'ghost', href: sheetLink, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }), refresh)),
-      el('div', { class: 'cprod' },
-        selTab.image ? el('img', { src: selTab.image, alt: '', referrerpolicy: 'no-referrer' }) : null,
-        el('div', { style: 'min-width:0' }, el('h2', { class: 'page-title', style: 'margin:0', text: selTab.product || selTab.key }),
-          el('div', { class: 'meta', text: [selTab.product ? '콘텐츠 탭 ' + selTab.key : '', selTab.pid ? 'PID ' + selTab.pid : '', '전체 기간 영상 ' + selTab.videos.length + '개'].filter(Boolean).join(' · ') }))),
+        el('div', { class: 'cprod' },
+          selTab.image ? el('img', { src: selTab.image, alt: '', referrerpolicy: 'no-referrer' }) : null,
+          el('div', { style: 'min-width:0' }, el('h2', { class: 'page-title', style: 'margin:0', text: selTab.product || selTab.key }),
+            el('div', { class: 'meta', text: [selTab.product ? '콘텐츠 탭 ' + selTab.key : '', selTab.pid ? 'PID ' + selTab.pid : '', '콘텐츠 시트 영상 ' + fmtInt.format(selTab.videos.length) + '개'].filter(Boolean).join(' · ') }))),
+        actions(sheetLink)),
       state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
-      favErr,
+      favErr, favOnly ? null : recentNote,
       el('div', { class: 'ctools' },
         el('div', { class: 'cperiod' }, state.cnotes ? favSeg : null, favOnly ? null : mNav,
-          el('span', { class: 'meta', text: favOnly ? '즐겨찾기는 기간과 관계없이 모두 · 영상 ' + rows.length + '개' : periodText + ' · 영상 ' + rows.length + '개' })),
+          el('span', { class: 'meta', text: favOnly ? '즐겨찾기는 기간과 관계없이 모두 · 영상 ' + rows.length + '개' : (short && cr.by[selTab.country || ''] && cr.by[selTab.country || ''].end ? cr.label + ' · ' + cr.span(cr.by[selTab.country || '']) : periodText) + ' · 영상 ' + fmtInt.format(rows.length) + '개' })),
         sortSeg('csort', sortKey, (k) => { state.contentSort = k; drawContent(); })),
-      rows.length ? el('div', { class: 'vgrid' }, rows.map((r, i) => vidCard(r, i + 1, sortKey, { favBy: favOnly ? favOf(r.url) : null })))
-        : el('div', { class: 'empty', text: favOnly ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드 오른쪽 위 ☆를 누르세요.'
-          : selTab.videos.length ? emptyText : '이 탭에는 아직 영상이 없습니다.' })].filter(Boolean));
+      ...(rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: favOnly ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드 오른쪽 아래 ☆를 누르세요.'
+          : allVids(selTab).length ? emptyText : '이 탭에는 아직 영상이 없습니다.' })])].filter(Boolean));
     loadThumbs(shown);
     return;
   }
@@ -3111,7 +3424,7 @@ function drawContentBody() {
   const bestBody = !open ? null
     : best.length ? (track.id = 'best-body', track)
     : el('div', { class: 'empty', id: 'best-body', text: emptyText });
-  const pager = open && best.length > per ? el('div', { class: 'bnav' },
+  const pager = open && best.length > per && !phone() ? el('div', { class: 'bnav' },
     el('span', { class: 'meta', 'aria-live': 'polite', text: (page * per + 1) + '–' + (page * per + visible.length) + ' / ' + best.length }), arrow(-1), arrow(1)) : null;
 
   const cardOf = (t) => {
@@ -3119,7 +3432,7 @@ function drawContentBody() {
     const top = sortVideos(vids.slice(), sortKey).slice(0, CARD_THUMBS);
     shown.push(...top);
     const openDetail = () => openContentTab(t.key, false);
-    const nFav = t.videos.filter((v) => isFav(v.url)).length;
+    const nFav = state.favIdx.size ? new Set(allVids(t).filter((v) => isFav(v.url)).map((v) => normUrl(v.url))).size : 0;
     const nMemo = state.cnotes ? state.cnotes.memos.filter((m) => m.scope === scopeOf(t)).length : 0;
     const tagOf = (r) => sortKey === 'views' ? (r.views == null ? '—' : '조회 ' + fmtCompact.format(r.views))
       : sortKey === 'sold' ? (r.sold == null ? '—' : '판매 ' + fmtInt.format(r.sold))
@@ -3132,10 +3445,10 @@ function drawContentBody() {
         t.image ? el('img', { class: 'thumb', src: t.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : el('div', { class: 'thumb ph', 'aria-hidden': 'true', text: '▶' }),
         el('div', { style: 'min-width:0' },
           el('div', {}, t.country ? el('span', { class: 'chip', text: t.country }) : null, el('span', { class: 'pname', text: prodName(t) })),
-          el('div', { class: 'meta' }, (cr.label || '') + ' 영상 ' + vids.length + '개',
+          el('div', { class: 'meta' }, (cr.label || '') + ' 영상 ' + fmtInt.format(vids.length) + '개',
             nFav ? ' · ' : null, nFav ? el('button', { class: 'linkish fav-mini', type: 'button', 'aria-label': prodName(t) + ' 즐겨찾기 ' + nFav + '개 보기',
               onclick: () => openContentTab(t.key, true) }, svgIcon(STAR), '즐겨찾기 ' + nFav) : null,
-            nMemo ? ' · 메모 ' + nMemo : null))),
+            nMemo ? ' · 채팅 ' + nMemo : null))),
       el('div', { class: 'cbest' },
         el('div', { class: 'k', text: '베스트 영상 · ' + sortLabel }),
         top.length ? el('div', { class: 'cthumbs' }, top.map((r, i) => el('a', { class: 'cthumb', href: r.url, target: '_blank', rel: 'noopener', title: tip(r),
@@ -3149,16 +3462,17 @@ function drawContentBody() {
   const sheetLink = okSheets.length === 1 ? okSheets[0].url : '';
   view.replaceChildren(...[
     el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: '콘텐츠 대시보드' }),
-      el('div', { class: 'title-actions' }, chatBtn(), favOpen, sheetLink ? el('a', { class: 'ghost', href: sheetLink, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }) : null, refresh)),
+      actions(sheetLink)),
     el('p', { class: 'page-sub', text: (okSheets.map((x) => x.name).join(' · ') || '연동된 콘텐츠 시트 없음') + ' · 제품 ' + cardTabs.length + '개 · 영상 ' + fmtInt.format(total) + '개 · 불러온 시각 ' + d.generatedAt }),
     state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
-    favErr,
+    favErr, recentNote,
     el('div', { class: 'ctools' },
       el('div', { class: 'cperiod' }, mNav, el('span', { class: 'meta', text: periodText })),
       sortSeg('bsort', sortKey, (k) => { state.bestSort = k; drawContent(); })),
     ...errs,
     el('div', { class: 'section-row' },
-      el('div', { class: 'srow-l' }, el('h2', { text: '베스트 영상' }), el('span', { class: 'meta', text: '모든 제품 · ' + sortLabel }), toggle),
+      el('div', { class: 'srow-l' }, el('h2', { text: '베스트 영상' }), el('span', { class: 'meta', text: '모든 제품 · ' + sortLabel }), toggle,
+        short && rows.length ? el('button', { class: 'ghost sm strong', type: 'button', id: 'open-all', text: cr.label + ' 전체 ' + fmtInt.format(rows.length) + '개 보기 →', onclick: () => goContentPage('all') }) : null),
       pager),
     bestBody,
     el('div', { class: 'section-row' }, el('h2', { text: '제품별' }), el('span', { class: 'meta', text: cardTabs.length + '개 · 카드를 누르면 그 제품 영상 전체' })),
@@ -3189,7 +3503,7 @@ function thumbFor(r, big) {
 }
 function loadThumbs(rows, round = 0) {
   state.thumbRows = rows;
-  const urls = [...new Map(rows.map((r) => [videoIdOf(r.url), r.url])).entries()].filter(([id]) => id && !state.thumbs[id]).map(([, u]) => u);
+  const urls = [...new Map(rows.map((r) => [videoIdOf(r.url), r.url])).entries()].filter(([id]) => id && !state.thumbs[id]).map(([, u]) => u).slice(-300);   // 서버는 한 번에 300개까지
   if (!urls.length) return;
   if (state.thumbBusy) { state.thumbNext = rows; return; }   // 묻는 중에 화면이 바뀌면 끝나자마자 이어서
   state.thumbBusy = true;
