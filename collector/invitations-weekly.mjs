@@ -1,4 +1,4 @@
-// Weekly invitation run (Windows Task Scheduler "B팀 초대장 주간", Mondays 08:00):
+// Weekly invitation run (Windows Task Scheduler "B팀 초대장 주간", Fridays 18:30):
 //   1. refreshes every product's invitation tab with collector/invitations.mjs (--replace), and
 //   2. writes each product's totals into the weekly tracking tab (제품주간트래킹):
 //      B 총 초대수(누적) and C 수락수(누적) on this week's Monday row of the product's block.
