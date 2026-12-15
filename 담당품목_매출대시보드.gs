@@ -1760,7 +1760,7 @@ function adminSetAdmins(list) {
 // 연결 목록은 Script Properties 'LINKED_SHEETS' = [{ id, name, by, at }]. 연결을 끊어도 시트 파일은 그대로 둠.
 // 사이트는 시트 주인 권한으로 실행되므로, 시트 주인 계정이 그 시트를 열 수 있어야 연결됨.
 var CONTENT_SUMMARY_SHEET = '콘텐츠요약';
-var SYSTEM_TABS = [RAW_SHEET, LIST_SHEET, DASH_SHEET, SUMMARY_SHEET, LOG_SHEET, OLD_VIDEO_SHEET, '썸네일', CONTENT_SUMMARY_SHEET, '콘텐츠즐겨찾기', '콘텐츠메모'];
+var SYSTEM_TABS = [RAW_SHEET, LIST_SHEET, DASH_SHEET, SUMMARY_SHEET, LOG_SHEET, OLD_VIDEO_SHEET, '썸네일', CONTENT_SUMMARY_SHEET, '콘텐츠즐겨찾기', '콘텐츠메모', '영상메모작성자'];
 var MAX_LINKED_SHEETS = 20;
 
 // 탭 하나의 종류: 시스템(대시보드가 씀, 삭제 불가) / 제품(사용·수집 대기 중이면 삭제 불가) / 기타
@@ -2520,13 +2520,17 @@ function saveThumbs_(thumbs, failed) {
 }
 
 // ===== 콘텐츠 즐겨찾기 · 메모장 (회사 계정이면 누구나 쓰고, 팀이 함께 봄) =====
-// 이 대시보드 시트의 숨긴 탭 두 개에 저장. 콘텐츠 시트(수집 PC가 매일 다시 쓰는 시트)는 건드리지 않음
+// 이 대시보드 시트의 숨긴 탭 세 개에 저장. 콘텐츠 시트(수집 PC가 매일 다시 쓰는 시트)는 건드리지 않음
 //  · 콘텐츠즐겨찾기: 영상 한 개가 한 줄 (영상 URL로 찾음. 영상이 콘텐츠 시트에서 빠져도 즐겨찾기는 남음)
 //  · 콘텐츠메모: 메모 한 개가 한 줄. 구분 'all' = 콘텐츠 공통, 'p:제품PID(또는 탭 이름)' = 그 제품 상세 화면
 var FAV_SHEET = '콘텐츠즐겨찾기';
 var FAV_HEAD = ['영상 URL', '제품 PID', '콘텐츠 탭', '나라', '추가한 사람', '추가 시각'];
 var NOTE_SHEET = '콘텐츠메모';
 var NOTE_HEAD = ['ID', '구분', '내용', '쓴 사람', '쓴 시각', '고친 사람', '고친 시각'];
+//  · 영상메모작성자: 영상 카드 메모를 마지막으로 쓴 사람. 메모 글은 콘텐츠 시트 특이사항에 있고, 여기 글은 그때 쓴 글과 같은지 비교용
+//    (시트에서 직접 고친 글에는 이름이 잘못 붙지 않게)
+var VNOTE_SHEET = '영상메모작성자';
+var VNOTE_HEAD = ['영상 URL', '메모', '쓴 사람', '쓴 시각'];
 var FAV_MAX = 3000;
 var NOTE_MAX = 1000;       // 메모 줄 수
 var NOTE_TEXT_MAX = 2000;  // 메모 한 개 글자 수
@@ -2543,11 +2547,11 @@ function tabRows_(name, width) {
   return sh.getRange(2, 1, sh.getLastRow() - 1, width).getDisplayValues();
 }
 // 즐겨찾기·메모 목록은 캐시(10분). 사이트에서 쓰면 쓴 직후 시트를 다시 읽어 캐시를 바꿈. me(보는 사람)는 캐시에 넣지 않음
-var NOTES_CACHE_KEY = 'NOTES_V1';
+var NOTES_CACHE_KEY = 'NOTES_V2';
 function contentNotes_(fresh) {
   if (!fresh) {
     var c = bigCacheGet_(NOTES_CACHE_KEY);
-    if (c && c.favs && c.memos) { c.me = viewerEmail_(); return c; }
+    if (c && c.favs && c.memos && c.vby) { c.me = viewerEmail_(); return c; }
   }
   var ver = cacheVer_(NOTES_CACHE_KEY);
   var favs = tabRows_(FAV_SHEET, FAV_HEAD.length).filter(function (r) { return r[0]; }).map(function (r) {
@@ -2557,8 +2561,10 @@ function contentNotes_(fresh) {
     return { id: r[0], scope: r[1], text: r[2], by: r[3], at: r[4], editBy: r[5], editAt: r[6] };
   });
   memos.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });   // 최근에 쓴 것부터
-  cachePutIfSame_(NOTES_CACHE_KEY, { favs: favs, memos: memos }, 600, ver);
-  return { favs: favs, memos: memos, me: viewerEmail_() };
+  var vby = {};
+  tabRows_(VNOTE_SHEET, VNOTE_HEAD.length).forEach(function (r) { if (r[0] && r[1]) vby[r[0]] = { memo: r[1], by: r[2], at: r[3] }; });
+  cachePutIfSame_(NOTES_CACHE_KEY, { favs: favs, memos: memos, vby: vby }, 600, ver);
+  return { favs: favs, memos: memos, vby: vby, me: viewerEmail_() };
 }
 function getContentNotes() {
   requireCompany_();
@@ -2698,7 +2704,26 @@ function saveVideoMemo(m) {
   }
   if (!n) throw new Error(noCol.length ? '「' + noCol.join('」, 「') + '」 탭에 특이사항 열이 없습니다.' : '콘텐츠 시트에서 이 영상을 찾지 못했습니다. 새로 고침해 주세요.');
   log_('정보', '콘텐츠', me + ' — 영상 메모 ' + (text ? '저장' : '지움') + ' (' + n + '줄): ' + url);
-  return { url: url, memo: text, rows: n };
+  var who = { by: me, at: new Date().toISOString() };
+  // 이름을 못 남겨도 메모 저장은 된 것이므로 실패로 돌려주지 않음
+  try { who = setVideoMemoBy_(url, text, who); } catch (e) { log_('경고', '콘텐츠', '영상 메모 작성자를 남기지 못했습니다: ' + errMsg_(e)); }
+  return { url: url, memo: text, rows: n, by: who.by, at: who.at };
+}
+// 영상 메모를 쓴 사람 기록. 글이 그대로면 원래 쓴 사람을 지키고, 메모를 지우면 기록도 지움
+function setVideoMemoBy_(url, text, who) {
+  withNoteLock_(function () {
+    if (!text && !ss_().getSheetByName(VNOTE_SHEET)) return;
+    var sh = hiddenTab_(VNOTE_SHEET, VNOTE_HEAD);
+    var rows = tabRows_(VNOTE_SHEET, VNOTE_HEAD.length), at = -1;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      if (rows[i][0] !== url) continue;
+      if (!text) sh.deleteRow(i + 2); else at = i;
+    }
+    if (!text) return;
+    if (at >= 0 && rows[at][1] === text && rows[at][2]) { who = { by: rows[at][2], at: rows[at][3] }; return; }
+    sh.getRange(at >= 0 ? at + 2 : sh.getLastRow() + 1, 1, 1, VNOTE_HEAD.length).setNumberFormat('@').setValues([[url, text, who.by, who.at]]);
+  });
+  return who;
 }
 
 function deleteContentMemo(id) {

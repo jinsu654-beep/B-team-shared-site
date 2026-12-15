@@ -402,6 +402,7 @@
   .vnote { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 10px; border-top: 1px solid var(--line); font-size: 12px; text-align: left; }
   .vnote-row { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
   .vnote-text { flex: 1; min-width: 0; margin: 0; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
+  .vnote-by { margin-top: -2px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
   .vnote-add { align-self: flex-start; min-height: 28px; padding: 0 2px; border: 0; border-radius: 6px; background: none; color: var(--blue); font-size: 12px; font-weight: 600; cursor: pointer; }
   .vnote-add:hover { text-decoration: underline; }
   .vnote .ghost.icon { width: 28px; min-height: 28px; flex: none; }
@@ -459,6 +460,7 @@
   .cmsg.mine { align-items: flex-end; }
   .cmsg.first:not(:first-child) { margin-top: 8px; }
   .cmsg .who { margin: 0 0 2px 12px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .cmsg.mine .who { margin: 0 12px 2px 0; }
   .cmsg .row { display: flex; align-items: center; gap: 4px; width: 100%; }
   .cmsg.mine .row { justify-content: flex-end; }
   .bubble { max-width: 78%; padding: 8px 12px; border-radius: 18px; background: #e9e9eb; color: var(--ink); font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -2388,19 +2390,27 @@ function vidCard(r, rank, key, opt = {}) {
 }
 // 영상 카드 밑 메모: 콘텐츠 시트의 그 영상 '특이사항' 칸에 저장 (시트에서도 보이고, 수집 PC가 다시 써도 남음)
 // 바로 쓰기 · 고치기 · 지우기. 한 번에 카드 하나만 고침 (state.vnoteEdit)
+// 메모를 마지막으로 쓴 사람. 콘텐츠 시트에서 직접 쓰거나 고친 글은 누가 썼는지 알 수 없어 이름을 붙이지 않음
+function vnoteWho(r) {
+  const u = normUrl(r.url), squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const done = (state.vnoteDone || {})[u], saved = ((state.cnotes && state.cnotes.vby) || {})[u];
+  const hit = [done, saved].filter((x) => x && x.by && squash(x.memo) === squash(r.memo));
+  return hit.sort((a, b) => String(b.when || b.at).localeCompare(String(a.when || a.at)))[0] || null;
+}
+const vnoteBy = (w) => (w && w.by ? el('div', { class: 'vnote-by', text: [byName(w.by), (w.when || w.at) && when(w.when || w.at)].filter(Boolean).join(' · ') }) : null);
 function videoNote(r, label) {
   const vid = ((r.url.match(/\/video\/(\d+)/) || [])[1]) || String(r.url).replace(/[^\w]/g, '').slice(-40);   // 버튼·입력칸 id용
   const canEdit = Boolean(r.tab && r.tab.sheetId);
   const ed = state.vnoteEdit && state.vnoteEdit.url === r.url ? state.vnoteEdit : null;
   const saving = state.vnoteSaving && state.vnoteSaving[normUrl(r.url)];
-  if (!ed && saving) return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' }, el('p', { class: 'vnote-text', text: r.memo || '메모 지우는 중…' }), el('span', { class: 'meta', role: 'status', text: r.memo ? '저장 중…' : '' })));
+  if (!ed && saving) return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' }, el('p', { class: 'vnote-text', text: r.memo || '메모 지우는 중…' }), el('span', { class: 'meta', role: 'status', text: r.memo ? '저장 중…' : '' })), r.memo ? vnoteBy({ by: state.cnotes && state.cnotes.me }) : null);
   if (!ed) {
     if (!r.memo) return canEdit ? el('div', { class: 'vnote' }, el('button', { class: 'vnote-add', type: 'button', id: 'vn-add-' + vid, 'aria-label': label + ' 메모 쓰기',
       onclick: () => { state.vnoteEdit = { url: r.url, text: '' }; state.memoFocus = 'vn-ta-' + vid; drawContent(); } }, '+ 메모')) : null;
     return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' },
       el('p', { class: 'vnote-text', text: r.memo }),
       canEdit ? el('button', { class: 'ghost icon', type: 'button', id: 'vn-edit-' + vid, title: '메모 고치기', 'aria-label': label + ' 메모 고치기',
-        onclick: () => { state.vnoteEdit = { url: r.url, text: r.memo }; state.memoFocus = 'vn-ta-' + vid; drawContent(); } }, svgIcon(PENCIL)) : null));
+        onclick: () => { state.vnoteEdit = { url: r.url, text: r.memo }; state.memoFocus = 'vn-ta-' + vid; drawContent(); } }, svgIcon(PENCIL)) : null), vnoteBy(vnoteWho(r)));
   }
   const ta = el('textarea', { id: 'vn-ta-' + vid, maxlength: '300', 'aria-label': label + ' 메모', placeholder: '메모 (Enter 저장 · Esc 취소)' });
   ta.value = ed.text;
@@ -2420,7 +2430,7 @@ function videoNote(r, label) {
     call('saveVideoMemo', { sheet: r.tab.sheetId, gid: r.tab.gid, url: r.url, text: clean })
       .then((res) => {
         delete state.vnoteSaving[u];
-        (state.vnoteDone = state.vnoteDone || {})[u] = { memo: res.memo, at: Date.now() };
+        (state.vnoteDone = state.vnoteDone || {})[u] = { memo: res.memo, at: Date.now(), by: res.by, when: res.at };
         setAll(res.memo);
         if (!state.vnoteEdit && document.activeElement === document.body) state.memoFocus = (res.memo ? 'vn-edit-' : 'vn-add-') + vid;
       })
@@ -2585,7 +2595,7 @@ function chatAdd(text) {
     } });
 }
 function chatEditSave(id, scope, text) {
-  chatQueue({ apply: (ms) => { const x = ms.find((m) => m.id === id); if (x) { x.text = text; x.editAt = new Date().toISOString(); x.pending = true; } },
+  chatQueue({ apply: (ms) => { const x = ms.find((m) => m.id === id); if (x) { x.text = text; x.editBy = state.cnotes.me || ''; x.editAt = new Date().toISOString(); x.pending = true; } },
     run: () => call('saveContentMemo', { id, scope, text }),
     fail: (x) => {
       const m = state.cnotes && state.cnotes.memos.find((y) => y.id === id);
@@ -2764,10 +2774,10 @@ function drawChat(toBottom) {
     const acts = m.pending ? el('span', { class: 'acts' }) : el('span', { class: 'acts' }, el('button', { type: 'button', text: '고치기', 'aria-label': '이 메모 고치기', onclick: () => startChatEdit(m) }), del);
     const bubble = el('div', { class: 'bubble' }, tag ? el('span', { class: 'ptag', text: tag }) : null, document.createTextNode(m.text));
     const foot = m.pending ? el('div', { class: 'foot', text: '보내는 중…' })
-      : last || m.editAt ? el('div', { class: 'foot', text: [last ? hm(m.at) : '', m.editAt ? '고침' : ''].filter(Boolean).join(' · ') }) : null;
+      : last || m.editAt ? el('div', { class: 'foot', text: [last ? hm(m.at) : '', m.editAt ? (m.editBy && m.editBy !== m.by ? byName(m.editBy) + ' ' : '') + '고침' : ''].filter(Boolean).join(' · ') }) : null;
     const li = el('li', { class: 'cmsg' + (m.pending ? ' pending' : '') + (mine ? ' mine' : '') + (first ? ' first' : '') + (last ? ' last' : '') + (chat.sel === m.id ? ' sel' : '') + (chat.edit && chat.edit.id === m.id ? ' editing' : '') },
-      !mine && first ? el('div', { class: 'who', text: byName(m.by) }) : null,
-      el('span', { class: 'sr-only', text: (mine ? '나' : byName(m.by)) + ', ' + when(m.at) + ': ' }),
+      first ? el('div', { class: 'who', 'aria-hidden': 'true', text: byName(m.by) || '이름 없음' }) : null,
+      el('span', { class: 'sr-only', text: byName(m.by) + (mine ? ' (나)' : '') + ', ' + when(m.at) + ': ' }),
       el('div', { class: 'row' }, mine ? [acts, bubble] : [bubble, acts]), foot);
     // 터치 화면: 말풍선을 누르면 고치기·삭제가 보임 (마우스는 올리기만 해도)
     li.addEventListener('click', (e) => {
@@ -2786,6 +2796,7 @@ function pollChat(now) {
   if (state.view !== 'content' || document.hidden || chat.ops.length || state.cnotesBusy || !state.cnotes) return;
   if (now !== true && !chat.open && (++chat.tick % 4)) return;
   call('getContentNotes').then((nn) => {
+    if (state.cnotes && nn.vby) state.cnotes.vby = nn.vby;   // 다른 사람이 쓴 영상 메모의 이름 (다음에 그릴 때 보임)
     if (!state.cnotes || chat.ops.length || JSON.stringify(nn.memos) === JSON.stringify(chat.base || state.cnotes.memos)) return;
     chat.base = nn.memos; chatRebuild();
     if (chat.open && state.view === 'content') { drawChat(); markChatSeen(); }
