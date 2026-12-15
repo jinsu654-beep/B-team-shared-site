@@ -5,6 +5,9 @@
 //      B 총 초대수(누적) and C 수락수(누적) on this week's Monday row of the product's block.
 //      Formula cells (수락률, 전주대비 …) are never written; a missing Monday row is added below the
 //      block's last week with the row above's formulas moved down one row.
+//      Jobs with "weeklySales": { "pid", "contentTab" } also get G 콘텐츠 게시 수 and I 주간 매출 on that row
+//      (the week Sunday M-8 … Saturday M-2, like the dashboard): GMV from the shop's own daily numbers,
+//      posts from the product's tab of the content sheet. Only for blocks the dashboard does not fill.
 //
 //   node collector/invitations-weekly.mjs [--jobs collector/invitation-jobs.json] [--only "<job name>"]
 //                                         [--no-collect] (use each job's last summary) [--no-tracking]
@@ -15,6 +18,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { ROOT, PROFILE_ROOT } from "./regions.mjs";
+import { shopGmv, contentPosts, weekRange } from "./weekly-sales.mjs";
 
 const require = createRequire(path.join(ROOT, "package.json"));
 const { chromium } = require("playwright-core");
@@ -186,7 +190,7 @@ async function writeTracking(results) {
     const tabName = await page.evaluate(() => document.querySelector(".docs-sheet-active-tab .docs-sheet-tab-name")?.textContent);
     log(`주간 트래킹: '${tabName}' 탭, ${WEEK} 주`);
     const done = [];
-    for (const { job, sum } of results.filter((x) => x.job.trackingTitle)) { // jobs without a block: invitation tab only
+    for (const { job, sum, sales } of results.filter((x) => x.job.trackingTitle)) { // jobs without a block: invitation tab only
       let layout = await readLayout(page);
       let block = findBlock(layout, job.trackingTitle);
       let target = block.weeks.find((w) => w.date === WEEK);
@@ -208,21 +212,37 @@ async function writeTracking(results) {
       if (ADD_UNTIL) { log(`  '${job.trackingTitle}' 블록: ${WEEK} 행 ${target.row}행`); continue; }
       await goCell(page, `B${target.row}`);
       await pasteHere(page, `${sum.invited}\t${sum.accepted}`);
-      done.push({ job, sum, row: target.row });
+      let ws = null;
+      if (job.weeklySales && sales) {
+        try {
+          // the block's header row must have 콘텐츠 게시 수 in H and 주간 매출 in J
+          const head = layout.find((x) => x.row > block.titleRow && x.row < target.row && /총\s*초대/.test(x.cells.B || ""));
+          if (!head || !/게시/.test(head.cells.G || "") || !/매출/.test(head.cells.I || "")) throw new Error("머리글에 G 콘텐츠 게시 수 · I 주간 매출이 없습니다");
+          const { from, to } = weekRange(WEEK);
+          const posts = job.weeklySales.contentTab ? await contentPosts(context, job.weeklySales.contentTab, from, to) : null;
+          if (posts != null) { await goCell(page, `G${target.row}`); await pasteHere(page, String(posts)); }
+          await goCell(page, `I${target.row}`);
+          await pasteHere(page, String(sales.gmv));
+          ws = { posts, gmv: sales.gmv };
+        } catch (e) { log(`✘ ${job.trackingTitle} 게시 수·매출: ${e.message}`); salesFailed.push(job.name); }
+      }
+      done.push({ job, sum, row: target.row, ws });
     }
     // read back
     let bad = [];
     for (let i = 0; i < 10; i++) {
       await page.waitForTimeout(3000);
       const layout = await readLayout(page);
-      bad = done.filter(({ job, sum }) => {
+      bad = done.filter(({ job, sum, ws }) => {
         const w = findBlock(layout, job.trackingTitle).weeks.find((x) => x.date === WEEK);
-        return !w || num(w.cells.B) !== sum.invited || num(w.cells.C) !== sum.accepted;
+        return !w || num(w.cells.B) !== sum.invited || num(w.cells.C) !== sum.accepted ||
+          (ws && ((ws.posts != null && num(w.cells.G) !== ws.posts) || Math.abs(num(w.cells.I) - ws.gmv) > 1));
       });
       if (!bad.length) break;
     }
     if (bad.length) throw new Error(`주간 트래킹 확인 실패: ${bad.map((x) => x.job.name).join(", ")}`);
-    for (const { job, sum, row } of done) log(`✔ ${job.trackingTitle} ${WEEK} (${row}행): 총 초대 ${sum.invited.toLocaleString()} · 수락 ${sum.accepted.toLocaleString()}`);
+    for (const { job, sum, row, ws } of done) log(`✔ ${job.trackingTitle} ${WEEK} (${row}행): 총 초대 ${sum.invited.toLocaleString()} · 수락 ${sum.accepted.toLocaleString()}` +
+      (ws ? `${ws.posts != null ? ` · 게시 ${ws.posts}` : ""} · 주간 매출 ${ws.gmv.toLocaleString()}` : ""));
   } finally {
     await context.close().catch(() => {});
   }
@@ -245,8 +265,23 @@ for (const job of jobs) {
     failed.push(job.name);
   }
 }
+// weekly GMV of the jobs with "weeklySales", one shop visit per country
+const salesFailed = [];
+if (!flag("no-tracking") && !flag("no-sales")) {
+  const { from, to } = weekRange(WEEK);
+  const byRegion = {};
+  for (const x of results) if (x.job.weeklySales?.pid && x.job.trackingTitle) (byRegion[x.job.region] ??= []).push(x);
+  for (const [key, list] of Object.entries(byRegion)) {
+    try {
+      const { gmv } = await shopGmv(key, [...new Set(list.map((x) => x.job.weeklySales.pid))], from, to);
+      for (const x of list) x.sales = { gmv: gmv[x.job.weeklySales.pid] };
+      log(`${key} 주간 매출 (${from}~${to}): ${list.map((x) => `${x.job.name} ${x.sales.gmv.toLocaleString()}`).join(" · ")}`);
+    } catch (e) { log(`✘ ${key} 주간 매출: ${e.message}`); salesFailed.push(...list.map((x) => x.job.name)); }
+  }
+}
 if (!flag("no-tracking") && results.length) {
   try { await writeTracking(results); } catch (e) { log(`✘ 주간 트래킹: ${e.message}`); failed.push("주간 트래킹"); }
 }
+if (salesFailed.length) failed.push(`게시 수·매출(${[...new Set(salesFailed)].join(", ")})`);
 if (failed.length) { log(`실패: ${failed.join(", ")}`); process.exit(1); }
 log("✔ 주간 초대장 작업 완료");
