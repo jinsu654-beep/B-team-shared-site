@@ -244,7 +244,7 @@ async function pushToSheet(rows) {
     await page.locator("#t-name-box").waitFor({ timeout: 60_000 });
     await page.waitForTimeout(3000);
     const tabName = await page.evaluate(() => document.querySelector(".docs-sheet-active-tab .docs-sheet-tab-name")?.textContent);
-    const before = (await readTab2D(page)).filter((c) => c.some((v) => v.trim()));
+    const before = (await readTab2D(page)).filter((c) => c.some((v) => v.replace(/[\s\u200b]/g, "")));
     if (before[0]?.slice(0, 6).join("|") !== HEADER.slice(0, 6).join("|")) throw new Error(`'${tabName}' 탭 머리글이 양식과 다릅니다: ${before[0]?.join(", ")}`);
     if (before.length > 1 && REPLACE) {
       // only clear rows this script wrote: every old row's 캠페인 명 (D) must contain the keyword,
@@ -268,7 +268,7 @@ async function pushToSheet(rows) {
       await page.keyboard.press("Delete");
       for (let i = 0; i < 40; i++) {
         await page.waitForTimeout(3000);
-        if ((await readTab2D(page)).filter((c) => c.some((v) => v.trim())).length === 1) break;
+        if ((await readTab2D(page)).filter((c) => c.some((v) => v.replace(/[\s\u200b]/g, ""))).length === 1) break;
         if (i === 39) throw new Error("기존 행이 지워지지 않았습니다 — 시트를 확인하세요");
       }
       before.length = 1;
@@ -292,7 +292,7 @@ async function pushToSheet(rows) {
     let after = [];
     for (let i = 0; i < 80; i++) { // large pastes (10k+ rows) take a while to save
       await page.waitForTimeout(3000);
-      after = (await readTab2D(page)).filter((c) => c.some((v) => v.trim()));
+      after = (await readTab2D(page)).filter((c) => c.some((v) => v.replace(/[\s\u200b]/g, "")));
       if (after.length >= before.length + rows.length) break;
     }
     const got = after.slice(before.length);
