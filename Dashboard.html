@@ -401,8 +401,8 @@
   .vs .vv { display: block; font-size: 12.5px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .vs.on { background: var(--blue-soft); }
   .vs.on .vk, .vs.on .vv { color: var(--blue-strong); }
-  .vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--gap-m); margin-top: var(--gap-m); }
-  @media (min-width: 1100px) { .vgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--gap-l) var(--gap-m); } .big-chart { height: 340px; } }
+  .vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: var(--gap-m); margin-top: var(--gap-m); }
+  @media (min-width: 1100px) { .big-chart { height: 340px; } }
   .gal-more { display: flex; justify-content: center; margin: var(--gap-xl) 0 0; }
   .gal-more[hidden] { display: none; }
   .notice.soft { background: var(--blue-soft); color: var(--blue-strong); }
@@ -410,28 +410,30 @@
   .vcard:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: -3px; border-radius: 12px 12px 0 0; }
   @media (prefers-reduced-motion: reduce) { .btrack.from-right, .btrack.from-left { animation: none; } }
   /* 즐겨찾기 ★: 영상 카드 오른쪽 위 (카드 링크 바깥에 둔 버튼) */
-  /* 영상 카드 틀 = 링크(썸네일·숫자) + 아래 메모 칸. 맨 아래 줄에 ✓ · ★ */
-  .vwrap { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow);
+  /* 영상 카드 틀 = 왼쪽 영상(썸네일·숫자·✓★) + 오른쪽 메모 */
+  .vwrap { position: relative; display: grid; grid-template-columns: min(54%, 200px) minmax(0, 1fr); min-width: 0; border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow);
     transition: transform .2s ease, box-shadow .2s ease; }
-  .vwrap > .vcard { flex: 1; }
+  .vmain { display: flex; flex-direction: column; min-width: 0; }
+  .vmain > .vcard { flex: 1; }
+  .vside { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 10px 12px; border-left: 1px solid var(--line); }
   .vwrap:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
-  /* 영상 메모 (콘텐츠 시트 특이사항): 카드 맨 아래, 왼쪽 정렬 */
-  .vnote { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 10px; border-top: 1px solid var(--line); font-size: 12px; text-align: left; }
-  .vnote-row { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
-  .vnote-text { flex: 1; min-width: 0; margin: 0; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
+  /* 영상 메모 (콘텐츠 시트 특이사항): 영상 오른쪽 칸 */
+  .vnote { display: flex; flex-direction: column; gap: 6px; flex: 1; font-size: 13px; text-align: left; }
+  .vnote-row { min-width: 0; }
+  .vnote-row .ghost.icon { float: right; margin: 0 0 4px 6px; }   /* 글이 버튼을 감싸 흐르게 */
+  .vnote-text { margin: 0; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
   .vnote-by { margin-top: -2px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-  .vnote-add { align-self: flex-start; min-height: 28px; padding: 0 2px; border: 0; border-radius: 6px; background: none; color: var(--blue); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .vnote-add { align-self: flex-start; min-height: 28px; padding: 0 2px; border: 0; border-radius: 6px; background: none; color: var(--blue); font-size: 14px; font-weight: 700; cursor: pointer; }
   .vnote-add:hover { text-decoration: underline; }
   .vnote .ghost.icon { width: 28px; min-height: 28px; flex: none; }
   .vnote .ghost.icon svg { width: 14px; height: 14px; }
-  .vnote textarea { display: block; width: 100%; min-height: 56px; padding: 6px 8px; border: 1px solid #d2d2d7; border-radius: 8px; font: inherit; font-size: 12px; line-height: 1.45; resize: vertical; }
+  .vnote textarea { display: block; flex: 1; width: 100%; min-height: 96px; padding: 6px 8px; border: 1px solid #d2d2d7; border-radius: 8px; font: inherit; font-size: 13px; line-height: 1.45; resize: none; }
   .vnote textarea:focus { border-color: var(--blue); outline: 3px solid color-mix(in srgb, var(--blue) 25%, transparent); outline-offset: 0; }
   .vnote-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
   .vnote-acts .del { margin-right: auto; }
   .vnote .err { color: var(--down); font-weight: 600; }
-  /* 카드 맨 아래 줄: 왼쪽 「+ 메모」, 오른쪽 피드백 완료 ✓ · 즐겨찾기 ★ */
+  /* 영상 아래 줄 오른쪽: 카테고리 · 피드백 완료 ✓ · 즐겨찾기 ★ */
   .vfoot { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 48px; padding: 6px 8px; border-top: 1px solid var(--line); }
-  .vnote + .vfoot { border-top: 0; padding-top: 0; min-height: 42px; }
   .marks { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; margin-left: auto; }
   .mark-btn { flex: none; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--line); border-radius: 50%;
     background: var(--surface); color: var(--muted); cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, transform .15s; }
@@ -462,14 +464,15 @@
   .ghost.strong { color: var(--blue); }
   .cat-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-s); min-width: 0; }
   .fav-mini { display: inline-flex; align-items: center; gap: 3px; color: #9a6a00; font-weight: 700; }
-  .fgroup { margin-top: var(--gap-l); }
+  .fgroup { margin-top: var(--gap-xl); }
   .fgroup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .fgroup-head .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .fgroup-head img, .fgroup-head .ph { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; background: var(--surface-2); flex: none; }
   .fgroup-head h2 { margin: 0; font-size: 18px; }
   .fgroup-head h2 .n { margin-left: 6px; color: var(--muted); font-weight: 600; }
-  .fgroup-head { justify-content: flex-start; gap: 6px; }
-  .fgroup-head .ghost.icon svg { stroke-width: 3; }
+  .fgroup-head { justify-content: flex-start; flex-wrap: nowrap; }
+  .fgroup-head h2 .chip { margin-right: 6px; }
+  .prod-sel { min-height: 38px; max-width: min(260px, 100%); padding: 0 10px; border: 1px solid #d2d2d7; border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
   .fgroup .vgrid { margin-top: var(--gap-s); }
   .undo-bar { position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: var(--gap-m);
     padding: 10px 12px 10px 18px; border-radius: 14px; background: #1d1d1f; color: #fff; font-size: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.25); }
@@ -671,15 +674,16 @@
     .title-row + .page-sub { margin-top: var(--gap-s); }
     .ctools { flex-direction: column; align-items: stretch; }
     .title-row + .ctools { margin-top: var(--gap-m); }
+    .prod-sel { flex: 1 1 100%; max-width: none; }
     .ctools > .seg { display: flex; } .ctools > .seg label { flex: 1; padding: 0 4px; }
-    .vgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .vgrid { grid-template-columns: minmax(0, 1fr); gap: 10px; }   /* 영상 왼쪽 · 메모 오른쪽이라 한 줄에 하나 */
     /* 알림: 글을 넓게, 버튼은 그 아래 줄에 */
     .alert { flex-wrap: wrap; }
     .alert .body { flex: 1 1 0; }
     .alert .act { flex: 1 1 100%; } .alert .act button { flex: 1; }
     /* 베스트 영상: 화살표 대신 손으로 옆으로 넘김 */
     .btrack { display: flex; gap: 10px; margin: 0 -12px; padding: 0 12px 10px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: 12px; -webkit-overflow-scrolling: touch; }
-    .btrack > .vwrap { flex: 0 0 44vw; scroll-snap-align: start; }
+    .btrack > .vwrap { flex: 0 0 84vw; scroll-snap-align: start; }
     .page-title { font-size: 20px; }
     .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .hero { grid-template-columns: 64px 1fr; gap: 12px; } .hero img { width: 64px; height: 64px; border-radius: 12px; } .hero .name { font-size: 20px; }
@@ -711,7 +715,7 @@
     .mark-btn { width: 44px; height: 44px; }
     .bold-btn { width: 44px; height: 44px; }
     .chat-form textarea { min-height: 44px; border-radius: 22px; padding-top: 10px; padding-bottom: 10px; }
-    .linkish, .sort-btn, .vnote-add { min-height: 44px; }
+    .linkish, .sort-btn, .vnote-add, .prod-sel { min-height: 44px; }
   }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
 </style>
@@ -2551,9 +2555,11 @@ function vidCard(r, rank, key, opt = {}) {
       el('div', { class: 'vby' }, el('span', { class: 'who', text: who }), el('span', { class: 'day' + (key === 'date' ? ' on' : ''), text: day })),
       el('div', { class: 'vstats' }, stat('gmv', 'GMV'), stat('views', '조회'), stat('sold', '판매')),
       opt.by || null));
-  return el('div', { class: 'vwrap' }, card, videoNote(r, who + ' · ' + day), cardFoot(r.url, favInfo(r), prodName(r.tab) + ' · ' + who + ' · ' + day, noteAdd(r, who + ' · ' + day)));
+  return vwrap(card, cardFoot(r.url, favInfo(r), prodName(r.tab) + ' · ' + who + ' · ' + day), videoNote(r, who + ' · ' + day) || noteAdd(r, who + ' · ' + day));
 }
-// 영상 카드 밑 메모: 콘텐츠 시트의 그 영상 '특이사항' 칸에 저장 (시트에서도 보이고, 수집 PC가 다시 써도 남음)
+// 카드 틀: 왼쪽 영상(썸네일·숫자·✓★), 오른쪽 메모
+const vwrap = (card, foot, side) => el('div', { class: 'vwrap' }, el('div', { class: 'vmain' }, card, foot), el('div', { class: 'vside' }, side));
+// 영상 카드 오른쪽 메모: 콘텐츠 시트의 그 영상 '특이사항' 칸에 저장 (시트에서도 보이고, 수집 PC가 다시 써도 남음)
 // 바로 쓰기 · 고치기 · 지우기. 한 번에 카드 하나만 고침 (state.vnoteEdit)
 // 메모를 마지막으로 쓴 사람. 콘텐츠 시트에서 직접 쓰거나 고친 글은 누가 썼는지 알 수 없어 이름을 붙이지 않음
 function vnoteWho(r) {
@@ -2586,7 +2592,7 @@ function toggleBold(ta) {
   return true;
 }
 const noteId = (r) => ((r.url.match(/\/video\/(\d+)/) || [])[1]) || String(r.url).replace(/[^\w]/g, '').slice(-40);   // 버튼·입력칸 id용
-// 「+ 메모」: 메모가 없는 영상 카드의 아래 줄 왼쪽
+// 「+ 메모」: 메모가 없는 영상 카드의 오른쪽 위
 function noteAdd(r, label) {
   const ed = state.vnoteEdit && state.vnoteEdit.url === r.url, saving = state.vnoteSaving && state.vnoteSaving[normUrl(r.url)];
   if (r.memo || ed || saving || !(r.tab && r.tab.sheetId)) return null;
@@ -2601,11 +2607,11 @@ function videoNote(r, label) {
   const saving = state.vnoteSaving && state.vnoteSaving[normUrl(r.url)];
   if (!ed && saving) return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' }, el('p', { class: 'vnote-text' }, r.memo ? richText(r.memo) : '메모 지우는 중…'), el('span', { class: 'meta', role: 'status', text: r.memo ? '저장 중…' : '' })), r.memo ? vnoteBy({ by: state.cnotes && state.cnotes.me }) : null);
   if (!ed) {
-    if (!r.memo) return null;   // 메모가 없으면 카드 아래 줄의 「+ 메모」만
+    if (!r.memo) return null;   // 메모가 없으면 「+ 메모」만
     return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' },
-      el('p', { class: 'vnote-text' }, richText(r.memo)),
       canEdit ? el('button', { class: 'ghost icon', type: 'button', id: 'vn-edit-' + vid, title: '메모 고치기', 'aria-label': label + ' 메모 고치기',
-        onclick: () => { state.vnoteEdit = { url: r.url, text: r.memo }; state.memoFocus = 'vn-ta-' + vid; drawContent(); } }, svgIcon(PENCIL)) : null), vnoteBy(vnoteWho(r)));
+        onclick: () => { state.vnoteEdit = { url: r.url, text: r.memo }; state.memoFocus = 'vn-ta-' + vid; drawContent(); } }, svgIcon(PENCIL)) : null,
+      el('p', { class: 'vnote-text' }, richText(r.memo))), vnoteBy(vnoteWho(r)));
   }
   const ta = el('textarea', { id: 'vn-ta-' + vid, maxlength: '300', 'aria-label': label + ' 메모', placeholder: '메모 (Enter 저장 · Esc 취소)' });
   ta.value = ed.text;
@@ -2668,8 +2674,8 @@ const phone = () => window.matchMedia('(max-width: 720px)').matches;
 function bestPerPage() {
   if (phone()) return BEST_MAX;
   // 카드 최소 너비 + 사이 12px. 화살표는 제목 줄에 있어 너비를 차지하지 않음
-  const w = (document.getElementById('view') || document.body).clientWidth, min = w >= 1000 ? 190 : 160;
-  return Math.max(1, Math.min(12, Math.floor((w + 12) / (min + 12))));
+  const w = (document.getElementById('view') || document.body).clientWidth;
+  return Math.max(1, Math.min(12, Math.floor((w + 12) / (300 + 12))));
 }
 // 본문 너비가 바뀌면(창 크기 · 채팅 열고 닫기) 베스트 영상 수를 다시 맞춤
 function fitBest() {
@@ -2733,9 +2739,9 @@ function loadContentNotes() {
     .catch((x) => { state.cnotesErr = errText(x); })
     .finally(() => { state.cnotesBusy = false; if (state.view === 'content' && state.content) drawContent(); else if (chatHere()) syncChat(); });
 }
-// 영상 카드 맨 아래 줄: 왼쪽 「+ 메모」, 오른쪽 피드백 완료 ✓ · 즐겨찾기 ★
-function cardFoot(url, info, label, left) {
-  if (!state.cnotes || !videoIdOf(url)) return left ? el('div', { class: 'vfoot' }, left) : null;
+// 영상 아래 줄 오른쪽: 즐겨찾기 카테고리 · 피드백 완료 ✓ · 즐겨찾기 ★
+function cardFoot(url, info, label) {
+  if (!state.cnotes || !videoIdOf(url)) return null;
   const id = videoIdOf(url), f = favOf(url), d = doneOf(url), c = catOf(f);
   const doneB = el('button', { class: 'mark-btn done' + (d ? ' on' : ''), type: 'button', id: 'done-' + id, 'aria-pressed': String(Boolean(d)), 'aria-label': '피드백 완료 · ' + label,
     title: d ? '피드백 완료: ' + [byName(d.by), d.at && when(d.at)].filter(Boolean).join(' · ') + ' — 누르면 취소' : '피드백 완료로 표시',
@@ -2743,7 +2749,7 @@ function cardFoot(url, info, label, left) {
   const favB = el('button', { class: 'mark-btn fav' + (f ? ' on' : ''), type: 'button', id: 'fav-' + id, 'aria-haspopup': 'menu', 'aria-pressed': String(Boolean(f)),
     'aria-label': '즐겨찾기' + (f ? ' (' + (c ? c.name : '카테고리 없음') + ')' : '') + ' · ' + label, title: f ? '즐겨찾기: ' + (c ? c.name : '카테고리 없음') : '즐겨찾기 카테고리 고르기',
     onclick: (e) => favMenu(e.currentTarget, url, info) }, svgIcon(STAR));
-  return el('div', { class: 'vfoot' }, left, el('div', { class: 'marks' }, c ? el('span', { class: 'cat-chip', text: c.name, title: '즐겨찾기 · ' + c.name }) : null, doneB, favB));
+  return el('div', { class: 'vfoot' }, el('div', { class: 'marks' }, c ? el('span', { class: 'cat-chip', text: c.name, title: '즐겨찾기 · ' + c.name }) : null, doneB, favB));
 }
 // ★ 누르면: 카테고리 목록에서 고름 (이미 즐겨찾기면 옮기기 · 빼기)
 function favMenu(btn, url, info) {
@@ -2784,11 +2790,9 @@ function goneCard(kind, f) {
   const card = el('a', { class: 'vcard gone', href: f.url, target: '_blank', rel: 'noopener', 'aria-label': (who ? '@' + who : '영상') + ' — 지금 콘텐츠 시트에 없는 영상, 새 창에서 열기' },
     el('div', { class: 'bimg' }),
     el('div', { class: 'vbody' },
-      f.tab ? el('div', { class: 'vprod' }, f.country ? el('span', { class: 'chip', text: f.country }) : null, el('span', { text: f.tab })) : null,
       el('div', { class: 'vby' }, el('span', { class: 'who', text: who ? '@' + who : '크리에이터 —' })),
-      el('div', { class: 'meta', text: '지금 콘텐츠 시트에 없는 영상이라 숫자를 볼 수 없습니다' }),
       markLine(kind, f)));
-  return el('div', { class: 'vwrap' }, card, cardFoot(f.url, { pid: f.pid, tab: f.tab, country: f.country }, who ? '@' + who : '영상', null));
+  return vwrap(card, cardFoot(f.url, { pid: f.pid, tab: f.tab, country: f.country }, who ? '@' + who : '영상'), el('div', { class: 'meta', text: '지금 콘텐츠 시트에 없는 영상이라 숫자와 메모를 볼 수 없습니다' }));
 }
 // 즐겨찾기 · 피드백 완료 켜고 끄기: 화면은 바로 바꾸고, 저장이 실패하면 되돌림. 여러 번 빨리 눌러도 마지막 결과만 반영
 const MARKS = { fav: { list: 'favs', fn: 'setContentFav', what: '즐겨찾기' }, done: { list: 'done', fn: 'setFeedbackDone', what: '피드백 완료' } };
@@ -3293,7 +3297,7 @@ function drawContentBody() {
   }
 
   if (state.contentPage === 'fav' || state.contentPage === 'done') {
-    // ── 즐겨찾기(카테고리별) · 피드백 완료 페이지. 기간과 관계없이 모두
+    // ── 즐겨찾기 · 피드백 완료 페이지: 제품별로 나눔 (즐겨찾기는 카테고리로 거를 수 있음). 기간과 관계없이 모두
     const kind = state.contentPage, isDone = kind === 'done';
     const sortKey = (isDone ? state.doneSort : state.favSort) || 'at';
     const byUrl = new Map();
@@ -3306,7 +3310,7 @@ function drawContentBody() {
       if (sortKey === 'at') return have.concat(gone).sort(byAt);
       return sortVideos(have, sortKey).concat(gone.sort(byAt));
     };
-    const make = (x) => (x.tab ? vidCard(x, 0, sortKey, { product: true, by: markLine(kind, x.mark) }) : goneCard(kind, x.mark));
+    const make = (x) => (x.tab ? vidCard(x, 0, sortKey, { by: markLine(kind, x.mark) }) : goneCard(kind, x.mark));
     const sortBar = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' }, [['at', isDone ? '완료순' : '추가순'], ...CONTENT_SORT].map(([k, label]) =>
       radio('msort', k, sortKey === k, label, () => { if (isDone) state.doneSort = k; else state.favSort = k; drawContent(); })));
     const undo = state.markUndo ? el('div', { class: 'undo-bar', role: 'status' }, el('span', { text: isDone ? '피드백 완료를 취소했습니다.' : '즐겨찾기에서 뺐습니다.' }),
@@ -3316,42 +3320,55 @@ function drawContentBody() {
       clearTimeout(state.markUndoTimer);
       state.markUndoTimer = setTimeout(() => { if (state.markUndo === mine) { state.markUndo = null; undo.remove(); } }, 10000);
     }
-    const body = [];
-    let tools;
-    if (isDone) {
-      tools = el('div', { class: 'ctools' }, el('span', { class: 'meta', text: '영상 ' + fmtInt.format(marks.length) + '개' }), sortBar);
-      const list = build(marks), g = gallery('done|' + sortKey, list, make);
-      shown.push(...g.shown.filter((x) => x.tab));
-      if (list.length) body.push(...g.nodes);
-      else if (state.cnotes) body.push(el('div', { class: 'empty', style: 'margin-top:8px', text: '아직 피드백을 완료한 영상이 없습니다. 영상 카드 오른쪽 아래 ✓를 누르면 여기에 모입니다.' }));
-    } else {
-      const groupsAll = favCats().map((c) => ({ c, id: c.id, name: c.name })).concat({ c: null, id: 'none', name: '카테고리 없음' });
-      for (const g of groupsAll) g.list = marks.filter((f) => (catOf(f) ? f.cat : 'none') === g.id);
-      const none = groupsAll.at(-1);
-      if (state.favCat !== 'none' && !groupsAll.some((g) => g.id === state.favCat)) state.favCat = 'all';
-      const cur = state.favCat;
-      const chip = (id, name, n) => radio('fcat', id, cur === id, [name, el('span', { class: 'n', text: String(n) })], () => { state.favCat = id; drawContent(); });
-      tools = el('div', { class: 'ctools' },
-        el('div', { class: 'cat-bar' },
-          el('div', { class: 'seg wrap', role: 'radiogroup', 'aria-label': '카테고리' }, chip('all', '전체', marks.length),
-            groupsAll.filter((g) => g !== none || none.list.length || cur === 'none').map((g) => chip(g.id, g.name, g.list.length))),
-          el('button', { class: 'ghost', type: 'button', id: 'cat-new', 'aria-haspopup': 'menu', text: '+ 카테고리', onclick: (e) => newCatMenu(e.currentTarget) })),
-        sortBar);
-      const groups = groupsAll.filter((g) => (cur === 'all' ? g.list.length : g.id === cur));
-      for (const g of groups) {
-        const list = build(g.list);
-        shown.push(...list.filter((x) => x.tab));
-        body.push(el('section', { class: 'fgroup', 'aria-label': g.name + ' 즐겨찾기' },
-          el('div', { class: 'fgroup-head' }, el('h2', {}, g.name, el('span', { class: 'n', text: String(list.length) })),
-            g.c && !String(g.id).startsWith('new:') ? el('button', { class: 'ghost icon', type: 'button', id: 'cat-' + g.id, 'aria-haspopup': 'menu', title: '이름 변경 · 삭제', 'aria-label': g.name + ' 카테고리 이름 변경 · 삭제', onclick: (e) => catMenu(e.currentTarget, g.c, list.length) }, svgIcon(DOTS_ICON)) : null),
-          list.length ? el('div', { class: 'vgrid' }, list.map(make)) : el('div', { class: 'empty', text: '이 카테고리에는 아직 영상이 없습니다. 영상 카드의 ☆를 눌러 「' + g.name + '」 카테고리를 고르세요.' })));
-      }
-      if (!groups.length && state.cnotes) body.push(el('div', { class: 'empty', style: 'margin-top:8px', text: '아직 즐겨찾기한 영상이 없습니다. 영상 카드 오른쪽 아래 ☆를 누르고 카테고리를 고르면 여기에 모입니다.' }));
+    // 카테고리로 거르기 (즐겨찾기만)
+    let list = marks, catBar = null, cat = null;
+    if (!isDone) {
+      const cats = favCats().map((c) => ({ c, id: c.id, name: c.name })).concat({ c: null, id: 'none', name: '카테고리 없음' });
+      for (const g of cats) g.list = marks.filter((f) => (catOf(f) ? f.cat : 'none') === g.id);
+      if (!cats.some((g) => g.id === state.favCat)) state.favCat = 'all';
+      cat = cats.find((g) => g.id === state.favCat) || null;
+      if (cat) list = cat.list;
+      const chip = (id, name, n) => radio('fcat', id, state.favCat === id, [name, el('span', { class: 'n', text: String(n) })], () => { state.favCat = id; drawContent(); });
+      catBar = el('div', { class: 'cat-bar' },
+        el('div', { class: 'seg wrap', role: 'radiogroup', 'aria-label': '카테고리' }, chip('all', '전체', marks.length),
+          cats.filter((g) => g.c || g.list.length || cat === g).map((g) => chip(g.id, g.name, g.list.length))),
+        cat && cat.c && !String(cat.id).startsWith('new:') ? el('button', { class: 'ghost', type: 'button', id: 'cat-' + cat.id, 'aria-haspopup': 'menu', 'aria-label': cat.name + ' 카테고리 이름 변경 · 삭제', text: '카테고리 편집',
+          onclick: (e) => catMenu(e.currentTarget, cat.c, cat.list.length) }) : null,
+        el('button', { class: 'ghost', type: 'button', id: 'cat-new', 'aria-haspopup': 'menu', text: '+ 카테고리', onclick: (e) => newCatMenu(e.currentTarget) }));
     }
+    // 제품별로 나눔: 콘텐츠 화면의 제품 순서대로. 시트에서 빠진 영상은 저장해 둔 PID·탭 이름으로 제품을 찾음
+    const okTabs = tabs.filter((t) => !t.error), prods = new Map(okTabs.map((t) => [t.key, { key: t.key, tab: t, country: t.country, name: prodName(t), list: [] }]));
+    for (const f of list) {
+      const v = byUrl.get(normUrl(f.url)), t = (v && v.tab) || (f.pid && okTabs.find((x) => x.pid === f.pid)) || okTabs.find((x) => x.key === f.tab);
+      const key = t ? t.key : 'gone:' + (f.tab || '');
+      if (!prods.has(key)) prods.set(key, { key, tab: null, country: f.country, name: f.tab || '제품을 알 수 없음', list: [] });
+      prods.get(key).list.push(f);
+    }
+    const all = [...prods.values()].filter((g) => g.list.length);
+    if (!all.some((g) => g.key === state.markProd)) state.markProd = '';
+    const prodSel = el('select', { class: 'prod-sel', id: 'mark-prod', 'aria-label': '제품 고르기' }, el('option', { value: '', text: '모든 제품 (' + list.length + ')' }),
+      all.map((g) => el('option', { value: g.key, text: (g.country ? g.country + ' · ' : '') + g.name + ' (' + g.list.length + ')' })));
+    prodSel.value = state.markProd;
+    prodSel.addEventListener('change', () => { state.markProd = prodSel.value; state.memoFocus = 'mark-prod'; drawContent(); });
+    const tools = el('div', { class: 'ctools' }, el('div', { class: 'cat-bar' }, catBar ? [...catBar.childNodes] : null, prodSel), sortBar);
+    const body = [];
+    const MORE = 12;   // 제품마다 처음 12개. 「더 보기」로 모두
+    state.markOpen = state.markOpen || {};
+    for (const g of all.filter((x) => !state.markProd || x.key === state.markProd)) {
+      const rowsG = build(g.list), open = state.markOpen[kind + g.key] || state.markProd || rowsG.length <= MORE, vis = open ? rowsG : rowsG.slice(0, MORE);
+      shown.push(...vis.filter((x) => x.tab));
+      body.push(el('section', { class: 'fgroup', 'aria-label': g.name + ' ' + MARKS[kind].what },
+        el('div', { class: 'fgroup-head' }, g.tab && g.tab.image ? el('img', { src: g.tab.image, alt: '', referrerpolicy: 'no-referrer' }) : null,
+          el('h2', {}, g.country ? el('span', { class: 'chip', text: g.country }) : null, g.name, el('span', { class: 'n', text: rowsG.length + '개' }))),
+        el('div', { class: 'vgrid' }, vis.map(make)),
+        open ? null : el('div', { class: 'gal-more' }, el('button', { class: 'ghost', type: 'button', text: g.name + ' ' + (rowsG.length - MORE) + '개 더 보기', onclick: () => { state.markOpen[kind + g.key] = true; drawContent(); } }))));
+    }
+    if (!all.length && state.cnotes) body.push(el('div', { class: 'empty', style: 'margin-top:8px', text: isDone ? '아직 피드백을 완료한 영상이 없습니다. 영상 카드의 ✓를 누르면 여기에 모입니다.'
+      : cat ? '「' + cat.name + '」 카테고리에는 아직 영상이 없습니다. 영상 카드의 ☆를 눌러 이 카테고리를 고르세요.' : '아직 즐겨찾기한 영상이 없습니다. 영상 카드의 ☆를 누르고 카테고리를 고르면 여기에 모입니다.' }));
     view.replaceChildren(...[
       backTo('콘텐츠 대시보드', () => { state.contentPage = ''; }),
       el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: MARKS[kind].what }), actions('')),
-      el('p', { class: 'page-sub', text: state.cnotes ? '팀이 함께 보는 목록 · 기간과 관계없이 모두 보여 줍니다'
+      el('p', { class: 'page-sub', text: state.cnotes ? '팀이 함께 보는 목록 · 제품별로 나눠 기간과 관계없이 모두 보여 줍니다'
         : state.cnotesErr ? MARKS[kind].what + ' 목록을 불러오지 못했습니다: ' + state.cnotesErr : '불러오는 중…' }),
       favErr, undo, tools, ...body].filter(Boolean));
     loadThumbs(shown);
@@ -3385,7 +3402,7 @@ function drawContentBody() {
         el('div', { class: 'cperiod' }, state.cnotes ? favSeg : null, favOnly ? null : mNav,
           el('span', { class: 'meta', text: favOnly ? '즐겨찾기는 기간과 관계없이 모두 · 영상 ' + rows.length + '개' : (short && cr.by[selTab.country || ''] && cr.by[selTab.country || ''].end ? cr.label + ' · ' + cr.span(cr.by[selTab.country || '']) : periodText) + ' · 영상 ' + fmtInt.format(rows.length) + '개' })),
         sortSeg('csort', sortKey, (k) => { state.contentSort = k; drawContent(); })),
-      ...(rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: favOnly ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드 오른쪽 아래 ☆를 누르세요.'
+      ...(rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: favOnly ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드의 ☆를 누르세요.'
           : allVids(selTab).length ? emptyText : '이 탭에는 아직 영상이 없습니다.' })])].filter(Boolean));
     loadThumbs(shown);
     return;
