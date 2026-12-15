@@ -46,6 +46,7 @@
   .tab-row { padding: 0 var(--side) 0 var(--rail); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 4px 16px; }
   .tab-row > .seg { margin: 0 0 6px auto; }
   @media (min-width: 721px) { .tab-row { min-height: 44px; } }   /* 기간 선택이 없는 페이지에서도 높이 그대로 */
+  .tab-row > .back { margin-bottom: 6px; }
   .dash-tabs { display: flex; gap: 20px; }  /* 탭 글자 = 로고·페이지 제목과 같은 왼쪽 줄 */
   .dtab { min-height: 38px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .2s, border-color .2s; }
   .dtab svg { display: none; }   /* 아이콘은 휴대폰 아래 메뉴에서만 */
@@ -632,7 +633,7 @@
   .admin-side .inline-form { flex-wrap: wrap; }
   @media (max-width: 1100px) { .admin-cols { grid-template-columns: minmax(0, 1fr); } }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .status-bar { display: grid; gap: var(--gap-s); margin-bottom: var(--gap-s); }
+  .status-bar { display: grid; gap: var(--gap-s); margin-bottom: var(--gap-l); }
   .status-bar:empty { display: none; }
   .alert { display: flex; align-items: flex-start; gap: var(--gap-m); padding: 10px 14px; border-radius: 12px; font-size: 13px; line-height: 1.45; }
   .alert b { font-weight: 700; }
@@ -658,7 +659,8 @@
     .top-actions { display: flex; gap: var(--gap-s); }
     .top-actions > button { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
     .tab-row { position: sticky; top: 0; z-index: 10; padding-top: 6px; padding-bottom: 6px; background: rgba(255,255,255,.96); border-bottom: 1px solid var(--line); }
-    .tab-row:has(#period-seg[hidden]) { display: contents; }
+    .tab-row:has(#period-seg[hidden]):not(:has(> .back)) { display: contents; }
+    .tab-row > .back { margin-bottom: 0; }
     .tab-row > .seg { display: flex; width: 100%; margin: 0; }
     .tab-row > .seg[hidden] { display: none; }
     .tab-row > .seg label { flex: 1; padding: 0 4px; }
@@ -1008,7 +1010,11 @@ function show(pid, view) {
   state.view = view === 'admin' || view === 'content' ? view : null;
   state.pid = !state.view && pid && product(pid) ? pid : null;
   const sub = Boolean(state.pid || state.view === 'admin');
-  document.getElementById('back').hidden = !sub;
+  // 뒤로 가기: 관리자 화면은 위쪽 흰 바의 맨 아래 줄(다른 화면에서 대시보드 탭이 있는 자리), 제품 화면은 본문 맨 위
+  const back = document.getElementById('back');
+  if (state.view === 'admin') document.querySelector('.tab-row').prepend(back);
+  else document.querySelector('main').insertBefore(back, document.getElementById('view'));
+  back.hidden = !sub;
   syncPeriodSeg();
   // 관리자 화면에서는 매출·콘텐츠 대시보드 탭을 숨김 (뒤로 가기로 돌아감)
   document.querySelector('.dash-tabs').hidden = state.view === 'admin';
@@ -2723,7 +2729,7 @@ const favInfo = (r) => ({ pid: (r.tab && r.tab.pid) || r.pid || '', tab: r.tab ?
 const scopeOf = (t) => 'p:' + (t.pid || t.key);
 const byName = (e) => String(e || '').split('@')[0];
 function openContentTab(key, favOnly) {
-  state.contentPage = ''; state.contentTab = key; state.contentFavOnly = favOnly; state.markUndo = null; state.favErr = null; state.vnoteEdit = null;
+  state.contentPage = ''; state.contentTab = key; state.contentMark = favOnly ? 'fav' : ''; state.markUndo = null; state.favErr = null; state.vnoteEdit = null;
   drawContent(); window.scrollTo({ top: 0 });
 }
 // 즐겨찾기('fav') · 피드백 완료('done') · 당일·7일 전체 영상('all') 페이지
@@ -2764,6 +2770,16 @@ function favMenu(btn, url, info) {
     f ? { sep: true } : null,
     f ? { text: '즐겨찾기에서 빼기', danger: true, run: () => { state.memoFocus = back; setMark('fav', url, info, false); } } : null,
   ].filter(Boolean), b.right, b.bottom + 6, btn, { right: true, above: b.top - 6 });
+}
+// 즐겨찾기·피드백 완료 목록에서 뺀 뒤 10초 동안 보이는 「되돌리기」
+function undoBar() {
+  const mine = state.markUndo;
+  if (!mine) return null;
+  const bar = el('div', { class: 'undo-bar', role: 'status' }, el('span', { text: mine.kind === 'done' ? '피드백 완료를 취소했습니다.' : '즐겨찾기에서 뺐습니다.' }),
+    el('button', { class: 'ghost sm', type: 'button', text: '되돌리기', onclick: () => { state.markUndo = null; setMark(mine.kind, mine.url, mine.info, true, mine.cat); } }));
+  clearTimeout(state.markUndoTimer);
+  state.markUndoTimer = setTimeout(() => { if (state.markUndo === mine) { state.markUndo = null; bar.remove(); } }, 10000);
+  return bar;
 }
 // 카테고리 만들기 · 이름 바꾸기 · 지우기
 function catCall(fn, arg, after) {
@@ -2812,7 +2828,7 @@ function setMark(kind, url, info, on, cat) {
     }
     n[M.list].push(Object.assign({ url: u, pid: info.pid || '', tab: info.tab || '', country: info.country || '', by: n.me || '', at: new Date().toISOString() }, old || {}, kind === 'fav' ? { cat: id } : {}));
   }
-  state.markUndo = !on && state.contentPage === kind ? { kind, url: u, info, cat: old && old.cat ? { cat: old.cat } : undefined } : null;
+  state.markUndo = !on && (state.contentPage === kind || (state.contentTab && state.contentMark === kind)) ? { kind, url: u, info, cat: old && old.cat ? { cat: old.cat } : undefined } : null;
   state.favErr = null;
   state.favPending = (state.favPending || 0) + 1;
   drawContent();
@@ -3317,13 +3333,7 @@ function drawContentBody() {
     const make = (x) => (x.tab ? vidCard(x, 0, sortKey, { by: markLine(kind, x.mark) }) : goneCard(kind, x.mark));
     const sortBar = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' }, [['at', isDone ? '완료순' : '추가순'], ...CONTENT_SORT].map(([k, label]) =>
       radio('msort', k, sortKey === k, label, () => { if (isDone) state.doneSort = k; else state.favSort = k; drawContent(); })));
-    const undo = state.markUndo ? el('div', { class: 'undo-bar', role: 'status' }, el('span', { text: isDone ? '피드백 완료를 취소했습니다.' : '즐겨찾기에서 뺐습니다.' }),
-      el('button', { class: 'ghost sm', type: 'button', text: '되돌리기', onclick: () => { const u = state.markUndo; state.markUndo = null; setMark(u.kind, u.url, u.info, true, u.cat); } })) : null;
-    if (undo) {
-      const mine = state.markUndo;
-      clearTimeout(state.markUndoTimer);
-      state.markUndoTimer = setTimeout(() => { if (state.markUndo === mine) { state.markUndo = null; undo.remove(); } }, 10000);
-    }
+    const undo = undoBar();
     // 카테고리로 거르기 (즐겨찾기만)
     let list = marks, catBar = null, cat = null;
     if (!isDone) {
@@ -3383,17 +3393,18 @@ function drawContentBody() {
     // ── 상세보기: 그 제품의 영상 갤러리 (특이사항까지)
     const sortKey = state.contentSort || 'gmv';
     const favRows = rowsOf([selTab], (v) => isFav(v.url), true);
-    const favOnly = Boolean(state.contentFavOnly);
-    if (favOnly) rows.splice(0, rows.length, ...favRows);
+    const doneRows = rowsOf([selTab], (v) => Boolean(doneOf(v.url)), true);
+    const mark = state.contentMark || '';   // '' 전체 영상 · 'fav' 즐겨찾기 · 'done' 피드백 완료 (둘은 기간과 관계없이 모두)
+    if (mark) rows.splice(0, rows.length, ...(mark === 'fav' ? favRows : doneRows));
     sortVideos(rows, sortKey);
-    const g = gallery([selTab.key, favOnly ? 'fav' : cr.text, sortKey].join('|'), rows, (x, i) => vidCard(x, i + 1, sortKey, { by: favOnly ? markLine('fav', favOf(x.url)) : null }));
+    const g = gallery([selTab.key, mark || cr.text, sortKey].join('|'), rows, (x, i) => vidCard(x, i + 1, sortKey, { by: mark ? markLine(mark, mark === 'fav' ? favOf(x.url) : doneOf(x.url)) : null }));
     shown.push(...g.shown);
     const favSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '보기' },
-      radio('cfav', 'all', !favOnly, '전체 영상', () => { state.contentFavOnly = false; drawContent(); }),
-      radio('cfav', 'fav', favOnly, '★ 즐겨찾기 ' + favRows.length, () => { state.contentFavOnly = true; drawContent(); }));
+      [['', '전체 영상'], ['done', '✓ 피드백 완료 ' + doneRows.length], ['fav', '★ 즐겨찾기 ' + favRows.length]].map(([k, label]) =>
+        radio('cfav', k || 'all', mark === k, label, () => { state.contentMark = k; state.markUndo = null; drawContent(); })));
     const sheetLink = selTab.url || (d.sheet && d.sheet.url) + '#gid=' + selTab.gid;
     view.replaceChildren(...[
-      backTo('콘텐츠 대시보드', () => { state.contentTab = ''; state.contentFavOnly = false; }),
+      backTo('콘텐츠 대시보드', () => { state.contentTab = ''; state.contentMark = ''; }),
       el('div', { class: 'title-row' },
         el('div', { class: 'cprod' },
           selTab.image ? el('img', { src: selTab.image, alt: '', referrerpolicy: 'no-referrer' }) : null,
@@ -3401,12 +3412,12 @@ function drawContentBody() {
             el('div', { class: 'meta', text: [selTab.product ? '콘텐츠 탭 ' + selTab.key : '', selTab.pid ? 'PID ' + selTab.pid : '', '콘텐츠 시트 영상 ' + fmtInt.format(selTab.videos.length) + '개'].filter(Boolean).join(' · ') }))),
         actions(sheetLink)),
       state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
-      favErr, favOnly ? null : recentNote,
+      favErr, undoBar(), mark ? null : recentNote,
       el('div', { class: 'ctools' },
-        el('div', { class: 'cperiod' }, state.cnotes ? favSeg : null, favOnly ? null : mNav,
-          el('span', { class: 'meta', text: favOnly ? '즐겨찾기는 기간과 관계없이 모두 · 영상 ' + rows.length + '개' : (short && cr.by[selTab.country || ''] && cr.by[selTab.country || ''].end ? cr.label + ' · ' + cr.span(cr.by[selTab.country || '']) : periodText) + ' · 영상 ' + fmtInt.format(rows.length) + '개' })),
+        el('div', { class: 'cperiod' }, state.cnotes ? favSeg : null, mark ? null : mNav,
+          el('span', { class: 'meta', text: mark ? (mark === 'fav' ? '즐겨찾기는' : '피드백 완료는') + ' 기간과 관계없이 모두 · 영상 ' + rows.length + '개' : (short && cr.by[selTab.country || ''] && cr.by[selTab.country || ''].end ? cr.label + ' · ' + cr.span(cr.by[selTab.country || '']) : periodText) + ' · 영상 ' + fmtInt.format(rows.length) + '개' })),
         sortSeg('csort', sortKey, (k) => { state.contentSort = k; drawContent(); })),
-      ...(rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: favOnly ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드의 ☆를 누르세요.'
+      ...(rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: mark === 'done' ? '이 제품에는 아직 피드백을 완료한 영상이 없습니다. 「전체 영상」에서 카드의 ✓를 누르세요.' : mark ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드의 ☆를 누르세요.'
           : allVids(selTab).length ? emptyText : '이 탭에는 아직 영상이 없습니다.' })])].filter(Boolean));
     loadThumbs(shown);
     return;
