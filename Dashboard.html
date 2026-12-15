@@ -103,8 +103,11 @@
   .delta.up { color: var(--up); } .delta.down { color: var(--down); }
 
   /* 제품 카드 */
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(520px, 100%), 1fr)); gap: var(--gap-m); }
-  .pcard { display: flex; flex-direction: column; gap: var(--gap-m); cursor: pointer; transition: transform .2s ease, box-shadow .2s ease; }
+  /* 제품 카드: 매출 · 콘텐츠 대시보드 모두 PC에서 한 줄에 3개 (태블릿 2개, 휴대폰 1개) */
+  .grid, .ccards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-m); }
+  @media (min-width: 721px) { .grid, .ccards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 1100px) { .grid, .ccards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .pcard { container-type: inline-size; display: flex; flex-direction: column; gap: var(--gap-m); cursor: pointer; transition: transform .2s ease, box-shadow .2s ease; }
   .pcard:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
   .phead { --ph: 72px; display: grid; grid-template-columns: var(--ph) 1fr; gap: var(--gap-m); align-items: center; }
   .thumb { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: var(--surface-2); display: block; }
@@ -564,7 +567,6 @@
   }
   .linkish { min-height: 28px; padding: 0 2px; border: 0; border-radius: 6px; background: none; font: inherit; cursor: pointer; }
   .linkish:hover { text-decoration: underline; }
-  .ccards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: var(--gap-m); }
   .ccard { display: flex; flex-direction: column; gap: var(--gap-m); cursor: pointer; transition: transform .2s ease, box-shadow .2s ease; }
   .ccard:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
   .ccard .thumb.ph { display: flex; align-items: center; justify-content: center; color: var(--muted); }
@@ -588,9 +590,22 @@
   .mnav-btn:disabled { opacity: .3; cursor: default; }
   .mnav-btn svg { width: 16px; height: 16px; }
   .phead.with-nav { grid-template-columns: var(--ph) 1fr auto; }
+  /* 카드 안 배치는 화면이 아니라 카드 너비에 맞춤: 넓으면 4칸 + 2칸, 좁으면 여섯 칸을 3칸씩, 더 좁으면 2칸씩 */
+  .pstats { display: flex; flex-direction: column; gap: var(--gap-m); }
+  .pcard .chart-box { margin-top: auto; }
+  @container (max-width: 519px) {
+    .pstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-s); }
+    .pstats > .stats { display: contents; }
+    .pstats .stat { padding: 8px 6px; }
+    .pcard .phead .pname { font-size: 18px; }
+    .pcard .phead.with-nav { grid-template-columns: var(--ph) minmax(0, 1fr); row-gap: 6px; }
+    .pcard .phead.with-nav > .thumb { grid-row: 1 / span 2; }
+    .pcard .phead.with-nav > .month-nav { grid-column: 2; justify-self: start; }
+  }
+  @container (max-width: 344px) { .pstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   /* 달을 바꾼 카드만: 숫자·그래프가 화살표 방향에서 살짝 밀려 들어옴 */
-  .pcard.month-next .stats, .pcard.month-next .chart-box, .pcard.month-next .meta { animation: slideFromRight .38s cubic-bezier(.2,.8,.2,1); }
-  .pcard.month-prev .stats, .pcard.month-prev .chart-box, .pcard.month-prev .meta { animation: slideFromLeft .38s cubic-bezier(.2,.8,.2,1); }
+  .pcard.month-next .pstats, .pcard.month-next .chart-box, .pcard.month-next .meta { animation: slideFromRight .38s cubic-bezier(.2,.8,.2,1); }
+  .pcard.month-prev .pstats, .pcard.month-prev .chart-box, .pcard.month-prev .meta { animation: slideFromLeft .38s cubic-bezier(.2,.8,.2,1); }
   @keyframes slideFromRight { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
   @keyframes slideFromLeft { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .pcard.month-next *, .pcard.month-prev * { animation: none !important; } }
@@ -2153,8 +2168,7 @@ function buildCard(p) {
           el('div', { class: 'pline' }, el('span', { class: 'chip', text: p.country }), el('button', { class: 'pname', type: 'button', title: '상세 보기', 'aria-label': p.label + ' 상세 보기', onclick: () => go(p.pid) }, p.name)),
           el('div', { class: 'meta', text: (t.g && !t.g.empty ? t.g.start + ' ~ ' + t.g.end : '이 기간 데이터 없음') + ' · ' + p.currency + ' (' + SYMBOL[p.currency] + ')' })),
         state.period === 'month' ? monthNav(p.pid, true) : null),
-      el('div', { class: 'stats' }, SERIES.map(stat)),
-      cardInvites(p, t),
+      el('div', { class: 'pstats' }, el('div', { class: 'stats' }, SERIES.map(stat)), cardInvites(p, t)),
       el('div', { class: 'chart-box' }, el('canvas', { id: 'c-' + p.pid, role: 'img', 'aria-label': p.label + ' 일별 GMV, 콘텐츠 수, 판매 수, 라이브 수 그래프' })));
     return card;
   }
