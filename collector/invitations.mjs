@@ -44,6 +44,10 @@ const GID = opt("gid");
 const PUSH = !flag("no-push");
 const APPEND = flag("append");
 const REPLACE = flag("replace");
+// --sync: keep the tab and change only what differs (rows matched by 캠페인 명 + 크리에이터명): fix A~F, update
+// 수락여부 (I), add new invitations' rows at the bottom, delete rows of this keyword's invitations that are gone.
+// The team's own columns (G GMV, H 등급, J 특이사항, K~) are never touched.
+const SYNC = flag("sync");
 // invitation_group_status values of the list API
 const STATUS_CODES = { ongoing: 1, expiring: 2, completed: 4 };
 const STATUSES = (opt("status") || "ongoing,expiring,completed").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
@@ -52,7 +56,7 @@ const SHOP_TZ = { US: "America/Los_Angeles", UK: "Europe/London", DE: "Europe/Be
 const HEADER = ["담당자", "요청일", "마감일", "캠페인 명", "제품 구분", "크리에이터명", "GMV", "등급", "수락여부", "특이사항"];
 const r = REGIONS[KEY];
 if (!r || (!KEYWORD && !PRODUCT_ID) || (PUSH && (!SHEET || !GID)) || STATUSES.some((x) => !STATUS_CODES[x])) {
-  console.error('사용법: node collector/invitations.mjs --keyword 3DCC --product "다크아 3종" --sheet <시트ID> --gid <탭gid> [--region US] [--product-id <ID>] [--no-push] [--append | --replace] [--status ongoing,expiring,completed]');
+  console.error('사용법: node collector/invitations.mjs --keyword 3DCC --product "다크아 3종" --sheet <시트ID> --gid <탭gid> [--region US] [--product-id <ID>] [--no-push] [--append | --replace | --sync] [--status ongoing,expiring,completed]');
   process.exit(2);
 }
 const GOOGLE_PROFILE = path.join(PROFILE_ROOT, "google-chrome"); // same path as collector/login-google.mjs
@@ -226,7 +230,13 @@ function buildRows(results) {
 const exportUrl = (fmt) => `https://docs.google.com/spreadsheets/d/${SHEET}/export?format=${fmt}&gid=${GID}`;
 async function readTab2D(page) {
   // through the profile's cookies outside the page: the export redirects to another Google domain
-  const res = await page.context().request.get(exportUrl("tsv"), { timeout: 60_000 });
+  let res;
+  for (let i = 0; ; i++) {
+    res = await page.context().request.get(exportUrl("tsv"), { timeout: 60_000 });
+    // 429 = too many reads in a short time: wait and read again
+    if (res.status() !== 429 || i >= 5) break;
+    await page.waitForTimeout(15_000 * (i + 1));
+  }
   if (!res.ok()) throw new Error(`시트를 읽지 못했습니다 (HTTP ${res.status()})`);
   return (await res.text()).split(/\r?\n/).map((l) => l.split("\t"));
 }
@@ -306,6 +316,121 @@ async function pushToSheet(rows) {
   }
 }
 
+// ---- 3b. sync: change only what differs ----
+const filledRow = (c) => c.some((v) => (v || "").replace(/[\s​]/g, ""));
+const runsOf = (items) => { // consecutive row numbers → [[item, item, …], …]
+  const out = [];
+  for (const x of [...items].sort((a, b) => a.row - b.row)) { const last = out.at(-1); if (last && last.at(-1).row === x.row - 1) last.push(x); else out.push([x]); }
+  return out;
+};
+async function syncSheet(rows) {
+  if (!fs.existsSync(GOOGLE_PROFILE)) throw new Error("구글 시트 로그인 정보가 없습니다. 로그인_구글시트.cmd 를 먼저 실행하세요.");
+  const context = await chromium.launchPersistentContext(GOOGLE_PROFILE, {
+    headless: false, channel: "chrome", viewport: { width: 1440, height: 900 }, locale: "ko-KR",
+    ignoreDefaultArgs: ["--enable-automation"], permissions: ["clipboard-read", "clipboard-write"],
+  });
+  try {
+    const page = context.pages()[0] ?? (await context.newPage());
+    await page.goto(`https://docs.google.com/spreadsheets/d/${SHEET}/edit?gid=${GID}#gid=${GID}`, { waitUntil: "domcontentloaded", timeout: 90_000 });
+    if (!page.url().startsWith("https://docs.google.com/spreadsheets")) throw new Error("구글 로그인이 필요합니다. 로그인_구글시트.cmd 를 실행하세요.");
+    await page.locator("#t-name-box").waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(3000);
+    const tabName = await page.evaluate(() => document.querySelector(".docs-sheet-active-tab .docs-sheet-tab-name")?.textContent);
+    const goTo = async (ref) => {
+      await page.locator("#t-name-box").click();
+      await page.keyboard.press("Control+A");
+      await page.keyboard.type(ref);
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(600);
+    };
+    const cellText = async (ref) => { await goTo(ref); return ((await page.evaluate(() => document.querySelector("#t-formula-bar-input")?.innerText)) || "").replace(/[\s​]+$/g, "").trim(); };
+    const paste = async (ref, lines) => {
+      await goTo(ref);
+      await page.evaluate((t) => {
+        let el = document.activeElement;
+        if (el && el.tagName === "IFRAME") el = el.contentDocument.activeElement || el.contentDocument.body;
+        const dt = new DataTransfer();
+        dt.setData("text/plain", t);
+        el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+      }, lines.join("\n"));
+      await page.waitForTimeout(1200);
+    };
+
+    const raw = await readTab2D(page); // raw[i] is sheet row i + 1
+    if (raw[0]?.slice(0, 6).join("|") !== HEADER.slice(0, 6).join("|")) throw new Error(`'${tabName}' 탭 머리글이 양식과 다릅니다: ${raw[0]?.join(", ")}`);
+    let lastRow = 1;
+    raw.forEach((c, i) => { if (i > 0 && filledRow(c)) lastRow = i + 1; });
+    const mineNames = new Set(rows.map((x) => x[3].trim()));
+    const isMine = (d) => (KEYWORD ? d.toUpperCase().includes(KEYWORD.toUpperCase()) : mineNames.has(d.trim()));
+    const keyOf = (c) => `${(c[3] || "").trim()}\t${(c[5] || "").trim()}`;
+    const pool = new Map();
+    rows.forEach((w, i) => { const k = keyOf(w); if (!pool.has(k)) pool.set(k, []); pool.get(k).push(i); });
+    const used = new Set(), del = [], fix = [], acc = [];
+    let mine = 0;
+    for (let i = 1; i < lastRow; i++) {
+      const c = raw[i];
+      if (!filledRow(c) || !isMine(c[3] || "")) continue; // other invitations and blank rows stay as they are
+      mine++;
+      const q = pool.get(keyOf(c));
+      if (!q?.length) { del.push({ row: i + 1, c }); continue; }
+      const w = rows[q.shift()];
+      used.add(w);
+      if ([0, 1, 2, 3, 4, 5].some((k) => (c[k] || "").trim() !== (w[k] || "").trim())) fix.push({ row: i + 1, c, w });
+      if ((c[8] || "").trim() !== (w[8] || "").trim()) acc.push({ row: i + 1, c, w });
+    }
+    const add = rows.filter((w) => !used.has(w));
+    log(`'${tabName}' 탭: 이 초대장 행 ${mine}개 중 삭제 ${del.length} · 내용 수정 ${fix.length} · 수락여부 변경 ${acc.length} · 새로 추가 ${add.length}`);
+    // a wrong guess must not wipe the tab: many deletions at once need a person to look first
+    if (del.length > Math.max(50, Math.floor(mine * 0.2)) && !flag("allow-many-deletes"))
+      throw new Error(`지울 행이 ${del.length}개로 너무 많아 멈췄습니다 (이 초대장 행 ${mine}개). 확인 후 --allow-many-deletes 로 다시 실행하세요.`);
+
+    // the export can lag behind the sheet: check in the page that each place holds what was read before changing it
+    for (const run of [...runsOf(del), ...runsOf(fix), ...runsOf(acc)]) {
+      for (const x of [run[0], run.at(-1)]) {
+        const d = await cellText(`D${x.row}`);
+        if (d !== (x.c[3] || "").trim()) throw new Error(`시트 ${x.row}행이 읽은 내용과 달라 멈췄습니다 (D: '${d}' / 예상 '${(x.c[3] || "").trim()}') — 잠시 뒤 다시 실행하세요`);
+      }
+    }
+    // 1) fix A~F and I in place, 2) add new rows below the last row, 3) delete rows from the bottom up
+    for (const run of runsOf(fix)) await paste(`A${run[0].row}`, run.map((x) => x.w.slice(0, 6).join("\t")));
+    for (const run of runsOf(acc)) {
+      // an empty paste changes nothing: clear blank 수락여부 with Delete, paste the Y's
+      for (const part of run.reduce((o, x) => { const l = o.at(-1); if (l && !!l[0].w[8] === !!x.w[8]) l.push(x); else o.push([x]); return o; }, [])) {
+        if (part[0].w[8]) await paste(`I${part[0].row}`, part.map((x) => x.w[8]));
+        else { await goTo(`I${part[0].row}:I${part.at(-1).row}`); await page.keyboard.press("Delete"); await page.waitForTimeout(800); }
+      }
+    }
+    if (add.length) await paste(`A${lastRow + 1}`, add.map((w) => w.join("\t")));
+    for (const run of runsOf(del).reverse()) {
+      await goTo(`${run[0].row}:${run.at(-1).row}`);
+      await page.keyboard.press("Control+Alt+Minus"); // 행 삭제
+      await page.waitForTimeout(1500);
+    }
+
+    // read back: this keyword's rows must now be exactly the new rows (same creators, same 수락여부)
+    const want = new Map();
+    for (const w of rows) { const k = `${keyOf(w)}\t${(w[8] || "").trim()}`; want.set(k, (want.get(k) || 0) + 1); }
+    let bad = -1, count = 0;
+    for (let i = 0; i < 30 && bad !== 0; i++) {
+      await page.waitForTimeout(i ? 6000 : 3000);
+      const got = new Map(want);
+      count = 0;
+      for (const c of (await readTab2D(page)).slice(1)) {
+        if (!filledRow(c) || !isMine(c[3] || "")) continue;
+        count++;
+        const k = `${keyOf(c)}\t${(c[8] || "").trim()}`;
+        got.set(k, (got.get(k) || 0) - 1);
+      }
+      bad = [...got.values()].reduce((n, v) => n + Math.abs(v), 0);
+    }
+    if (bad !== 0) throw new Error(`시트 확인 실패: 이 초대장 행 ${count}/${rows.length}개, 맞지 않는 행 ${bad}개 — 시트를 확인하세요`);
+    log(`시트 확인 완료: 이 초대장 행 ${rows.length}개 모두 일치`);
+    return { tabName, deleted: del.length, fixed: fix.length, accepted: acc.length, added: add.length };
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
 // ---- run ----
 try {
   const results = FROM ? JSON.parse(fs.readFileSync(path.resolve(FROM), "utf8")) : await collectInvitations();
@@ -319,8 +444,13 @@ try {
   if (bad.length) log(`인원 수가 맞지 않은 초대장 ${bad.length}개 (특이사항에 표시): ${bad.join(", ")}`);
   let res = null;
   if (PUSH) {
-    res = await pushToSheet(rows);
-    log(`✔ 완료: '${res.tabName}' 탭 A${res.startRow}:J${res.startRow + rows.length - 1}`);
+    if (SYNC) {
+      res = await syncSheet(rows);
+      log(`✔ 완료: '${res.tabName}' 탭 — 삭제 ${res.deleted} · 수정 ${res.fixed} · 수락여부 ${res.accepted} · 추가 ${res.added}`);
+    } else {
+      res = await pushToSheet(rows);
+      log(`✔ 완료: '${res.tabName}' 탭 A${res.startRow}:J${res.startRow + rows.length - 1}`);
+    }
   }
   if (SUMMARY_OUT) {
     // totals for the weekly tracking sheet: cumulative invited creators and those who added the product

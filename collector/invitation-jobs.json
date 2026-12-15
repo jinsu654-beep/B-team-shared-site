@@ -1,0 +1,118 @@
+{
+ "_note": "초대장 주간 자동화 제품 목록 (팀 공용). 제품 추가: 한 줄 복사 후 region·productId·keyword(이름 코드)·product(E열)·sheet·gid·trackingTitle(제품주간트래킹 블록 제목 앞부분, 없으면 트래킹은 건너뜀)",
+ "tracking": {
+  "sheet": "1pu6_47KJnSa33f6AAsin0UBLLzAfubddEaJMt6ee3bQ",
+  "gid": "1875530520"
+ },
+ "jobs": [
+  {
+   "name": "US TX크림",
+   "region": "US",
+   "productId": "1729717561093951515",
+   "keyword": "TXC",
+   "product": "TX크림",
+   "sheet": "1gHrlOLWHsT3tvDNyV2c43GuGMyLPfIAoXL9B0LJdc88",
+   "gid": "285365057",
+   "trackingTitle": "[US] TX크림"
+  },
+  {
+   "name": "US TXA&코직 7종",
+   "region": "US",
+   "productId": "1732630893397315611",
+   "keyword": "TXAKAB7",
+   "product": "TXA&코직 7종",
+   "sheet": "1gHrlOLWHsT3tvDNyV2c43GuGMyLPfIAoXL9B0LJdc88",
+   "gid": "1834493249",
+   "trackingTitle": "[US] TXA&코직 7종"
+  },
+  {
+   "name": "US 8종 번들",
+   "region": "US",
+   "productId": "1732273382370938907",
+   "keyword": "8SCGLB",
+   "product": "8종 번들",
+   "sheet": "14Ps-jFCx19fZus15XRAMbQwa-95UGCB8DqOLfM3MXoA",
+   "gid": "1025271643"
+  },
+  {
+   "name": "US 다크서클 1종",
+   "region": "US",
+   "productId": "1729718097057910811",
+   "keyword": "1DCC",
+   "product": "다크아 1종",
+   "sheet": "1OSflj_4NW0tCTsOuKHZGAB2MzxWSayfs2xOQP9U88Ig",
+   "gid": "1433153845",
+   "trackingTitle": "[US] 다크서클 커버 아이크림(미국)"
+  },
+  {
+   "name": "US 다크서클 3종",
+   "region": "US",
+   "productId": "1732821494201159707",
+   "keyword": "3DCC",
+   "product": "다크아 3종",
+   "sheet": "1OSflj_4NW0tCTsOuKHZGAB2MzxWSayfs2xOQP9U88Ig",
+   "gid": "285365057",
+   "trackingTitle": "[US] 다크서클 커버 아이크림 3종"
+  },
+  {
+   "name": "UK 코직 5종 번들",
+   "region": "UK",
+   "productId": "1729882306526746802",
+   "keyword": "5KBR",
+   "product": "코직 5종 번들",
+   "sheet": "1bMSuVOAWt7Ae_8qTBCgJiFKZ-vn2zSoJAWZl3IPbD6s",
+   "gid": "1618474135",
+   "trackingTitle": "[UK] 코직 5종번들"
+  },
+  {
+   "name": "UK 코직 3종 번들",
+   "region": "UK",
+   "productId": "1729882238561458354",
+   "keyword": "3KBR",
+   "product": "코직 3종 번들",
+   "sheet": "1bMSuVOAWt7Ae_8qTBCgJiFKZ-vn2zSoJAWZl3IPbD6s",
+   "gid": "424106663",
+   "trackingTitle": "[UK] 코직 3종번들"
+  },
+  {
+   "name": "UK 다크서클",
+   "region": "UK",
+   "productId": "1729773554625976498",
+   "keyword": "DCC",
+   "product": "다크아 1종",
+   "sheet": "1OSflj_4NW0tCTsOuKHZGAB2MzxWSayfs2xOQP9U88Ig",
+   "gid": "1447896257",
+   "trackingTitle": "[UK] 다크서클 커버 아이크림"
+  },
+  {
+   "name": "DE TX크림",
+   "region": "DE",
+   "productId": "1729795676628097293",
+   "keyword": "TXC",
+   "product": "TX크림",
+   "sheet": "1gHrlOLWHsT3tvDNyV2c43GuGMyLPfIAoXL9B0LJdc88",
+   "gid": "96263686",
+   "trackingTitle": "[DE] TX크림"
+  },
+  {
+   "name": "DE 다크서클",
+   "region": "DE",
+   "productId": "1729855314355067149",
+   "keyword": "CDE",
+   "product": "다크아 1종",
+   "sheet": "1OSflj_4NW0tCTsOuKHZGAB2MzxWSayfs2xOQP9U88Ig",
+   "gid": "1635605857",
+   "trackingTitle": "[DE] 다크서클 커버 아이크림"
+  },
+  {
+   "name": "DE 필샷 듀오",
+   "region": "DE",
+   "productId": "1729795616842094861",
+   "keyword": "PS",
+   "product": "TX크림",
+   "sheet": "1bMSuVOAWt7Ae_8qTBCgJiFKZ-vn2zSoJAWZl3IPbD6s",
+   "gid": "580237915",
+   "trackingTitle": "[DE] 필샷 듀오"
+  }
+ ]
+}
