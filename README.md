@@ -213,7 +213,7 @@ Affiliate Center의 All videos에서 제품 ID로 검색하고, 게시일을 최
 
 **적용 방법** (코드 수정 후 한 번):
 1. **시트 주인**이 Apps Script 편집기에 `담당품목_매출대시보드.gs`와 `Dashboard.html`을 붙여넣고 저장한 뒤, **배포 관리**에서 대시보드 배포와 「매출 수집」 배포를 둘 다 새 버전으로 수정합니다 (주소는 그대로).
-2. **수집 PC**의 이 폴더에 `collector\login.mjs`, `requests.mjs`, `thumbs.mjs`, `regions.mjs`, `common.mjs`, `daily.mjs`, `push-to-sheet.mjs`를 덮어씁니다 (push-to-sheet·requests: 셀러센터 제품 이미지도 보냄 · requests: 콘텐츠 영상 썸네일도 가져와 보냄). 작업 스케줄러는 그대로 둡니다.
+2. **수집 PC**의 이 폴더에 `collector\login.mjs`, `requests.mjs`, `thumbs.mjs`, `video-list.mjs`, `content-periods.mjs`, `regions.mjs`, `common.mjs`, `daily.mjs`, `push-to-sheet.mjs`를 덮어씁니다 (push-to-sheet·requests: 셀러센터 제품 이미지도 보냄 · requests: 콘텐츠 영상 썸네일도 가져와 보냄). 작업 스케줄러는 그대로 둡니다.
 
 ---
 
@@ -228,7 +228,8 @@ Affiliate Center의 All videos에서 제품 ID로 검색하고, 게시일을 최
 | `Dashboard.html` | 대시보드 사이트 화면 → Apps Script의 `Dashboard` HTML 파일에 붙여넣기 |
 | `collector\daily.mjs` | 매일 수집 (나라별 최근 14일 → 시트) |
 | `collector\requests.mjs` | 2분마다: 업데이트 버튼·자동화 일정·제품 추가·로그인 요청 처리 |
-| `collector\thumbs.mjs` | 콘텐츠 대시보드 영상 썸네일 주소 받기 (requests.mjs가 필요할 때 실행, 기록은 data\thumbs.log) |
+| `collector\thumbs.mjs` | 콘텐츠 대시보드 영상 썸네일 주소 보내기: 콘텐츠 업데이트 때 저장한 주소(data\covers.json)를 쓰고, 없거나 곧 만료되면 셀러센터 영상 목록에서 다시 읽음 (requests.mjs가 필요할 때 실행, 기록은 data\thumbs.log) |
+| `collector\video-list.mjs` | 셀러센터 영상 목록 읽기 (content-periods.mjs·thumbs.mjs가 함께 씀) |
 | `collector\auto-run.mjs` | 자동화 한 번 실행: 로그인 확인(풀렸으면 자동 로그인) → 매출/콘텐츠/초대장 작업 → 결과 알림 |
 | `collector\login.mjs` | 나라별 로그인 창 |
 | `collector\regions.mjs`, `common.mjs` | 나라·브라우저 설정, 공통 기능 |

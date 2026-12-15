@@ -31,7 +31,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { ROOT, REGIONS, PROFILE_ROOT, openProfile, signedIn, profileInUse } from "./regions.mjs";
+import { ROOT, REGIONS, PROFILE_ROOT, openProfile, profileInUse } from "./regions.mjs";
+import { FETCH_PAGE, PAGE_SIZE, openVideoList, saveCovers } from "./video-list.mjs";
 
 const require = createRequire(path.join(ROOT, "package.json"));
 const { chromium } = require("playwright-core");
@@ -87,31 +88,6 @@ const monthEnd = (ym) => { const [y, m] = ym.split("-").map(Number); return ymd(
 const prevMonth = (ym) => { const [y, m] = ym.split("-").map(Number); return ymd(Date.UTC(y, m - 2, 1)).slice(0, 7); };
 
 // ---- 1. TikTok: All videos ----
-const API_RE = /\/api\/v1\/oec\/affiliate\/compass\/transaction\/detail_list\/get/;
-const PAGE_SIZE = 200; // the API accepts up to 500; a page can hold fewer rows than asked (hidden videos)
-// metrics over the whole window (mStart..mEnd), videos posted in pStart..pEnd
-const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, page, size }) => {
-  const body = { params: { detail_list_type: 3, video_list_params_v2: [{
-    time_descriptor: { granularity_type: 1, timezone_offset: tz, start_time: mStart, end_time: mEnd, time_option_type: 1 }, // 1 = custom range (3 only accepts 7 days)
-    metric_types: [1, 2, 5, 14, 15, 16, 7, 8, 9, 18, 19, 17, 3, 21, 22, 20, 11, 12, 13],
-    page_param: { page_no: page, page_size: size },
-    sorter: { sort_type: 1, order_type: 1 },
-    filter: { video_post_date: { start_time: pStart, end_time: pEnd, timezone_offset: tz }, product_id: pid } }] },
-    module_type: 501, locale: "en" };
-  const res = await fetch(api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "include" });
-  const j = await res.json();
-  if (j.code !== 0) return { error: j.message || `code ${j.code}` };
-  const s = j.data?.video_list_segments_v2?.[0] || {};
-  return {
-    total: Number(s.total || 0),
-    rows: (s.video_performances || []).map((v) => ({
-      id: v.video_info.item_id, create: Number(v.video_info.create_time), handle: v.creator_base?.handle_name || "",
-      views: Number(v.video_metrics?.video_views_cnt?.value || 0), gmv: Number(v.video_metrics?.video_gmv?.amount || 0),
-      sold: Number(v.video_metrics?.video_items_sold_cnt?.value || 0),
-    })),
-  };
-};
-
 // all jobs of one region share one browser session
 async function collectRegion(key, jobs) {
   const r = REGIONS[key];
@@ -120,19 +96,7 @@ async function collectRegion(key, jobs) {
   const context = await openProfile(r);
   try {
     const page = context.pages()[0] ?? (await context.newPage());
-    let seen = null;
-    page.on("request", (q) => { if (!seen && API_RE.test(q.url())) seen = q.url(); });
-    await page.goto(`${r.origin}/insights/video-analysis?shop_region=${r.shopRegion}&shop_id=${r.sellerId}`, { waitUntil: "domcontentloaded", timeout: 90_000 });
-    await page.waitForTimeout(5000);
-    if (!(await signedIn(page, r))) throw new Error(`${r.label} 로그인이 필요합니다. 로그인_${r.label}.cmd 를 실행해 다시 로그인하세요.`);
-    await page.waitForFunction(() => /\d\d\/\d\d\/\d{4} - \d\d\/\d\d\/\d{4}/.test(document.body.innerText), null, { timeout: 60_000 });
-    for (let i = 0; i < 40 && !seen; i++) await page.waitForTimeout(500);
-    if (!seen) throw new Error("All videos 목록 요청을 찾지 못했습니다 (화면이 바뀌었을 수 있음).");
-    const u = new URL(seen);
-    for (const k of ["msToken", "X-Bogus", "X-Gnarly", "_signature"]) u.searchParams.delete(k);
-    const api = u.pathname + u.search;
-    const gmt = await page.evaluate(() => (document.body.innerText.match(/GMT([+-]\d+):(\d\d)/) || []).slice(1));
-    const tz = gmt.length ? (Number(gmt[0]) * 3600 + Math.sign(Number(gmt[0]) || 1) * Number(gmt[1]) * 60) : r.tz;
+    const { api, tz } = await openVideoList(page, r);
     const today = ymd(Date.now() + tz * 1000);
     const first = addDays(today, -(DAYS - 1));
     const start = Date.parse(first + "T00:00:00Z") / 1000 - tz;
@@ -378,13 +342,19 @@ try {
     const d = collected.get(job.name);
     if (!d) continue;
     const raw = rawRows(job, d.videos);
+    const recent = DASH ? recentRows(job, d) : [];
+    if (!SAVED) {
+      // covers of the videos the site shows (data/covers.json → thumbs.mjs); not kept in the data/content files
+      const shown = new Set([...raw.map((x) => x[5]), ...recent.map((x) => x[4])].map((u) => u.split("/").pop()));
+      try { saveCovers(Object.fromEntries(d.videos.filter((v) => v.cover && shown.has(v.id)).map((v) => [v.id, v.cover]))); } catch (err) { log(`[${job.name}] 썸네일 주소 저장 안 됨: ${err.message}`); }
+      for (const v of d.videos) delete v.cover;
+    }
     const base = path.join(OUT_DIR, `${job.product}-${stamp}`);
     if (!SAVED) {
       fs.writeFileSync(`${base}.json`, JSON.stringify({ job: job.name, ...d }, null, 1));
       fs.writeFileSync(`${base}.tsv`, [RAW_HEADER, ...raw].map((x) => x.join("\t")).join("\n"));
     }
     log(`[${job.name}] 영상 ${d.videos.length}개 · 기준 충족 ${raw.length}개 → ${base}.tsv`);
-    const recent = DASH ? recentRows(job, d) : [];
     if (DASH) log(`[${job.name}] 당일·7일용 최근 영상 ${recent.length}개 (기준과 관계없이)`);
     if (!PUSH) continue;
     if (DASH) {
