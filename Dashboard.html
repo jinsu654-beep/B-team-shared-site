@@ -481,15 +481,35 @@
   .cmsg .foot { margin: 2px 8px 0; font-size: 12px; color: var(--muted); }
   .cmsg .acts { flex: none; display: inline-flex; gap: 2px; opacity: 0; transition: opacity .15s; }
   .cmsg:hover .acts, .cmsg:focus-within .acts, .cmsg.sel .acts { opacity: 1; }
-  .cmsg .acts button { min-height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .cmsg .acts button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+  .cmsg .acts svg { width: 18px; height: 18px; stroke-width: 3; }
   .cmsg .acts button:hover { background: var(--surface-2); color: var(--ink); }
-  .cmsg .acts button.confirm { background: var(--down); color: #fff; }
+  /* 오른쪽 클릭 메뉴 */
+  .cmenu { position: fixed; z-index: 60; min-width: 132px; padding: 6px; border-radius: 12px; background: #fff; box-shadow: 0 10px 32px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.06); display: flex; flex-direction: column; }
+  .cmenu button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+  .cmenu button:hover, .cmenu button:focus-visible { background: var(--surface-2); outline: none; }
+  .cmenu button.danger { color: var(--down); }
+  .cmenu button.confirm { background: var(--down); color: #fff; font-weight: 600; }
+  /* 공지: 대화 맨 위에 고정. 한 줄 → 누르면 펼침 */
+  .chat-notice { flex: none; margin: 8px 12px 0; border-radius: 12px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.1), 0 0 0 1px rgba(0,0,0,.05); overflow: hidden; }
+  .chat-notice[hidden] { display: none; }
+  .nt-main { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: 44px; padding: 11px 12px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; line-height: 22px; text-align: left; cursor: pointer; }
+  .nt-main:hover { background: var(--surface-2); }
+  .nt-main:focus-visible { outline-offset: -3px; }
+  .nt-main svg { flex: none; width: 18px; height: 18px; margin-top: 2px; color: var(--blue); }
+  .nt-main svg:last-child { color: var(--muted); transform: rotate(90deg); transition: transform .2s; }
+  .chat-notice.open .nt-main svg:last-child { transform: rotate(-90deg); }
+  .nt-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat-notice.open .nt-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow-y: auto; }
+  .nt-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-s); padding: 0 12px 10px 40px; }
+  .page-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-s); }
+  .page-bar #page-tools:empty { display: none; }
   .chat .msg { margin: 0 16px 8px; }
   .chat-edit { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-s); padding: 8px 16px 0; border-top: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--blue); }
   .chat-edit[hidden] { display: none; }
   .chat-form { display: flex; align-items: flex-end; gap: var(--gap-s); padding: 8px 12px 12px; border-top: 1px solid var(--line); }
   .chat-edit:not([hidden]) + .chat-form { border-top: 0; }
-  .chat-form textarea { flex: 1; min-width: 0; height: 38px; max-height: 120px; padding: 8px 14px; border: 1px solid #d2d2d7; border-radius: 19px; background: #fff; font: inherit; font-size: 14px; line-height: 1.45; resize: none; }
+  .chat-form textarea { flex: 1; min-width: 0; height: 38px; max-height: 120px; padding: 8px 14px; border: 1px solid #d2d2d7; border-radius: 19px; background: #fff; font: inherit; font-size: 14px; line-height: 1.45; resize: none; overflow-y: hidden; }
   .chat-form textarea:focus { border-color: var(--blue); outline: 3px solid color-mix(in srgb, var(--blue) 25%, transparent); outline-offset: 0; }
   .chat-send { flex: none; width: 38px; height: 38px; border: 0; border-radius: 50%; background: var(--blue); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background-color .15s; }
   .chat-send:hover:not(:disabled) { background: var(--blue-strong); }
@@ -614,7 +634,8 @@
   @media (pointer: coarse) {
     .primary, .ghost, .ghost.sm, .primary.sm, .seg label, .dtab, .update-btn, .admin-btn, .back, .more, .field input, .field select, .alert .act button { min-height: 44px; }
     .ghost.icon, .mnav-btn, .barrow, .days span, .grip, .fav-btn, .vnote .ghost.icon, .pen, .chat-x, .chat-send { min-width: 44px; min-height: 44px; }
-    .cmsg .acts button { min-height: 44px; }
+    .cmsg .acts button { width: 44px; height: 44px; }
+    .cmenu button { min-height: 44px; }
     .chat-form textarea { min-height: 44px; border-radius: 22px; padding-top: 10px; padding-bottom: 10px; }
     .linkish, .sort-btn, .vnote-add { min-height: 44px; }
   }
@@ -666,10 +687,13 @@
 <main>
   <div id="error" class="error" hidden></div>
   <div id="status-bar" class="status-bar" aria-live="polite"></div>
-  <button class="back" id="back" type="button" hidden aria-label="전체 제품으로 돌아가기">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-    전체 제품
-  </button>
+  <div class="page-bar">
+    <button class="back" id="back" type="button" hidden aria-label="전체 제품으로 돌아가기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      전체 제품
+    </button>
+    <div class="title-actions" id="page-tools"></div>
+  </div>
   <div id="view"><div class="loading">데이터를 불러오는 중…</div></div>
 </main>
 
@@ -919,9 +943,11 @@ function show(pid, view) {
   clearTimeout(state.adminTimer);
   destroyCharts();
   if (state.view === 'admin') renderAdmin(); else if (state.view === 'content') renderContent(); else if (state.pid) renderProduct(); else renderList();
-  syncChat();   // 메모 채팅은 콘텐츠 화면에서만
+  document.getElementById('page-tools').replaceChildren(...(state.pid ? [chatBtn()] : []));   // 제품 상세: 「전체 제품」 옆 오른쪽
+  syncChat();   // 메모 채팅은 관리자 화면 빼고 어디서나
   window.scrollTo({ top: 0 });
-  document.getElementById('view').focus({ preventScroll: true });
+  // 채팅을 쓰는 중에 화면이 새로 그려져도 입력칸을 빼앗지 않음
+  if (!document.activeElement || !document.activeElement.closest('#memo-chat')) document.getElementById('view').focus({ preventScroll: true });
 }
 
 // ===== 관리자 페이지 =====
@@ -2017,7 +2043,7 @@ function renderList() {
   const cards = state.data.products.map((p) => buildCard(p));
   const isMonth = state.period === 'month';
   view.replaceChildren(
-    el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: '전체 제품' })),
+    el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: '전체 제품' }), el('div', { class: 'title-actions' }, chatBtn())),
     el('p', { class: 'page-sub', text: PERIOD[state.period] + ' 기준 · 금액은 나라별 통화 그대로 표시합니다.' }),
     el('div', { class: 'kpis' }, gmvTile, SERIES.slice(1).map(tile)),
     el('div', { class: 'section-row' }, el('h2', { text: '제품별' + (isMonth ? ' · ' + monthLabel(viewMonth()) : '') }), isMonth ? monthNav() : null),
@@ -2509,7 +2535,7 @@ function loadContentNotes() {
   call('getContentNotes')
     .then((n) => { setNotes(n); state.cnotesErr = null; })
     .catch((x) => { state.cnotesErr = errText(x); })
-    .finally(() => { state.cnotesBusy = false; if (state.view === 'content' && state.content) drawContent(); });
+    .finally(() => { state.cnotesBusy = false; if (state.view === 'content' && state.content) drawContent(); else if (chatHere()) syncChat(); });
 }
 function favBtn(url, info, label) {
   if (!state.cnotes || !videoIdOf(url)) return null;
@@ -2558,23 +2584,28 @@ function toggleFav(url, info, on) {
       if (state.view === 'content') drawContent();
     });
 }
-// 메모 채팅: 콘텐츠 화면(첫 화면·제품 상세·즐겨찾기) 오른쪽 위 「메모」로 여는 창. 팀 모두가 보는 대화 한 개.
+// 메모 채팅: 매출·콘텐츠 화면(첫 화면·제품 상세·즐겨찾기) 오른쪽 위 「메모」로 여는 창. 팀 모두가 보는 대화 한 개.
 // 예전 제품별 메모('p:PID')도 같은 대화에 제품 이름표를 달아 보여 줌. 새 글은 'all'.
 // 창은 #view 밖(body)에 한 번만 만들어, 화면을 다시 그려도 쓰던 글·스크롤이 그대로 남음.
 const CHAT_ICON = ['M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 20.5l1.6-4.8A8.4 8.4 0 1 1 21 11.5Z'];
 const SEND_ICON = ['M12 19V5', 'M5 12l7-7 7 7'];
 const X_ICON = ['M18 6 6 18', 'M6 6l12 12'];
-const chat = { open: false, sel: '', edit: null, draft: '', tick: 0, el: null, shown: false, stick: true, ops: [], seq: 0, base: null };
+const chat = { open: false, sel: '', edit: null, draft: '', tick: 0, el: null, shown: false, stick: true, ops: [], seq: 0, base: null, baseNotice: null, noticeOpen: false };
+const PIN_ICON = ['M3 11v2a1 1 0 0 0 1 1h3l8 5V5L7 10H4a1 1 0 0 0-1 1Z', 'M18.5 9a4 4 0 0 1 0 6'];
+const DOTS_ICON = ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'];
+const chatHere = () => Boolean(state.data) && state.view !== 'admin';
 // 보내기·고치기·지우기는 바로 화면에 보이고(보내는 중 표시) 서버에는 차례대로 보냄. 실패하면 되돌리고 알림.
 // chat.base = 서버가 마지막으로 준 메모 목록, chat.ops = 아직 서버에 다 안 간 일 → 화면 목록 = base + ops
 function chatRebuild() {
   if (!state.cnotes) return;
   const ms = (chat.base || state.cnotes.memos || []).map((m) => Object.assign({}, m));
-  for (const op of chat.ops) op.apply(ms);
+  let notice = chat.baseNotice;
+  for (const op of chat.ops) { if (op.apply) op.apply(ms); if (op.notice !== undefined) notice = op.notice; }
   state.cnotes.memos = ms;
+  state.cnotes.notice = notice && ms.some((m) => m.id === notice.id) ? notice : null;
 }
 function setNotes(nn) {
-  chat.base = nn.memos;
+  chat.base = nn.memos; chat.baseNotice = nn.notice || null;
   state.cnotes = nn;
   chatRebuild();
 }
@@ -2582,6 +2613,7 @@ function chatErr(t) { if (chat.msg) { chat.msg.className = 'msg bad'; chat.msg.t
 function chatQueue(op) {
   if (!state.cnotes) return;
   if (!chat.base) chat.base = state.cnotes.memos;
+  if (chat.msg) { chat.msg.className = 'msg'; chat.msg.textContent = ''; }   // 지난 실패 안내는 새 일을 하면 지움
   chat.ops.push(op);
   chatRebuild(); drawChat(op.bottom); markChatSeen();
   if (chat.ops.length === 1) chatRun();
@@ -2618,6 +2650,79 @@ function chatDelete(id) {
   chatQueue({ apply: (ms) => { const i = ms.findIndex((m) => m.id === id); if (i >= 0) ms.splice(i, 1); },
     run: () => call('deleteContentMemo', id),
     fail: (x) => chatErr('지우지 못했습니다: ' + errText(x)) });
+}
+// 공지: 한 개만 맨 위에 고정. 새로 올리면 바뀌고, 내려도 메모 글은 남음
+function chatNotice(id, on) {
+  if (on) chat.noticeOpen = false;
+  chatQueue({ notice: on ? { id, by: state.cnotes.me || '', at: new Date().toISOString() } : null,
+    run: () => call('setChatNotice', id, on),
+    fail: (x) => chatErr((on ? '공지로 올리지 못했습니다: ' : '공지를 내리지 못했습니다: ') + errText(x)) });
+}
+// 오른쪽 클릭(또는 ⋯ 버튼) 메뉴. items: [{ text, danger, confirm, run }]
+function openMenu(items, x, y, opener) {
+  closeMenu();
+  const menu = el('div', { class: 'cmenu', role: 'menu', id: 'chat-menu' }, items.map((it) => {
+    const b = el('button', { type: 'button', role: 'menuitem', class: it.danger ? 'danger' : '', text: it.text });
+    b.addEventListener('click', () => {
+      if (it.confirm && !b.classList.contains('confirm')) { b.classList.add('confirm'); b.textContent = it.confirm; return; }
+      closeMenu(); it.run();
+    });
+    return b;
+  }));
+  document.body.append(menu);
+  const place = () => {
+    const w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px';
+    menu.style.top = Math.max(8, y + h + 8 > innerHeight ? Math.min(y, innerHeight) - h - 8 : y) + 'px';
+  };
+  place();
+  chat.menu = { el: menu, opener, place };
+  const btns = [...menu.children];
+  menu.addEventListener('keydown', (e) => {
+    const i = btns.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); btns[(i + (e.key === 'ArrowDown' ? 1 : btns.length - 1)) % btns.length].focus(); }
+    else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
+  });
+  menu.addEventListener('contextmenu', (e) => e.preventDefault());
+  btns[0].focus({ preventScroll: true });
+}
+function closeMenu(refocus) {
+  const m = chat.menu;
+  if (!m) return;
+  chat.menu = null;
+  m.el.remove();
+  if (refocus) { if (m.opener && m.opener.isConnected) m.opener.focus({ preventScroll: true }); else if (chat.ta) chat.ta.focus({ preventScroll: true }); }
+}
+document.addEventListener('pointerdown', (e) => { if (chat.menu && !chat.menu.el.contains(e.target)) closeMenu(); }, true);
+window.addEventListener('blur', () => closeMenu());
+window.addEventListener('resize', () => { if (chat.menu) chat.menu.place(); });   // 휴대폰 키보드가 내려가도 메뉴는 남게
+function memoMenu(id, x, y, opener) {
+  const m = state.cnotes && state.cnotes.memos.find((v) => v.id === id);
+  if (!m || m.pending) return;
+  const pinned = state.cnotes.notice && state.cnotes.notice.id === id;
+  openMenu([
+    { text: '수정', run: () => startChatEdit(m) },
+    { text: '삭제', danger: true, confirm: '정말 삭제', run: () => { chatDelete(id); chat.ta.focus(); } },
+    pinned ? { text: '공지 내리기', run: () => { chatNotice(id, false); chat.ta.focus(); } } : { text: '공지', run: () => { chatNotice(id, true); chat.ta.focus(); } },
+  ], x, y, opener);
+}
+// 맨 위 공지 줄: 한 줄로 보이고, 누르면 펼쳐져 전체 글과 「공지 삭제」가 보임
+function drawNotice() {
+  const box = chat.noticeBox, nt = state.cnotes && state.cnotes.notice, m = nt && state.cnotes.memos.find((v) => v.id === nt.id);
+  box.hidden = !m;
+  if (!m) { box.replaceChildren(); return; }
+  if (chat.noticeId !== m.id) { chat.noticeId = m.id; chat.noticeOpen = false; }
+  const focused = box.contains(document.activeElement) ? document.activeElement.dataset.k : '';
+  const open = chat.noticeOpen;
+  box.classList.toggle('open', open);
+  box.replaceChildren(...[
+    el('button', { class: 'nt-main', type: 'button', 'data-k': 'main', 'aria-expanded': String(open), 'aria-label': '공지: ' + m.text + (open ? ' · 접기' : ' · 펼치기'),
+      onclick: () => { chat.noticeOpen = !open; drawNotice(); } }, svgIcon(PIN_ICON), el('span', { class: 'nt-text', text: m.text }), svgChevron()),
+    open ? el('div', { class: 'nt-foot' }, el('span', { class: 'meta', text: byName(nt.by) + ' · ' + when(nt.at) + ' 공지' }),
+      el('button', { class: 'ghost sm danger', type: 'button', 'data-k': 'del', text: '공지 삭제', onclick: () => { chatNotice(m.id, false); chat.ta.focus(); } })) : null,
+  ].filter(Boolean));
+  const back = focused && box.querySelector('[data-k="' + focused + '"]');
+  if (back) back.focus({ preventScroll: true });
 }
 // 넓은 화면에서는 열어 둔 채로 다음에도 열림. 휴대폰은 화면을 거의 덮으므로 늘 닫힌 채로 시작
 try { chat.open = localStorage.getItem('bteam.chatOpen') === '1' && !matchMedia('(max-width: 720px)').matches; } catch (e) { /* 이번 화면에서만 */ }
@@ -2657,16 +2762,23 @@ function chatPanel() {
   const ta = el('textarea', { id: 'chat-input', rows: '1', maxlength: '2000', placeholder: '메시지 입력', 'aria-label': '메모 쓰기 (Enter 보내기 · Shift+Enter 줄바꿈)' });
   const send = el('button', { class: 'chat-send', type: 'submit', 'aria-label': '보내기', disabled: true }, svgIcon(SEND_ICON));
   const msg = el('div', { class: 'msg', 'aria-live': 'polite' });
-  const editBar = el('div', { class: 'chat-edit', hidden: true }, el('span', { text: '메모 고치는 중 · Enter 저장' }),
+  const editBar = el('div', { class: 'chat-edit', hidden: true }, el('span', { text: '메모 수정 중 · Enter 저장' }),
     el('button', { class: 'linkish', type: 'button', text: '취소', onclick: () => endChatEdit(true) }));
   const form = el('form', { class: 'chat-form' }, ta, send);
+  const noticeBox = el('section', { class: 'chat-notice', 'aria-label': '공지', hidden: true });
+  noticeBox.addEventListener('contextmenu', (e) => {
+    const nt = state.cnotes && state.cnotes.notice;
+    if (!nt) return;
+    e.preventDefault();
+    openMenu([{ text: '공지 삭제', danger: true, run: () => { chatNotice(nt.id, false); chat.ta.focus(); } }], e.clientX, e.clientY, null);
+  });
   const panel = el('aside', { id: 'memo-chat', class: 'chat', 'aria-label': '메모', hidden: true },
     el('div', { class: 'chat-head' },
-      el('div', {}, el('h2', { text: '메모' }), el('span', { class: 'meta', text: '콘텐츠 공통 · 팀 모두가 함께 봅니다' })),
+      el('div', {}, el('h2', { text: '메모' }), el('span', { class: 'meta', text: '매출 · 콘텐츠 공통, 팀 모두가 함께 봅니다' })),
       el('button', { class: 'chat-x', type: 'button', 'aria-label': '메모 닫기', onclick: () => setChatOpen(false) }, svgIcon(X_ICON))),
-    list, msg, editBar, form);
-  Object.assign(chat, { el: panel, list, ta, send, msg, editBar });
-  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 120) + 'px'; send.disabled = !ta.value.trim(); };
+    noticeBox, list, msg, editBar, form);
+  Object.assign(chat, { el: panel, noticeBox, list, ta, send, msg, editBar });
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 120) + 'px'; ta.style.overflowY = ta.scrollHeight > 118 ? 'auto' : 'hidden'; send.disabled = !ta.value.trim(); };
   chat.grow = grow;
   ta.addEventListener('input', grow);
   const submit = () => {
@@ -2695,10 +2807,15 @@ function chatPanel() {
   const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; placeChat(); }); };
   window.addEventListener('scroll', later, { passive: true });
   // 알림 줄이 생기거나 화면을 다시 그려 버튼 자리가 바뀌어도 따라감. 창 크기가 바뀌어도 최신 글을 보던 중이면 맨 아래 유지
-  list.addEventListener('scroll', () => { chat.stick = list.scrollHeight - list.scrollTop - list.clientHeight < 60; }, { passive: true });
+  let lastH = 0;
+  for (const ev of ['wheel', 'touchmove']) list.addEventListener(ev, () => closeMenu(), { passive: true });   // 손으로 대화를 넘기면 메뉴 닫기
+  list.addEventListener('scroll', () => {
+    if (list.clientHeight !== lastH) { lastH = list.clientHeight; return; }   // 창 크기가 바뀌어 밀린 것은 읽던 자리로 치지 않음
+    chat.stick = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+  }, { passive: true });
   if (window.ResizeObserver) {
     new ResizeObserver(later).observe(document.querySelector('main'));
-    new ResizeObserver(() => { if (chat.stick) list.scrollTop = list.scrollHeight; }).observe(list);
+    new ResizeObserver(() => { lastH = list.clientHeight; if (chat.stick) list.scrollTop = list.scrollHeight; }).observe(list);
   }
   setInterval(pollChat, 30000);
   return panel;
@@ -2721,14 +2838,16 @@ function setChatOpen(on) {
   else { const b = document.getElementById('chat-btn'); if (b) b.focus({ preventScroll: true }); }
 }
 function syncChat() {
-  if (!chat.el && state.view !== 'content') return;
+  if (!chat.el && !chatHere()) return;
   const p = chatPanel();
-  const show = state.view === 'content' && chat.open;
+  const show = chatHere() && chat.open;
   p.hidden = !show;
-  if (show) { drawChat(!chat.shown); markChatSeen(); }
-  chat.shown = show;
+  if (!show) closeMenu();
+  if (show && !state.cnotes && !state.cnotesErr) loadContentNotes();
   syncChatBtn();
-  placeChat();
+  placeChat();   // 창 높이를 먼저 정해야 맨 아래(최신 글)로 바르게 내려감
+  if (show) { drawChat(!chat.shown); markChatSeen(); syncChatBtn(); }
+  chat.shown = show;
 }
 function startChatEdit(m) {
   if (!chat.edit) chat.draft = chat.ta.value;
@@ -2751,6 +2870,7 @@ function drawChat(toBottom) {
     L.replaceChildren(el('li', { class: 'chat-empty', text: state.cnotesErr ? '메모를 불러오지 못했습니다: ' + state.cnotesErr : '메모를 불러오는 중…' }));
     return;
   }
+  drawNotice();
   const ms = chatMemos();
   if (chat.edit && !ms.some((m) => m.id === chat.edit.id)) endChatEdit(false);   // 고치던 글을 누가 지움
   if (!ms.length) { L.replaceChildren(el('li', { class: 'chat-empty', text: '아직 메모가 없습니다.\n아래에 적어 팀과 나눠 보세요.' })); return; }
@@ -2758,7 +2878,8 @@ function drawChat(toBottom) {
   const tagOf = (scope) => {
     if (!scope || scope === 'all') return '';
     const id = scope.slice(2), t = tabs.find((x) => (x.pid || x.key) === id);
-    return t ? (t.country ? t.country + ' · ' : '') + prodName(t) : '제품 ' + id;
+    const p = !t && product(id);   // 매출 화면: 콘텐츠를 아직 안 읽었으면 제품 목록에서
+    return t ? (t.country ? t.country + ' · ' : '') + prodName(t) : p ? p.label : '제품 ' + id;
   };
   const day = (iso) => new Date(iso).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short' });
   const hm = (iso) => new Date(iso).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -2771,24 +2892,25 @@ function drawChat(toBottom) {
     if (d !== lastDay) { kids.push(el('li', { class: 'chat-day', text: d })); lastDay = d; }
     const first = !same(ms[i - 1], m), last = !same(m, ms[i + 1]);
     const mine = m.by === n.me, tag = tagOf(m.scope);
-    const del = el('button', { type: 'button', text: '삭제', 'aria-label': '이 메모 삭제' });
-    del.addEventListener('click', () => {
-      if (!del.classList.contains('confirm')) {
-        del.classList.add('confirm'); del.textContent = '정말 삭제';
-        setTimeout(() => { if (!del.disabled) { del.classList.remove('confirm'); del.textContent = '삭제'; } }, 4000);
-        return;
-      }
-      chatDelete(m.id); chat.ta.focus();
-    });
-    const acts = m.pending ? el('span', { class: 'acts' }) : el('span', { class: 'acts' }, el('button', { type: 'button', text: '고치기', 'aria-label': '이 메모 고치기', onclick: () => startChatEdit(m) }), del);
+    // ⋯: 오른쪽 클릭과 같은 메뉴 (휴대폰·키보드용)
+    const more = m.pending ? null : el('button', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': '이 메모 수정 · 삭제 · 공지', title: '수정 · 삭제 · 공지' }, svgIcon(DOTS_ICON));
+    if (more) more.addEventListener('click', () => { const r = more.getBoundingClientRect(); memoMenu(m.id, r.left, r.bottom + 4, more); });
+    const acts = el('span', { class: 'acts' }, more);
     const bubble = el('div', { class: 'bubble' }, tag ? el('span', { class: 'ptag', text: tag }) : null, document.createTextNode(m.text));
     const foot = m.pending ? el('div', { class: 'foot', text: '보내는 중…' })
-      : last || m.editAt ? el('div', { class: 'foot', text: [last ? hm(m.at) : '', m.editAt ? (m.editBy && m.editBy !== m.by ? byName(m.editBy) + ' ' : '') + '고침' : ''].filter(Boolean).join(' · ') }) : null;
+      : last || m.editAt ? el('div', { class: 'foot', text: [last ? hm(m.at) : '', m.editAt ? (m.editBy && m.editBy !== m.by ? byName(m.editBy) + ' ' : '') + '수정됨' : ''].filter(Boolean).join(' · ') }) : null;
     const li = el('li', { class: 'cmsg' + (m.pending ? ' pending' : '') + (mine ? ' mine' : '') + (first ? ' first' : '') + (last ? ' last' : '') + (chat.sel === m.id ? ' sel' : '') + (chat.edit && chat.edit.id === m.id ? ' editing' : '') },
       first ? el('div', { class: 'who', 'aria-hidden': 'true', text: byName(m.by) || '이름 없음' }) : null,
       el('span', { class: 'sr-only', text: byName(m.by) + (mine ? ' (나)' : '') + ', ' + when(m.at) + ': ' }),
       el('div', { class: 'row' }, mine ? [acts, bubble] : [bubble, acts]), foot);
-    // 터치 화면: 말풍선을 누르면 고치기·삭제가 보임 (마우스는 올리기만 해도)
+    // 오른쪽 클릭: 수정 · 삭제 · 공지. 글자를 선택해 두었으면 브라우저 메뉴(복사)를 그대로 둠
+    li.addEventListener('contextmenu', (e) => {
+      if (m.pending || String(window.getSelection ? getSelection() : '').trim()) return;
+      e.preventDefault();
+      const kb = e.clientX === 0 && e.clientY === 0, r = bubble.getBoundingClientRect();
+      memoMenu(m.id, kb ? r.left : e.clientX, kb ? r.bottom : e.clientY, more);
+    });
+    // 터치 화면: 말풍선을 누르면 ⋯ 이 보임 (마우스는 올리기만 해도)
     li.addEventListener('click', (e) => {
       if (e.target.closest('button') || String(window.getSelection ? getSelection() : '').length) return;
       chat.sel = chat.sel === m.id ? '' : m.id;
@@ -2800,15 +2922,15 @@ function drawChat(toBottom) {
   L.replaceChildren(...kids);
   if (toBottom || atEnd) { L.scrollTop = L.scrollHeight; chat.stick = true; } else L.scrollTop = keepTop;
 }
-// 창이 열려 있으면 30초마다, 닫혀 있으면 2분마다 새 글 확인 (콘텐츠 화면 · 이 탭을 보고 있을 때만)
+// 창이 열려 있으면 30초마다, 닫혀 있으면 2분마다 새 글 확인 (관리자 화면 빼고 · 이 탭을 보고 있을 때만)
 function pollChat(now) {
-  if (state.view !== 'content' || document.hidden || chat.ops.length || state.cnotesBusy || !state.cnotes) return;
+  if (!chatHere() || document.hidden || chat.ops.length || state.cnotesBusy || !state.cnotes) return;
   if (now !== true && !chat.open && (++chat.tick % 4)) return;
   call('getContentNotes').then((nn) => {
     if (state.cnotes && nn.vby) state.cnotes.vby = nn.vby;   // 다른 사람이 쓴 영상 메모의 이름 (다음에 그릴 때 보임)
-    if (!state.cnotes || chat.ops.length || JSON.stringify(nn.memos) === JSON.stringify(chat.base || state.cnotes.memos)) return;
-    chat.base = nn.memos; chatRebuild();
-    if (chat.open && state.view === 'content') { drawChat(); markChatSeen(); }
+    if (!state.cnotes || chat.ops.length || JSON.stringify([nn.memos, nn.notice || null]) === JSON.stringify([chat.base || state.cnotes.memos, chat.baseNotice])) return;
+    chat.base = nn.memos; chat.baseNotice = nn.notice || null; chatRebuild();
+    if (chat.open && chatHere()) { drawChat(); markChatSeen(); }
     syncChatBtn();
   }).catch(() => { /* 다음 확인 때 다시 */ });
 }

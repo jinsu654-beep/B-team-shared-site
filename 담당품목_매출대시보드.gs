@@ -2547,11 +2547,13 @@ function tabRows_(name, width) {
   return sh.getRange(2, 1, sh.getLastRow() - 1, width).getDisplayValues();
 }
 // 즐겨찾기·메모 목록은 캐시(10분). 사이트에서 쓰면 쓴 직후 시트를 다시 읽어 캐시를 바꿈. me(보는 사람)는 캐시에 넣지 않음
-var NOTES_CACHE_KEY = 'NOTES_V2';
+var NOTES_CACHE_KEY = 'NOTES_V3';
+// 채팅 맨 위에 고정한 공지 한 개: { id: 메모 ID, by, at }. 글은 메모에서 읽으므로 메모를 고치면 공지도 같이 바뀜
+var CHAT_NOTICE_PROP = 'CHAT_NOTICE';
 function contentNotes_(fresh) {
   if (!fresh) {
     var c = bigCacheGet_(NOTES_CACHE_KEY);
-    if (c && c.favs && c.memos && c.vby) { c.me = viewerEmail_(); return c; }
+    if (c && c.favs && c.memos && c.vby && 'notice' in c) { c.me = viewerEmail_(); return c; }
   }
   var ver = cacheVer_(NOTES_CACHE_KEY);
   var favs = tabRows_(FAV_SHEET, FAV_HEAD.length).filter(function (r) { return r[0]; }).map(function (r) {
@@ -2563,8 +2565,10 @@ function contentNotes_(fresh) {
   memos.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });   // 최근에 쓴 것부터
   var vby = {};
   tabRows_(VNOTE_SHEET, VNOTE_HEAD.length).forEach(function (r) { if (r[0] && r[1]) vby[r[0]] = { memo: r[1], by: r[2], at: r[3] }; });
-  cachePutIfSame_(NOTES_CACHE_KEY, { favs: favs, memos: memos, vby: vby }, 600, ver);
-  return { favs: favs, memos: memos, vby: vby, me: viewerEmail_() };
+  var notice = readJsonProp_(CHAT_NOTICE_PROP);
+  if (!notice || !memos.some(function (m) { return m.id === notice.id; })) notice = null;
+  cachePutIfSame_(NOTES_CACHE_KEY, { favs: favs, memos: memos, vby: vby, notice: notice }, 600, ver);
+  return { favs: favs, memos: memos, vby: vby, notice: notice, me: viewerEmail_() };
 }
 function getContentNotes() {
   requireCompany_();
@@ -2735,6 +2739,25 @@ function deleteContentMemo(id) {
     var n = sh ? sh.getLastRow() - 1 : 0;
     var ids = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
     for (var i = ids.length - 1; i >= 0; i--) if (ids[i] === id) sh.deleteRow(i + 2);
+    var cur = readJsonProp_(CHAT_NOTICE_PROP);
+    if (cur && cur.id === id) PropertiesService.getScriptProperties().deleteProperty(CHAT_NOTICE_PROP);
+  });
+}
+
+// 채팅 공지: on=true 면 그 메모를 맨 위에 고정(전에 있던 공지는 바뀜), false 면 공지만 내림(메모는 남음).
+// 내릴 때 그사이 다른 사람이 새 공지를 올렸으면 새 공지는 그대로 둠
+function setChatNotice(id, on) {
+  var me = requireCompany_();
+  id = String(id || '');
+  if (!id) throw new Error('공지할 메모를 찾지 못했습니다.');
+  return withNoteLock_(function () {
+    if (on) {
+      if (!tabRows_(NOTE_SHEET, 1).some(function (r) { return r[0] === id; })) throw new Error('그 메모는 이미 지워졌습니다.');
+      writeJsonProp_(CHAT_NOTICE_PROP, { id: id, by: me, at: new Date().toISOString() });
+      return;
+    }
+    var cur = readJsonProp_(CHAT_NOTICE_PROP);
+    if (cur && cur.id === id) PropertiesService.getScriptProperties().deleteProperty(CHAT_NOTICE_PROP);
   });
 }
 
