@@ -469,6 +469,14 @@
   .days input:focus-visible + span { outline: 3px solid color-mix(in srgb, var(--blue) 40%, transparent); outline-offset: 1px; }
   .auto-row input[type="time"] { min-height: 34px; padding: 0 8px; border: 1px solid #d2d2d7; border-radius: 8px; font: inherit; font-size: 14px; }
   @media (max-width: 640px) { .auto-row { grid-template-columns: 1fr; } .auto-row .last { grid-column: 1; } }
+  /* 관리자 페이지: 오른쪽 칸 = 자동화 일정 · 관리자 */
+  .admin-cols { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 0 var(--gap-l); align-items: start; }
+  .admin-main, .admin-side { min-width: 0; }
+  .admin-side .auto-row { grid-template-columns: 1fr; gap: var(--gap-s); }
+  .admin-side .auto-row .last { grid-column: 1; }
+  .admin-side .auto-row .ctrls .meta { flex-basis: 100%; }
+  .admin-side .inline-form { flex-wrap: wrap; }
+  @media (max-width: 1100px) { .admin-cols { grid-template-columns: minmax(0, 1fr); } }
   @keyframes spin { to { transform: rotate(360deg); } }
   .status-bar { display: grid; gap: var(--gap-s); margin-bottom: var(--gap-s); }
   .status-bar:empty { display: none; }
@@ -1087,15 +1095,18 @@ function drawAdmin(a, flash, keepInputs) {
   view.replaceChildren(
     el('h2', { class: 'page-title', text: '관리자' }),
     el('p', { class: 'page-sub', text: '제품을 추가하면 운영현황·콘텐츠 시트가 자동으로 연결됩니다 · 제목을 누르면 접고 펼칩니다 · 로그인: ' + a.me }),
+    // 넓은 화면: 왼쪽 = 로그인·제품·시트, 오른쪽 = 자동화 일정·관리자 (좁으면 위아래로)
+    el('div', { class: 'admin-cols' }, el('div', { class: 'admin-main' },
     adminSection('login', '수집 PC 로그인', pcOk ? '연결됨' : '응답 없음', el('section', { class: 'card', id: 'login-card' })),
-    adminSection('auto', '자동화 일정', '매출 · 초대/수락 수 · 콘텐츠', el('section', { class: 'card', id: 'auto-card' })),
     adminSection('add', '제품 추가', null, el('section', { class: 'card' }, form, msg, pcNote)),
     adminSection('products', '제품 목록', rows.length + '개' + (pending.length ? ' · 수집 대기 ' + pending.length + '개' : ''),
       el('section', { class: 'card' }, el('p', { class: 'meta', style: 'margin:0 0 8px', text: '⠿ 를 끌어 순서 바꾸기 · 연결: 시트 바로 열기 · 제외: 사이트에서만 숨김(데이터 유지) · 완전 삭제: 되돌릴 수 없음' }),
         el('div', { class: 'msg', id: 'order-msg', 'aria-live': 'polite' }), table)),
     adminSection('data', '시트 설정', '운영현황 · 콘텐츠 시트', el('section', { class: 'card', id: 'data-card' })),
-    adminSection('sheets', '시트 · 탭 정리', null, el('section', { class: 'card', id: 'sheets-card' })),
-    adminSection('admins', '관리자', a.admins.length + '명', el('section', { class: 'card' }, adminBox)));
+    adminSection('sheets', '시트 · 탭 정리', null, el('section', { class: 'card', id: 'sheets-card' }))),
+    el('aside', { class: 'admin-side', 'aria-label': '자동화 일정 · 관리자' },
+    adminSection('auto', '자동화 일정', '매출 · 초대/수락 수 · 콘텐츠', el('section', { class: 'card', id: 'auto-card' })),
+    adminSection('admins', '관리자', a.admins.length + '명', el('section', { class: 'card' }, adminBox)))));
   for (const [id, v] of prev) { const f = document.getElementById(id); if (f && v) f.value = v; }
   enableReorder(document.getElementById('prow-body'));
   drawLoginCard();
