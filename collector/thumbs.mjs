@@ -11,7 +11,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { REGIONS, openProfile, profileInUse, loginMarker } from "./regions.mjs";
 import { DATA, log, callWebApp, withLock } from "./common.mjs";
-import { FETCH_PAGE, PAGE_SIZE, openVideoList, readCovers, saveCovers, coverLeft } from "./video-list.mjs";
+import { readPage, PAGE_SIZE, openVideoList, readCovers, saveCovers, coverLeft } from "./video-list.mjs";
 
 const LOCK = path.join(DATA, "thumbs.lock"), REST = path.join(DATA, "thumbs-rest"), LISTS = path.join(DATA, "content");
 const MAX_MS = 8 * 60_000, IDLE_MS = 90_000, ASK_MS = 15_000, REST_MS = 10 * 60_000;
@@ -68,7 +68,7 @@ async function lookUp(ids, index, send) {
           const mEnd = Math.min(sec(first) + 90 * 86400, sec(new Date(Date.now() + tz * 1000).toISOString().slice(0, 10)) + 86400);
           const left = new Set(want);
           for (let p = 1; p <= 20 && left.size; p++) {
-            const seg = await page.evaluate(FETCH_PAGE, { api, pid, mStart: sec(first), mEnd, pStart: sec(day), pEnd: sec(day) + 86400, tz, page: p, size: PAGE_SIZE });
+            const seg = await readPage(page, { api, pid, mStart: sec(first), mEnd, pStart: sec(day), pEnd: sec(day) + 86400, tz, page: p, size: PAGE_SIZE }, { pauses: [10_000] });
             if (seg.error) throw new Error(`${pid} ${day}: ${seg.error}`);
             for (const v of seg.rows) {
               if (v.cover && (p === 1 || left.has(v.id))) covers[v.id] = v.cover;

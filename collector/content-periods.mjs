@@ -2,7 +2,7 @@
 //
 //   node collector/content-periods.mjs                      (every job in data/content-jobs.json)
 //   node collector/content-periods.mjs --jobs <file>        (another jobs file)
-//   node collector/content-periods.mjs --only <job name>    (one job)   --no-push (files only)
+//   node collector/content-periods.mjs --only <job name>    (one job)   --region UK (one country)   --no-push (files only)
 //   node collector/content-periods.mjs --dashboard --saved  (no TikTok: sends the newest files already saved in data/content again)
 //   node collector/content-periods.mjs --dashboard          (every product of the dashboard, written by the
 //        dashboard web app — collector/sheet-config.json — so no Google sign-in is needed on this PC; daily 09:00)
@@ -32,7 +32,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { ROOT, REGIONS, PROFILE_ROOT, openProfile, profileInUse } from "./regions.mjs";
-import { FETCH_PAGE, PAGE_SIZE, openVideoList, saveCovers } from "./video-list.mjs";
+import { readPage, PAGE_SIZE, openVideoList, saveCovers } from "./video-list.mjs";
 
 const require = createRequire(path.join(ROOT, "package.json"));
 const { chromium } = require("playwright-core");
@@ -43,6 +43,7 @@ const opt = (name, def = null) => { const i = argv.indexOf(`--${name}`); return 
 const flag = (name) => argv.includes(`--${name}`);
 const JOBS_FILE = path.resolve(ROOT, opt("jobs", path.join("data", "content-jobs.json")));
 const ONLY = opt("only");
+const REGION = (opt("region") || "").toUpperCase(); // only this country's jobs
 const PUSH = !flag("no-push");
 const DASH = flag("dashboard");
 const SAVED = DASH && flag("saved");
@@ -63,7 +64,7 @@ if (!DASH && !fs.existsSync(JOBS_FILE)) {
   process.exit(2);
 }
 const JOBS = (DASH ? (await common.callWebApp({ action: "contentJobs" })).jobs || [] : JSON.parse(fs.readFileSync(JOBS_FILE, "utf8")))
-  .filter((j) => !ONLY || j.name === ONLY);
+  .filter((j) => (!ONLY || j.name === ONLY) && (!REGION || String(j.region || "US").toUpperCase() === REGION));
 for (const j of JOBS) {
   j.region = String(j.region || "US").toUpperCase();
   j.product = String(j.product || "").replace(/\D/g, "");
@@ -102,36 +103,49 @@ async function collectRegion(key, jobs) {
     const start = Date.parse(first + "T00:00:00Z") / 1000 - tz;
     const end = Date.parse(addDays(today, 1) + "T00:00:00Z") / 1000 - tz;
     const out = new Map();
+    let bad = 0;
     for (const job of jobs) {
       log(`[${job.name}] 게시일 ${first} ~ ${today} (GMT${tz / 3600 >= 0 ? "+" : ""}${tz / 3600}) · 제품 ${job.product}`);
-      // one post date at a time: a day's list is short enough to page through reliably (a 90-day list
-      // of ~20k videos, many with equal GMV, shifts between pages); a day is re-read until its count matches
-      const byId = new Map();
-      let hidden = 0;
-      for (let d = first; d <= today; d = addDays(d, 1)) {
-        const pStart = Date.parse(d + "T00:00:00Z") / 1000 - tz;
-        // the total counts a few videos the list never returns (deleted/private), so read every page
-        // and re-read the day once if anything is missing
-        let total = 0, got = new Map();
-        for (let pass = 1; pass <= 2; pass++) {
-          for (let p = 1; p <= 100; p++) {
-            const seg = await page.evaluate(FETCH_PAGE, { api, pid: job.product, mStart: start, mEnd: end, pStart, pEnd: pStart + 86400, tz, page: p, size: PAGE_SIZE });
-            if (seg.error) throw new Error(`[${job.name}] 영상 목록 읽기 실패 (${d}, ${p}쪽): ${seg.error}`);
-            total = Math.max(total, seg.total);
-            seg.rows.forEach((v) => got.set(v.id, v));
-            if (!seg.rows.length || p * PAGE_SIZE >= total) break;
-            await page.waitForTimeout(250);
+      try {
+        // one post date at a time: a day's list is short enough to page through reliably (a 90-day list
+        // of ~20k videos, many with equal GMV, shifts between pages); a day is re-read until its count matches
+        const byId = new Map();
+        let hidden = 0;
+        for (let d = first; d <= today; d = addDays(d, 1)) {
+          const pStart = Date.parse(d + "T00:00:00Z") / 1000 - tz;
+          // the total counts a few videos the list never returns (deleted/private), so read every page
+          // and re-read the day once if anything is missing
+          let total = 0, got = new Map();
+          for (let pass = 1; pass <= 2; pass++) {
+            for (let p = 1; p <= 100; p++) {
+              const seg = await readPage(page, { api, pid: job.product, mStart: start, mEnd: end, pStart, pEnd: pStart + 86400, tz, page: p, size: PAGE_SIZE }, { log: (t) => log(`[${job.name}] ${d} ${t}`) });
+              if (seg.error) throw new Error(`[${job.name}] 영상 목록 읽기 실패 (${d}, ${p}쪽): ${seg.error}`);
+              total = Math.max(total, seg.total);
+              seg.rows.forEach((v) => got.set(v.id, v));
+              if (!seg.rows.length || p * PAGE_SIZE >= total) break;
+              await page.waitForTimeout(250);
+            }
+            if (got.size >= total) break;
           }
-          if (got.size >= total) break;
+          if (got.size < total * 0.97 - 2) throw new Error(`[${job.name}] ${d} 영상 ${total}개 중 ${got.size}개만 읽었습니다. 다시 실행하세요.`);
+          hidden += Math.max(0, total - got.size);
+          got.forEach((v, id) => byId.set(id, { ...v, day: d })); // day = the post date asked for (create_time is missing for some videos)
         }
-        if (got.size < total * 0.97 - 2) throw new Error(`[${job.name}] ${d} 영상 ${total}개 중 ${got.size}개만 읽었습니다. 다시 실행하세요.`);
-        hidden += Math.max(0, total - got.size);
-        got.forEach((v, id) => byId.set(id, { ...v, day: d })); // day = the post date asked for (create_time is missing for some videos)
+        const uniq = [...byId.values()];
+        log(`[${job.name}] 영상 ${uniq.length}개 읽음 (목록에 나오지 않는 영상 ${hidden}개 제외)`);
+        for (const v of uniq) v.date = ymd(v.create + tz * 1000);
+        out.set(job.name, { today, first, tz, videos: uniq });
+        bad = 0;
+      } catch (err) {
+        // the products already read are kept; after two failures in a row the rest of this country is left out
+        log(`✘ ${err.message.startsWith("[") ? "" : `[${job.name}] `}${err.message}`);
+        failed++;
+        if (++bad >= 2) {
+          const rest = jobs.slice(jobs.indexOf(job) + 1);
+          if (rest.length) { log(`✘ ${r.label}: 연속으로 읽지 못해 나머지 ${rest.length}개 제품은 건너뜀 (${rest.map((x) => x.name).join(", ")})`); failed += rest.length; }
+          break;
+        }
       }
-      const uniq = [...byId.values()];
-      log(`[${job.name}] 영상 ${uniq.length}개 읽음 (목록에 나오지 않는 영상 ${hidden}개 제외)`);
-      for (const v of uniq) v.date = ymd(v.create + tz * 1000);
-      out.set(job.name, { today, first, tz, videos: uniq });
     }
     return out;
   } finally {

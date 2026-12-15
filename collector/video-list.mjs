@@ -25,7 +25,7 @@ export async function openVideoList(page, r) {
 }
 
 /** One page of the list, run inside the page. Metrics over mStart..mEnd, videos posted in pStart..pEnd, highest GMV first */
-export const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, page, size }) => {
+const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, page, size }) => {
   const body = { params: { detail_list_type: 3, video_list_params_v2: [{
     time_descriptor: { granularity_type: 1, timezone_offset: tz, start_time: mStart, end_time: mEnd, time_option_type: 1 }, // 1 = custom range (3 only accepts 7 days)
     metric_types: [1, 2, 5, 14, 15, 16, 7, 8, 9, 18, 19, 17, 3, 21, 22, 20, 11, 12, 13],
@@ -34,7 +34,9 @@ export const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, pag
     filter: { video_post_date: { start_time: pStart, end_time: pEnd, timezone_offset: tz }, product_id: pid } }] },
     module_type: 501, locale: "en" };
   const res = await fetch(api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "include" });
-  const j = await res.json();
+  const text = await res.text();
+  let j;
+  try { j = JSON.parse(text); } catch { return { bad: `HTTP ${res.status}: ${(text.match(/<title>([^<]*)/i) || [])[1] || text.replace(/<[^>]*>/g, " ").trim().slice(0, 80) || "empty answer"}` }; }
   if (j.code !== 0) return { error: j.message || `code ${j.code}` };
   const s = j.data?.video_list_segments_v2?.[0] || {};
   return {
@@ -47,6 +49,20 @@ export const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, pag
     })),
   };
 };
+
+/**
+ * Reads one page of the list. Seller Center sometimes answers once with a web page instead of data, or the connection drops:
+ * the same page is asked again after a pause, and after three pauses it counts as failed. → { total, rows } or { error }
+ */
+export async function readPage(page, args, { pauses = [10_000, 30_000, 90_000], log = () => {} } = {}) {
+  for (let i = 0; ; i++) {
+    const seg = await page.evaluate(FETCH_PAGE, args).catch((e) => ({ bad: e.message.split("\n")[0] }));
+    if (!seg.bad) return seg;
+    if (i >= pauses.length || page.isClosed()) return { error: `셀러센터가 데이터 대신 다른 응답을 보냄 (${seg.bad})` };
+    log(`셀러센터 응답 이상 (${seg.bad}) — ${pauses[i] / 1000}초 뒤 다시 시도 (${i + 1}/${pauses.length})`);
+    await page.waitForTimeout(pauses[i]);
+  }
+}
 
 // ---- covers on this PC: data/covers.json = { video id: address }. An address works for about a day (x-expires) ----
 const COVERS = path.join(ROOT, "data", "covers.json");
