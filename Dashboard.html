@@ -3232,6 +3232,10 @@ function drawContentBody() {
   }
   const okSheets = (d.sheets || [d.sheet]).filter((x) => x && !x.error);
   const tabs = d.tabs.map((t) => Object.assign({ key: t.name }, t)); // key: 시트가 여럿이면 '시트 › 탭'
+  // 매출 대시보드와 같은 순서: 관리자 「제품 목록」에 놓은 순서. 목록에 없거나 사용하지 않는 제품은 시트 탭 순서대로 맨 뒤
+  const rankOf = new Map(((state.data && state.data.products) || []).map((p, i) => [String(p.pid), i]));
+  const orderOf = (t) => (rankOf.has(String(t.pid)) ? rankOf.get(String(t.pid)) : rankOf.size);
+  tabs.sort((a, b) => orderOf(a) - orderOf(b));
   const cr = contentRange(tabs);
   const inCur = (v, t) => { const g = cr.by ? cr.by[t.country || ''] : cr; return Boolean(g && g.start) && isDay(v.date) && v.date >= g.start && v.date <= g.end; };
   const short = Boolean(cr.by);
@@ -3557,8 +3561,10 @@ function thumbBroken(id) {
 // 매출 데이터를 화면 상태에 넣고 머리글의 시각을 맞춤. 먼저 읽은 데이터가 늦게 도착하면 버림 (false)
 function setData(d) {
   if (state.data && (d.readAt || 0) < (state.data.readAt || 0)) return false;
+  const orderKey = (x) => ((x && x.products) || []).map((p) => p.pid).join(), was = orderKey(state.data);
   state.data = d;
   asofText();
+  if (state.view === 'content' && state.content && orderKey(d) !== was) drawContent();   // 제품 순서가 바뀌면 콘텐츠 카드 순서도 바로
   return true;
 }
 function asofText() {
