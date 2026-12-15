@@ -37,8 +37,8 @@
   .back[hidden] { display: none; }
   #view:focus { outline: none; }
   /* 매출 / 콘텐츠 대시보드 탭 */
-  .dash-tabs { max-width: 1320px; margin: 0 auto; padding: 0 24px; display: flex; gap: 4px; }
-  .dtab { min-height: 38px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .2s, border-color .2s; }
+  .dash-tabs { max-width: 1320px; margin: 0 auto; padding: 0 24px; display: flex; gap: 20px; }  /* 탭 글자 = 로고·페이지 제목과 같은 왼쪽 줄 */
+  .dtab { min-height: 38px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .2s, border-color .2s; }
   .dtab:hover { color: var(--ink); }
   .dash-tabs[hidden] { display: none; }
   .dtab[aria-current="page"] { color: var(--ink); border-bottom-color: var(--blue); }
@@ -339,9 +339,7 @@
   .barrow:disabled { opacity: .35; box-shadow: none; cursor: default; }
   .barrow svg { width: 18px; height: 18px; }
   /* 영상 카드: 썸네일 + 제품 · 크리에이터 · 게시일 + GMV·조회·판매 (고른 기준만 파란색) */
-  .vcard { display: flex; flex-direction: column; min-width: 0; border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow);
-    color: inherit; text-decoration: none; transition: transform .2s ease, box-shadow .2s ease; }
-  .vwrap:hover > .vcard { box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
+  .vcard { display: flex; flex-direction: column; min-width: 0; color: inherit; text-decoration: none; }
   .vcard .bimg { position: relative; aspect-ratio: 3 / 4; overflow: hidden; background: var(--surface-2); }
   .bimg::before, .cthumb::before { content: '▶'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 18px; }
   .vcard:hover .vthumb.big, .cthumb:hover .vthumb.big { transform: scale(1.04); }
@@ -361,14 +359,29 @@
   .vs .vv { display: block; font-size: 13px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .vs.on { background: var(--blue-soft); }
   .vs.on .vk, .vs.on .vv { color: var(--blue-strong); }
-  .vmemo { padding-top: 6px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
   .vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--gap-m); margin-top: var(--gap-m); }
-  .vcard:focus-visible, .cthumb:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; }
+  .cthumb:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; }
+  .vcard:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: -3px; border-radius: 12px 12px 0 0; }
   @media (prefers-reduced-motion: reduce) { .btrack.from-right, .btrack.from-left { animation: none; } }
   /* 즐겨찾기 ★: 영상 카드 오른쪽 위 (카드 링크 바깥에 둔 버튼) */
-  .vwrap { position: relative; display: flex; min-width: 0; transition: transform .2s ease; }
+  /* 영상 카드 틀 = 링크(썸네일·숫자) + 아래 메모 칸. ★는 오른쪽 위 */
+  .vwrap { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow);
+    transition: transform .2s ease, box-shadow .2s ease; }
   .vwrap > .vcard { flex: 1; }
-  .vwrap:hover { transform: translateY(-2px); }
+  .vwrap:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
+  /* 영상 메모 (콘텐츠 시트 특이사항): 카드 맨 아래, 왼쪽 정렬 */
+  .vnote { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--line); font-size: 12px; text-align: left; }
+  .vnote-row { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
+  .vnote-text { flex: 1; min-width: 0; margin: 0; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
+  .vnote-add { align-self: flex-start; min-height: 28px; padding: 0 2px; border: 0; border-radius: 6px; background: none; color: var(--blue); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .vnote-add:hover { text-decoration: underline; }
+  .vnote .ghost.icon { width: 26px; min-height: 26px; flex: none; }
+  .vnote .ghost.icon svg { width: 14px; height: 14px; }
+  .vnote textarea { display: block; width: 100%; min-height: 56px; padding: 6px 8px; border: 1px solid #d2d2d7; border-radius: 8px; font: inherit; font-size: 12px; line-height: 1.45; resize: vertical; }
+  .vnote textarea:focus { border-color: var(--blue); outline: 3px solid color-mix(in srgb, var(--blue) 25%, transparent); outline-offset: 0; }
+  .vnote-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+  .vnote-acts .del { margin-right: auto; }
+  .vnote .err { color: var(--down); font-weight: 600; }
   .fav-btn { position: absolute; z-index: 3; top: 6px; right: 6px; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
     border: 0; border-radius: 50%; background: rgba(0,0,0,.5); color: #fff; cursor: pointer; transition: background-color .2s, color .2s, transform .15s; }
   .fav-btn:hover { background: rgba(0,0,0,.72); }
@@ -519,8 +532,8 @@
   }
   @media (pointer: coarse) {
     .primary, .ghost, .ghost.sm, .primary.sm, .seg label, .dtab, .update-btn, .admin-btn, .back, .more, .field input, .field select, .alert .act button { min-height: 44px; }
-    .ghost.icon, .mnav-btn, .barrow, .days span, .grip, .fav-btn { min-width: 44px; min-height: 44px; }
-    .linkish, .sort-btn { min-height: 44px; }
+    .ghost.icon, .mnav-btn, .barrow, .days span, .grip, .fav-btn, .vnote .ghost.icon { min-width: 44px; min-height: 44px; }
+    .linkish, .sort-btn, .vnote-add { min-height: 44px; }
   }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
 </style>
@@ -2224,9 +2237,63 @@ function vidCard(r, rank, key, opt = {}) {
       opt.product ? el('div', { class: 'vprod' }, r.tab.country ? el('span', { class: 'chip', text: r.tab.country }) : null, el('span', { text: prodName(r.tab) })) : null,
       el('div', { class: 'vby' }, el('span', { class: 'who', text: who }), el('span', { class: 'day' + (key === 'date' ? ' on' : ''), text: day })),
       el('div', { class: 'vstats' }, stat('gmv', 'GMV'), stat('views', '조회'), stat('sold', '판매')),
-      opt.memo && r.memo ? el('div', { class: 'vmemo', text: r.memo }) : null,
       opt.favBy ? favByLine(opt.favBy) : null));
-  return el('div', { class: 'vwrap' }, card, favBtn(r.url, favInfo(r), prodName(r.tab) + ' · ' + who + ' · ' + day));
+  return el('div', { class: 'vwrap' }, card, videoNote(r, who + ' · ' + day), favBtn(r.url, favInfo(r), prodName(r.tab) + ' · ' + who + ' · ' + day));
+}
+// 영상 카드 밑 메모: 콘텐츠 시트의 그 영상 '특이사항' 칸에 저장 (시트에서도 보이고, 수집 PC가 다시 써도 남음)
+// 바로 쓰기 · 고치기 · 지우기. 한 번에 카드 하나만 고침 (state.vnoteEdit)
+function videoNote(r, label) {
+  const vid = ((r.url.match(/\/video\/(\d+)/) || [])[1]) || String(r.url).replace(/[^\w]/g, '').slice(-40);   // 버튼·입력칸 id용
+  const canEdit = Boolean(r.tab && r.tab.sheetId);
+  const ed = state.vnoteEdit && state.vnoteEdit.url === r.url ? state.vnoteEdit : null;
+  if (!ed) {
+    if (!r.memo) return canEdit ? el('div', { class: 'vnote' }, el('button', { class: 'vnote-add', type: 'button', id: 'vn-add-' + vid, 'aria-label': label + ' 메모 쓰기',
+      onclick: () => { state.vnoteEdit = { url: r.url, text: '' }; state.memoFocus = 'vn-ta-' + vid; drawContent(); } }, '+ 메모')) : null;
+    return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' },
+      el('p', { class: 'vnote-text', text: r.memo }),
+      canEdit ? el('button', { class: 'ghost icon', type: 'button', id: 'vn-edit-' + vid, title: '메모 고치기', 'aria-label': label + ' 메모 고치기',
+        onclick: () => { state.vnoteEdit = { url: r.url, text: r.memo }; state.memoFocus = 'vn-ta-' + vid; drawContent(); } }, svgIcon(PENCIL)) : null));
+  }
+  const ta = el('textarea', { id: 'vn-ta-' + vid, maxlength: '300', 'aria-label': label + ' 메모', placeholder: '메모 (Enter 저장 · Esc 취소)' });
+  ta.value = ed.text;
+  ta.addEventListener('input', () => { ed.text = ta.value; });
+  const err = el('div', { class: 'err', 'aria-live': 'polite' });
+  const btns = [];
+  const busy = (on) => btns.forEach((b) => { b.disabled = on; });
+  const send = (text, btn, doing) => {
+    const keep = btn.textContent;
+    busy(true); btn.textContent = doing; err.textContent = '';
+    call('saveVideoMemo', { sheet: r.tab.sheetId, gid: r.tab.gid, url: r.url, text })
+      .then((res) => {
+        // 같은 영상이 여러 탭에 있어도 화면의 모든 줄을 같은 글로
+        for (const t of (state.content && state.content.tabs) || []) for (const v of t.videos) if (normUrl(v.url) === normUrl(res.url)) v.memo = res.memo;
+        state.vnoteEdit = null;
+        state.memoFocus = res.memo ? 'vn-edit-' + vid : 'vn-add-' + vid;
+        drawContent();
+      })
+      .catch((x) => { busy(false); btn.textContent = keep; err.textContent = errText(x); });
+  };
+  const cancel = () => { state.vnoteEdit = null; state.memoFocus = (r.memo ? 'vn-edit-' : 'vn-add-') + vid; drawContent(); };
+  const save = el('button', { class: 'primary sm', type: 'button', text: '저장', onclick: () => {
+    if (!ta.value.trim() && !r.memo) { cancel(); return; }
+    send(ta.value, save, '저장 중…');
+  } });
+  const del = r.memo ? el('button', { class: 'ghost sm danger del', type: 'button', text: '지우기', 'aria-label': label + ' 메모 지우기' }) : null;
+  if (del) del.addEventListener('click', () => {
+    if (!del.classList.contains('confirm')) {
+      del.classList.add('confirm'); del.textContent = '정말 지우기';
+      setTimeout(() => { if (!del.disabled) { del.classList.remove('confirm'); del.textContent = '지우기'; } }, 4000);
+      return;
+    }
+    send('', del, '지우는 중…');
+  });
+  const cancelB = el('button', { class: 'ghost sm', type: 'button', text: '취소', onclick: cancel });
+  btns.push(save, cancelB); if (del) btns.push(del);
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); save.click(); }
+    else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+  });
+  return el('div', { class: 'vnote' }, ta, el('div', { class: 'vnote-acts' }, del, cancelB, save), err);
 }
 // 베스트 영상 한 줄에 들어갈 카드 수 (화면 너비에 맞춤)
 function bestPerPage() {
@@ -2250,11 +2317,11 @@ const favInfo = (r) => ({ pid: (r.tab && r.tab.pid) || r.pid || '', tab: r.tab ?
 const scopeOf = (t) => 'p:' + (t.pid || t.key);
 const byName = (e) => String(e || '').split('@')[0];
 function openContentTab(key, favOnly) {
-  state.contentPage = ''; state.contentTab = key; state.contentFavOnly = favOnly; state.favUndo = null; state.favErr = null;
+  state.contentPage = ''; state.contentTab = key; state.contentFavOnly = favOnly; state.favUndo = null; state.favErr = null; state.vnoteEdit = null;
   drawContent(); window.scrollTo({ top: 0 });
 }
 function goFavPage() {
-  state.contentPage = 'fav'; state.contentTab = ''; state.favUndo = null; state.favErr = null;
+  state.contentPage = 'fav'; state.contentTab = ''; state.favUndo = null; state.favErr = null; state.vnoteEdit = null;
   drawContent(); window.scrollTo({ top: 0 });
 }
 function loadContentNotes() {
@@ -2474,7 +2541,7 @@ function drawContentBody() {
             el('div', { style: 'min-width:0' }, el('h2', {}, g.country ? el('span', { class: 'chip', text: g.country }) : null, g.tab ? prodName(g.tab) : g.name),
               el('div', { class: 'meta', text: '즐겨찾기 ' + n + '개' + (g.gone.length ? ' · 그중 ' + g.gone.length + '개는 지금 콘텐츠 시트에 없음' : '') }))),
           g.tab ? el('button', { class: 'ghost', type: 'button', text: '제품 상세보기 →', onclick: () => openContentTab(g.tab.key, false) }) : null),
-        el('div', { class: 'vgrid' }, g.rows.map((r) => vidCard(r, 0, sortKey, { favBy: r.fav, memo: true })), g.gone.map(goneCard)));
+        el('div', { class: 'vgrid' }, g.rows.map((r) => vidCard(r, 0, sortKey, { favBy: r.fav })), g.gone.map(goneCard)));
     };
     const undo = state.favUndo ? el('div', { class: 'undo-bar', role: 'status' }, el('span', { text: '즐겨찾기에서 뺐습니다.' }),
       el('button', { class: 'ghost sm', type: 'button', text: '되돌리기', onclick: () => { const u = state.favUndo; state.favUndo = null; toggleFav(u.url, u.info, true); } })) : null;
@@ -2493,8 +2560,7 @@ function drawContentBody() {
       favErr, undo,
       list.length ? el('div', { class: 'ctools' }, el('span', { class: 'meta', text: '제품별로 묶음 · 카드 아래에 누가 언제 넣었는지' }),
         sortSeg('fsort', sortKey, (k) => { state.favSort = k; drawContent(); })) : null,
-      ...(list.length ? list.map(section) : state.cnotes ? [el('div', { class: 'empty', style: 'margin-top:8px', text: '아직 즐겨찾기한 영상이 없습니다. 영상 카드 오른쪽 위 ☆를 누르면 여기에 모입니다.' })] : []),
-      ...memoPad('all', '콘텐츠 공통')].filter(Boolean));
+      ...(list.length ? list.map(section) : state.cnotes ? [el('div', { class: 'empty', style: 'margin-top:8px', text: '아직 즐겨찾기한 영상이 없습니다. 영상 카드 오른쪽 위 ☆를 누르면 여기에 모입니다.' })] : [])].filter(Boolean));
     loadThumbs(shown);
     return;
   }
@@ -2525,7 +2591,7 @@ function drawContentBody() {
         el('div', { class: 'cperiod' }, state.cnotes ? favSeg : null, favOnly ? null : mNav,
           el('span', { class: 'meta', text: favOnly ? '즐겨찾기는 기간과 관계없이 모두 · 영상 ' + rows.length + '개' : periodText + ' · 영상 ' + rows.length + '개' })),
         sortSeg('csort', sortKey, (k) => { state.contentSort = k; drawContent(); })),
-      rows.length ? el('div', { class: 'vgrid' }, rows.map((r, i) => vidCard(r, i + 1, sortKey, { memo: true, favBy: favOnly ? favOf(r.url) : null })))
+      rows.length ? el('div', { class: 'vgrid' }, rows.map((r, i) => vidCard(r, i + 1, sortKey, { favBy: favOnly ? favOf(r.url) : null })))
         : el('div', { class: 'empty', text: favOnly ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드 오른쪽 위 ☆를 누르세요.'
           : selTab.videos.length ? emptyText : '이 탭에는 아직 영상이 없습니다.' }),
       ...memoPad(scopeOf(selTab), prodName(selTab) + ' 메모')].filter(Boolean));

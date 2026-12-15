@@ -2500,6 +2500,59 @@ function saveContentMemo(m) {
   });
 }
 
+// 영상 카드 밑 메모 = 콘텐츠 시트의 그 영상 줄 '특이사항' 칸 (시트에서도 같은 글이 보임).
+// 수집 PC가 매일 다시 쓸 때도 특이사항은 링크로 찾아 유지됨 (contentWrite_). 같은 스크립트 잠금 안에서 써서 겹치지 않음.
+// m = { sheet: 먼저 찾아볼 콘텐츠 시트 ID, gid: 먼저 찾아볼 탭, url, text }. 빈 글이면 지움.
+// 같은 영상이 여러 탭·시트에 있으면 (제품 탭이 시트 여러 개에서 합쳐진 경우 포함) 모두 같은 글로
+var VIDEO_MEMO_MAX = 300;
+function saveVideoMemo(m) {
+  var me = requireCompany_();
+  m = m || {};
+  var sid = String(m.sheet || ''), url = String(m.url || '').trim().split('?')[0];
+  var ids = contentSheetIds_().slice();
+  if (!ids.length) throw new Error('연동된 콘텐츠 시트가 없습니다.');
+  ids.sort(function (a, b) { return (b === sid) - (a === sid); });   // 알려준 시트 먼저
+  if (!/^https?:\/\//.test(url)) throw new Error('영상 주소가 없습니다.');
+  var text = String(m.text == null ? '' : m.text).replace(/[\t\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  if (text.length > VIDEO_MEMO_MAX) throw new Error('메모는 ' + VIDEO_MEMO_MAX + '자까지입니다.');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('수집 PC가 콘텐츠 시트를 쓰는 중입니다. 잠시 후 다시 저장해 주세요.');
+  var n = 0, noCol = [];
+  try {
+    var gid = Number(m.gid);
+    ids.forEach(function (id) {
+    var ss;
+    try { ss = SpreadsheetApp.openById(id); } catch (e) { return; }   // 열 수 없는 시트는 건너뜀
+    var sheets = ss.getSheets().filter(function (sh) { return !sh.isSheetHidden(); });   // 화면에 보이는 탭과 같게
+    sheets.sort(function (a, b) { return (b.getSheetId() === gid) - (a.getSheetId() === gid); });   // 알려준 탭 먼저
+    sheets.forEach(function (sh) {
+      var lr = sh.getLastRow(), lc = Math.min(sh.getLastColumn(), 26);
+      if (lr < 2 || lc < 1) return;
+      var head = sh.getRange(1, 1, 1, lc).getDisplayValues()[0].map(function (h) { return String(h).replace(/\s/g, '').toLowerCase(); });
+      var stop = head.indexOf('');
+      if (stop > 0) head = head.slice(0, stop);
+      if (head[0] === '기간') return;   // 기간별 요약 탭
+      var col = function (re) { for (var i = 0; i < head.length; i++) if (re.test(head[i])) return i; return -1; };
+      var cu = col(/url|링크/), cm = col(/특이|메모|note/);
+      if (cu < 0) return;
+      var urls = sh.getRange(2, cu + 1, lr - 1, 1).getDisplayValues();
+      var hit = [];
+      urls.forEach(function (r, i) { if (String(r[0]).trim().split('?')[0] === url) hit.push(i + 2); });
+      if (!hit.length) return;
+      if (cm < 0) { noCol.push(sh.getName()); return; }
+      hit.forEach(function (row) { sh.getRange(row, cm + 1).setNumberFormat('@').setValue(text); n++; });
+    });
+    });
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  if (!n) throw new Error(noCol.length ? '「' + noCol.join('」, 「') + '」 탭에 특이사항 열이 없습니다.' : '콘텐츠 시트에서 이 영상을 찾지 못했습니다. 새로 고침해 주세요.');
+  try { CacheService.getScriptCache().remove(CONTENT_CACHE_KEY); } catch (e) {}
+  log_('정보', '콘텐츠', me + ' — 영상 메모 ' + (text ? '저장' : '지움') + ' (' + n + '줄): ' + url);
+  return { url: url, memo: text, rows: n };
+}
+
 function deleteContentMemo(id) {
   requireCompany_();
   id = String(id || '');
