@@ -345,7 +345,7 @@
   .vcard:hover .vthumb.big, .cthumb:hover .vthumb.big { transform: scale(1.04); }
   .vcard .rank { position: absolute; z-index: 2; top: 8px; left: 8px; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; display: flex; align-items: center; justify-content: center;
     background: rgba(0,0,0,.66); color: #fff; font-size: 13px; font-weight: 800; }
-  .vbody { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px 10px; min-width: 0; }
+  .vbody { display: flex; flex-direction: column; gap: 4px; padding: 8px 8px 10px; min-width: 0; }
   .vprod { display: flex; align-items: center; min-width: 0; font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; }
   .vprod .chip { flex: none; height: 20px; padding: 0 6px; margin-right: 6px; font-size: 11px; vertical-align: 0; }
   .vprod span:last-child { overflow: hidden; text-overflow: ellipsis; }
@@ -353,10 +353,10 @@
   .vby .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vby .day { flex: none; font-variant-numeric: tabular-nums; }
   .vby .day.on { color: var(--blue); font-weight: 700; }
-  .vstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-  .vs { min-width: 0; padding: 4px; border-radius: 6px; background: var(--surface-2); text-align: center; }
+  .vstats { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 3px; }   /* GMV는 통화 기호까지 있어 조금 넓게 */
+  .vs { min-width: 0; padding: 4px 2px; border-radius: 6px; background: var(--surface-2); text-align: center; }
   .vs .vk { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
-  .vs .vv { display: block; font-size: 13px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vs .vv { display: block; font-size: 12.5px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .vs.on { background: var(--blue-soft); }
   .vs.on .vk, .vs.on .vv { color: var(--blue-strong); }
   .vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--gap-m); margin-top: var(--gap-m); }
@@ -370,7 +370,7 @@
   .vwrap > .vcard { flex: 1; }
   .vwrap:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
   /* 영상 메모 (콘텐츠 시트 특이사항): 카드 맨 아래, 왼쪽 정렬 */
-  .vnote { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--line); font-size: 12px; text-align: left; }
+  .vnote { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 10px; border-top: 1px solid var(--line); font-size: 12px; text-align: left; }
   .vnote-row { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
   .vnote-text { flex: 1; min-width: 0; margin: 0; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
   .vnote-add { align-self: flex-start; min-height: 28px; padding: 0 2px; border: 0; border-radius: 6px; background: none; color: var(--blue); font-size: 12px; font-weight: 600; cursor: pointer; }
@@ -2212,6 +2212,8 @@ function sumVideos(list) {
   return o;
 }
 const fmtCompact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+const fmtCard = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 });
+const moneyCard = (v, cur) => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, notation: 'compact', maximumSignificantDigits: 3 }).format(v || 0);
 const prodName = (t) => (t.product ? t.product.replace(/^(US|UK|DE) · /, '') : t.key);
 // 영상 카드: 어떤 순서로 봐도 GMV · 조회 · 판매 · 게시일 · 크리에이터 · 제품이 모두 보이고, 고른 기준만 파란색으로 강조
 function vidCard(r, rank, key, opt = {}) {
@@ -2221,10 +2223,11 @@ function vidCard(r, rank, key, opt = {}) {
     views: r.views == null ? '—' : fmtInt.format(r.views),
     sold: r.sold == null ? '—' : fmtInt.format(r.sold),
   };
+  // 카드 칸이 좁아 숫자는 최대 세 자리로 (811.2K → 811K, 12,345 → 12.3K). 정확한 값은 칸 title 에
   const short = {
-    gmv: r.gmv == null ? '—' : moneyShort(r.gmv, cur),
-    views: r.views == null ? '—' : fmtCompact.format(r.views),
-    sold: r.sold == null ? '—' : fmtInt.format(r.sold),
+    gmv: r.gmv == null ? '—' : moneyCard(r.gmv, cur),
+    views: r.views == null ? '—' : fmtCard.format(r.views),
+    sold: r.sold == null ? '—' : r.sold < 10000 ? fmtInt.format(r.sold) : fmtCard.format(r.sold),
   };
   const stat = (k, label) => el('div', { class: 'vs' + (k === key ? ' on' : ''), title: label + ' ' + full[k] },
     el('span', { class: 'vk', text: label }), el('span', { class: 'vv', text: short[k] }));
