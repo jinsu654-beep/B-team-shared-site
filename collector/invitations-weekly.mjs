@@ -1,4 +1,4 @@
-// Weekly invitation run (Windows Task Scheduler "B팀 초대장 주간", Fridays 18:30):
+// Weekly invitation run (started by auto-run.mjs on the dashboard schedule, 관리자 「자동화 일정」: now Sundays 18:30):
 //   1. updates every product's invitation tab with collector/invitations.mjs --sync (only what changed:
 //      gone rows deleted, changed cells and 수락여부 fixed, new invitations added; team columns kept), and
 //   2. writes each product's totals into the weekly tracking tab (제품주간트래킹):
