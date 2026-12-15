@@ -7,13 +7,14 @@
 //      password if needed, runs daily.mjs / content-periods.mjs / invitations-weekly.mjs, reports the result)
 //   3. the site's '로그인 창 열기' button → open that country's sign-in window on this PC (collector/login.mjs);
 //      after the sign-in, login.mjs updates that country and tells the site
-//   4. video thumbnails the content dashboard is missing → read each TikTok video page's cover image and send it
+//   4. video thumbnails the content dashboard is missing → collector/thumbs.mjs reads each TikTok video page's cover image and sends it
 //      (TikTok does not give covers to Google's servers, so this PC fetches them)
 // With nothing to do it exits at once and prints nothing.
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { ROOT, REGIONS, PROFILE_ROOT } from "./regions.mjs";
+import { canStart } from "./thumbs.mjs";
 import { DATA, LATEST, log, toast, callWebApp, sendRows, collectRegion, withLock, LoginNeeded } from "./common.mjs";
 
 let pending, days, update, logins, thumbs, auto, contentReq, scheduleOn;
@@ -56,32 +57,10 @@ for (const req of logins) {
   });
   child.unref();
 }
-// ---- 4. video thumbnails (plain page requests, no browser; about 1 second per video) ----
-if (thumbs.length) {
-  const found = {}, failed = [];
-  for (const url of thumbs) {
-    const id = (String(url).match(/\/video\/(\d{8,})/) || [])[1];
-    if (!id) continue;
-    // TikTok sometimes answers without the video data; one more try after a short pause
-    for (let attempt = 0; attempt < 2 && !found[id]; attempt++) {
-      if (attempt) await new Promise((r) => setTimeout(r, 1500));
-      try {
-        const res = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", "accept-language": "en-US,en;q=0.9" }, signal: AbortSignal.timeout(20_000) });
-        const html = await res.text();
-        const at = html.indexOf(`"id":"${id}"`);
-        const part = at >= 0 ? html.slice(at, at + 20000) : html;
-        const m = part.match(/"(?:originCover|cover)":"(https:[^"]+)"/);
-        const src = m ? JSON.parse(`"${m[1]}"`) : "";
-        if (/^https:\/\/[^\s"'<>]+$/.test(src)) found[id] = src;
-      } catch {
-        // network hiccup: the retry (or the next 2-minute run) handles it
-      }
-    }
-    if (!found[id]) failed.push(id);
-    await new Promise((r) => setTimeout(r, 400));
-  }
-  await callWebApp({ action: "thumbs", thumbs: found, failed }).catch(() => {});
-  log(`thumbnails: ${Object.keys(found).length} sent, ${failed.length} not found`);
+// ---- 4. video thumbnails: in a process of their own, so the next 2-minute checks go on meanwhile ----
+if (thumbs.length && canStart()) {
+  const out = fs.openSync(path.join(DATA, "thumbs.log"), "a");
+  spawn(process.execPath, ["--no-deprecation", path.join(ROOT, "collector", "thumbs.mjs")], { cwd: ROOT, detached: true, stdio: ["ignore", out, out], windowsHide: true }).unref();
 }
 if (!pending.length && !update) process.exit(0);
 

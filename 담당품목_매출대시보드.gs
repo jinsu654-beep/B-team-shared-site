@@ -624,6 +624,8 @@ function doPost(e) {
         lockC.releaseLock();
       }
     }
+    // 썸네일 수집 프로그램(thumbs.mjs)이 이어서 받을 영상만 물음: 다른 일은 확인하지 않고 바로 답함
+    if (body.action === 'pending' && body.only === 'thumbs') return json_({ ok: true, thumbs: thumbNext_(60) });
     if (body.action === 'pending') {
       PropertiesService.getScriptProperties().setProperty('LAST_POLL', new Date().toISOString());
       if (pc) {
@@ -637,7 +639,7 @@ function doPost(e) {
       // 이 PC에 보낸 요청 + PC를 정하지 않은 예전 요청
       var logins = Object.keys(lr).filter(function (k) { return lr[k].status === 'requested' && (!lr[k].pc || lr[k].pc === pc); })
         .map(function (k) { return { country: lr[k].country || k, id: lr[k].id, by: lr[k].by, mode: lr[k].mode || 'window' }; });
-      var thumbWant = (readJsonProp_('THUMB_WANT') || []).slice(0, 60);
+      var thumbWant = thumbNext_(60);
       // 자동화 일정·콘텐츠 업데이트 버튼: 할 수 있다고 알린 PC(can) 한 대에만 맡김 (PC가 두 대여도 한 번만 실행)
       var can = Array.isArray(body.can) ? body.can.map(String) : [];
       var auto = [], contentReq = null;
@@ -652,7 +654,7 @@ function doPost(e) {
     }
     if (body.action === 'thumbs') {
       var lockT = LockService.getScriptLock();
-      if (!lockT.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, error: '다른 작업이 진행 중입니다.' });
+      if (!lockT.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 작업이 진행 중입니다.' });
       try { return json_({ ok: true, saved: saveThumbs_(body.thumbs, body.failed) }); } finally { lockT.releaseLock(); }
     }
     if (body.action === 'loginStatus') {
@@ -2017,9 +2019,8 @@ function alertRecipients_() {
 
 function log_(level, target, message) {
   try {
-    var sheet = getOrCreateSheet_(LOG_SHEET, LOG_HEADERS);
-    var tz = ss_().getSpreadsheetTimeZone();
-    sheet.appendRow([Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm:ss'), level, target, message]);
+    var ss = ss_(), sheet = ss.getSheetByName(LOG_SHEET) || getOrCreateSheet_(LOG_SHEET, LOG_HEADERS);
+    sheet.appendRow([Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd HH:mm:ss'), level, target, message]);
   } catch (e) {
     Logger.log('로그 실패: ' + e);
   }
@@ -2398,16 +2399,13 @@ function contentWrite_(b) {
   }
   SpreadsheetApp.flush();
   contentChanged_(false);
-  // 썸네일: 커버가 없거나 오래된 최신 영상을 '받을 목록'에 넣어 수집 PC가 미리 받게 함 (사이트에서 볼 때 바로 보이게)
+  // 썸네일: 화면에 먼저 나오는 영상(GMV 상위·조회수 상위, 당일·7일 상위) 중 커버가 없거나 곧 만료될 것을 미리 받게 함
   try {
-    var store = thumbStore_(), nowMs = Date.now(), list = readJsonProp_('THUMB_WANT') || [], n = 0;
-    rows.forEach(function (r) {
-      if (n >= 15) return;   // 받을 목록은 200개까지: 13개 제품 × 15
-      var id = videoIdFrom_(r[5]), x = id && store[id];
-      if (!id || thumbOk_(x, nowMs) || (x && !x.url && nowMs - x.at < THUMB_FAIL_MS) || list.indexOf(r[5]) >= 0) return;
-      list.push(r[5]); n++;
-    });
-    if (n) writeJsonProp_('THUMB_WANT', list.slice(-THUMB_WANT_MAX));
+    var store = thumbStore_(), nowMs = Date.now(), pre = [];
+    var top = function (list, k, n) { return list.slice().sort(function (a, b2) { return (Number(b2[k]) || 0) - (Number(a[k]) || 0); }).slice(0, n); };
+    top(rows, 3, 9).concat(top(rows, 2, 4)).forEach(function (r) { pre.push(r[5]); });
+    top(Array.isArray(b.recent) ? b.recent : [], 2, 4).forEach(function (r) { pre.push(String(r[4] || '')); });
+    thumbQueue_(THUMB_BG_PROP, pre.filter(function (u) { return thumbNeeds_(store[videoIdFrom_(u)], nowMs); }), false);
   } catch (e) {}
   var out = { ok: true, tab: name, videos: rows.length, kept: old.length, periods: per.length - 1, recent: recentN, recentError: recentErr || undefined };
   log_('정보', '콘텐츠', '「' + name + '」 영상 ' + rows.length + '줄' + (old.length ? ' (+ 90일 전 ' + old.length + '줄 유지)' : '') + (recentN == null ? '' : ' · 최근 영상 ' + recentN + '줄') + ' · 기간 ' + (per.length - 1) + '줄 (' + (b.pc || '수집 PC') + ')');
@@ -2524,105 +2522,156 @@ function writeContentSummary_() {
 
 // ===== 콘텐츠 영상 썸네일 =====
 // 틱톡은 구글 서버에는 영상 커버를 주지 않아서, 수집 PC가 대신 가져옴:
-//  1. 사이트가 썸네일을 물으면(getVideoThumbs) 없는 영상은 '받을 목록'(THUMB_WANT)에 넣음
+//  1. 사이트가 썸네일을 물으면(getVideoThumbs) 없는 영상은 '받을 목록'(THUMB_WANT)의 맨 앞에 넣음 = 지금 보고 있는 화면 먼저
+//     미리 받아 둘 영상(THUMB_BG: 매일 정리할 때 상위 영상, 곧 만료될 커버)은 그다음 차례
 //  2. 수집 PC가 2분마다 확인할 때(pending) 그 목록을 받아 틱톡 영상 페이지에서 커버 주소를 읽고 보냄(thumbs)
-//  3. 커버 주소는 숨긴 '썸네일' 탭에 저장. 주소가 이틀쯤 뒤 만료되므로 30시간 지나면 다시 받음
+//  3. 커버 주소는 숨긴 '썸네일' 탭에 저장. 주소에 적힌 만료 시각(이틀쯤 뒤)까지 쓰고, 만료가 가까우면 쓰면서 미리 다시 받음
 var THUMB_SHEET = '썸네일';
-var THUMB_FRESH_MS = 30 * 3600 * 1000;
-var THUMB_FAIL_MS = 6 * 3600 * 1000;   // 못 받은 영상은 6시간 동안 다시 묻지 않음
-var THUMB_WANT_MAX = 200;
+var THUMB_FRESH_MS = 30 * 3600 * 1000;  // 만료 시각이 안 적힌 주소에만
+var THUMB_SOON_MS = 12 * 3600 * 1000;   // 만료가 이만큼 남으면 미리 다시 받음
+var THUMB_FAIL_MS = 6 * 3600 * 1000;    // 지워진 영상은 6시간 동안 다시 묻지 않음
+var THUMB_WANT_PROP = 'THUMB_WANT', THUMB_BG_PROP = 'THUMB_BG';
+var THUMB_WANT_MAX = 180, THUMB_PROP_MAX = 8500;   // 스크립트 속성 하나는 9KB까지라 '핸들/영상ID'로 짧게 적음
+var THUMB_ROWS_MAX = 5000, THUMB_ROWS_KEEP = 4000;
 
 var videoIdFrom_ = function (u) {
   var m = String(u || '').match(/^https:\/\/(?:www\.|m\.)?tiktok\.com\/@[\w.\-]+\/video\/(\d{8,})/);
   return m ? m[1] : '';
 };
+var videoShort_ = function (u) {
+  var m = String(u || '').match(/^https:\/\/(?:www\.|m\.)?tiktok\.com\/@([\w.\-]+)\/video\/(\d{8,})/);
+  return m ? m[1] + '/' + m[2] : '';
+};
 
-// { id: { url, at(ms) } } — 시트를 읽되 5분 캐시
+// 받을 목록 ['핸들/영상ID', …] (예전 목록에 남은 전체 주소도 읽음)
+function thumbList_(prop) {
+  var l = readJsonProp_(prop);
+  return (Array.isArray(l) ? l : []).map(function (x) { return /^https:/.test(x) ? videoShort_(x) : String(x); }).filter(Boolean);
+}
+// urls 를 목록에 넣음. first=true 면 준 차례 그대로 맨 앞에. 이미 다 있으면 쓰지 않음.
+// 두 사람이 동시에 넣어 한쪽이 빠져도, 화면이 잠시 뒤 다시 물으므로 다시 들어감 → 잠금 없이 빠르게
+function thumbQueue_(prop, urls, first) {
+  var add = [], seen = {};
+  urls.forEach(function (u) { var x = videoShort_(u); if (x && !seen[x]) { seen[x] = true; add.push(x); } });
+  if (!add.length) return;
+  add = add.slice(0, THUMB_WANT_MAX);
+  var old = thumbList_(prop), has = {};
+  old.forEach(function (x) { has[x] = true; });
+  if (add.every(function (x) { return has[x]; })) return;
+  var list = first ? add.concat(old.filter(function (x) { return !seen[x]; })) : old.concat(add.filter(function (x) { return !has[x]; }));
+  list = list.slice(0, THUMB_WANT_MAX);
+  while (list.length && JSON.stringify(list).length > THUMB_PROP_MAX) list.pop();
+  writeJsonProp_(prop, list);
+}
+// 수집 PC에 줄 다음 영상 주소: 사이트에서 보고 있는 것 먼저, 그다음 미리 받을 것
+function thumbNext_(n) {
+  var seen = {}, out = [];
+  thumbList_(THUMB_WANT_PROP).concat(thumbList_(THUMB_BG_PROP)).forEach(function (x) {
+    if (seen[x] || out.length >= n) return;
+    seen[x] = true;
+    out.push('https://www.tiktok.com/@' + x.replace('/', '/video/'));
+  });
+  return out;
+}
+
+// { id: { url, at(ms) } } — 시트를 읽되 30분 캐시. 읽는 사이에 새 커버가 저장되면 그때 읽은 것은 캐시에 넣지 않음
 var THUMB_CACHE_KEY = 'THUMBS_V2';
 function thumbStore_() {
   var hit = bigCacheGet_(THUMB_CACHE_KEY);
   if (hit) return hit;
-  var out = {};
+  var ver = cacheVer_(THUMB_CACHE_KEY), out = {};
   var sh = ss_().getSheetByName(THUMB_SHEET);
   if (sh && sh.getLastRow() > 1) {
-    sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
-      var at = r[2] instanceof Date ? r[2].getTime() : Date.parse(r[2]) || 0;
-      if (r[0]) out[String(r[0])] = { url: String(r[1] || ''), at: at };
-    });
+    sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) { if (r[0]) out[String(r[0])] = { url: String(r[1] || ''), at: thumbAt_(r[2]) }; });
   }
-  bigCachePut_(THUMB_CACHE_KEY, out, 1800);
+  cachePutIfSame_(THUMB_CACHE_KEY, out, 1800, ver);
   return out;
 }
-// 커버 주소에 적힌 만료 시각(x-expires, 초)이 1시간 안이면 오래된 것으로 (30시간 규칙보다 정확)
-function thumbOk_(x, now) {
-  if (!x || !x.url || now - x.at >= THUMB_FRESH_MS) return false;
+function thumbAt_(v) { return v instanceof Date ? v.getTime() : Date.parse(v) || 0; }
+// 커버 주소를 쓸 수 있는 남은 시간(ms). 주소에 적힌 만료 시각(x-expires, 초)을 믿고, 없으면 받은 뒤 30시간
+function thumbLeft_(x, now) {
+  if (!x || !x.url) return 0;
   var exp = Number((x.url.match(/[?&]x-expires=(\d{9,})/) || [])[1]);
-  return !exp || exp * 1000 > now + 3600 * 1000;
+  return exp ? exp * 1000 - now : x.at + THUMB_FRESH_MS - now;
 }
+function thumbOk_(x, now) { return thumbLeft_(x, now) > 3600 * 1000; }
+// 받으러 갈 영상인지: 없거나 곧 만료. 지워진 영상으로 확인된 지 6시간이 안 됐으면 아님
+function thumbNeeds_(x, now) { return x && !x.url ? now - x.at >= THUMB_FAIL_MS : thumbLeft_(x, now) < THUMB_SOON_MS; }
 
-// broken = 사이트에서 그림이 안 열린 영상 ID (주소가 일찍 만료됨) → 저장된 주소를 쓰지 않고 다시 받게 함
+// broken = 사이트에서 그림이 안 열린 영상 ID → 그 주소는 새 주소를 받을 때까지 아무에게도 주지 않음
+var THUMB_BAD_KEY = 'THUMB_BAD';
 function getVideoThumbs(urls, broken) {
   requireCompany_();
-  var now = Date.now(), store = thumbStore_(), out = {}, want = [], bad = {};
-  (Array.isArray(broken) ? broken : []).slice(0, 300).forEach(function (id) { bad[String(id)] = true; });
-  (Array.isArray(urls) ? urls : []).slice(0, 300).forEach(function (u) {
-    var id = videoIdFrom_(u);
-    if (!id) return;
-    var x = store[id];
-    if (!bad[id] && thumbOk_(x, now)) out[id] = x.url;
-    else if (bad[id] || !(x && !x.url && now - x.at < THUMB_FAIL_MS)) want.push(String(u).split('?')[0]);
-  });
-  if (want.length) {
-    var list = readJsonProp_('THUMB_WANT') || [];
-    var add = want.filter(function (u) { return list.indexOf(u) < 0; });
-    // 이미 받을 목록에 있으면 잠금·쓰기 없이 바로 답함
-    var lock = add.length ? LockService.getScriptLock() : null;
-    if (lock && lock.tryLock(1500)) {
-      try {
-        list = readJsonProp_('THUMB_WANT') || [];
-        add.forEach(function (u) { if (list.indexOf(u) < 0) list.push(u); });
-        writeJsonProp_('THUMB_WANT', list.slice(-THUMB_WANT_MAX));
-      } finally { lock.releaseLock(); }
-    }
+  var now = Date.now(), store = thumbStore_(), out = {}, want = [], soon = [], gone = [], bad = {};
+  var cache = CacheService.getScriptCache();
+  try { bad = JSON.parse(cache.get(THUMB_BAD_KEY) || '{}'); } catch (e) {}
+  var add = (Array.isArray(broken) ? broken : []).slice(0, 300).map(String).filter(function (id) { return store[id] && store[id].url; });
+  if (add.length) {
+    Object.keys(bad).forEach(function (id) { if (!store[id] || store[id].at > bad[id]) delete bad[id]; });
+    add.forEach(function (id) { bad[id] = store[id].at; });
+    try { cache.put(THUMB_BAD_KEY, JSON.stringify(bad), 21600); } catch (e) {}
   }
-  return { thumbs: out, waiting: want.length };
+  (Array.isArray(urls) ? urls : []).slice(0, 300).forEach(function (u) {
+    var id = videoIdFrom_(u), x = store[id];
+    if (!id) return;
+    var isBad = bad[id] && x && x.at <= bad[id];
+    if (!isBad && thumbOk_(x, now)) { out[id] = x.url; if (thumbNeeds_(x, now)) soon.push(u); }
+    else if (isBad || thumbNeeds_(x, now)) want.push(u);
+    else gone.push(id);
+  });
+  // 목록에 못 넣어도 이미 있는 커버는 보여 줌
+  try { thumbQueue_(THUMB_WANT_PROP, want, true); thumbQueue_(THUMB_BG_PROP, soon, false); } catch (e) { log_('경고', '콘텐츠', '썸네일 받을 목록을 저장하지 못했습니다: ' + errMsg_(e)); }
+  return { thumbs: out, waiting: want.length, gone: gone };
 }
 
-// 수집 PC가 보낸 커버 주소 저장: thumbs = { id: 주소 }, failed = [id]
+// 수집 PC가 보낸 커버 주소 저장: thumbs = { id: 주소 }, failed = [id]. 아직 쓸 수 있는 주소가 있으면 실패로 덮지 않음
 function saveThumbs_(thumbs, failed) {
-  var sh = getOrCreateSheet_(THUMB_SHEET, ['영상 ID', '커버 이미지 주소', '받은 시각']);
-  if (!sh.isSheetHidden()) { try { sh.hideSheet(); } catch (e) {} }
-  var rows = {}, n = 0;
+  var sh = ss_().getSheetByName(THUMB_SHEET) || hiddenTab_(THUMB_SHEET, ['영상 ID', '커버 이미지 주소', '받은 시각']);
+  var got = {}, n = 0;
   Object.keys(thumbs || {}).forEach(function (id) {
-    if (/^\d{8,}$/.test(id) && isImageUrl_(thumbs[id]) && /^https:\/\/[\w.\-]+\.(tiktokcdn|tiktokcdn-us|ibyteimg|byteimg)\.com\//.test(thumbs[id])) rows[id] = thumbs[id];
+    if (/^\d{8,}$/.test(id) && isImageUrl_(thumbs[id]) && /^https:\/\/[\w.\-]+\.(tiktokcdn|tiktokcdn-us|tiktokcdn-eu|ibyteimg|byteimg)\.com\//.test(thumbs[id])) got[id] = thumbs[id];
   });
-  (failed || []).forEach(function (id) { if (/^\d{8,}$/.test(String(id)) && !rows[id]) rows[String(id)] = ''; });
-  var last = sh.getLastRow();
-  var ids = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(function (r) { return String(r[0]); }) : [];
-  var now = new Date(), add = [];
-  Object.keys(rows).forEach(function (id) {
-    var i = ids.indexOf(id);
-    if (i >= 0) sh.getRange(i + 2, 2, 1, 2).setValues([[rows[id], now]]);
-    else add.push([id, rows[id], now]);
+  (failed || []).forEach(function (id) { if (/^\d{8,}$/.test(String(id)) && !got[id]) got[String(id)] = ''; });
+  var last = sh.getLastRow(), now = new Date(), nowMs = now.getTime();
+  var all = last > 1 ? sh.getRange(2, 1, last - 1, 3).getValues() : [], row = {}, lo = -1, hi = -1, add = [];
+  all.forEach(function (r, i) { if (r[0]) row[String(r[0])] = i; });
+  Object.keys(got).forEach(function (id) {
+    var i = row[id];
     n++;
+    if (i === undefined) { add.push([id, got[id], now]); return; }
+    if (!got[id] && thumbOk_({ url: String(all[i][1] || ''), at: thumbAt_(all[i][2]) }, nowMs)) return;
+    all[i][1] = got[id]; all[i][2] = now;
+    if (lo < 0 || i < lo) lo = i;
+    if (i > hi) hi = i;
   });
-  if (add.length) {
-    var r0 = sh.getLastRow() + 1;
-    sh.getRange(r0, 1, add.length, 1).setNumberFormat('@');
-    sh.getRange(r0, 1, add.length, 3).setValues(add);
+  // 한 줄씩이 아니라 바뀐 구간을 한 번에 씀 (예전에는 60번 나눠 써서 그동안 메모 저장이 기다렸음)
+  if (all.length + add.length > THUMB_ROWS_MAX) {
+    var keep = all.filter(function (r) { return r[0]; }).concat(add).sort(function (a, b) { return thumbAt_(b[2]) - thumbAt_(a[2]); }).slice(0, THUMB_ROWS_KEEP);
+    if (sh.getMaxRows() < keep.length + 1) sh.insertRowsAfter(sh.getMaxRows(), keep.length + 1 - sh.getMaxRows());
+    sh.getRange(2, 1, keep.length, 1).setNumberFormat('@');
+    sh.getRange(2, 1, keep.length, 3).setValues(keep.map(function (r) { return [String(r[0]), r[1], r[2]]; }));
+    if (all.length > keep.length) sh.getRange(keep.length + 2, 1, all.length - keep.length, 3).clearContent();
+    all = keep;
+  } else {
+    if (hi >= 0) sh.getRange(lo + 2, 2, hi - lo + 1, 2).setValues(all.slice(lo, hi + 1).map(function (r) { return [r[1], r[2]]; }));
+    if (add.length) {
+      var r0 = Math.max(last, 1) + 1;
+      if (sh.getMaxRows() < r0 + add.length - 1) sh.insertRowsAfter(sh.getMaxRows(), r0 + add.length - 1 - sh.getMaxRows());
+      sh.getRange(r0, 1, add.length, 1).setNumberFormat('@');
+      sh.getRange(r0, 1, add.length, 3).setValues(add);
+      all = all.concat(add);
+    }
   }
-  // 오래된 줄 정리 (3,000줄 넘으면 받은 시각이 오래된 것부터)
-  if (sh.getLastRow() > 3001) {
-    var all = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues();
-    all.sort(function (a, b) { return (b[2] instanceof Date ? b[2].getTime() : 0) - (a[2] instanceof Date ? a[2].getTime() : 0); });
-    sh.getRange(2, 1, all.length, 3).clearContent();
-    sh.getRange(2, 1, 2500, 3).setValues(all.slice(0, 2500));
-  }
-  var done = {};
-  Object.keys(rows).forEach(function (id) { done[id] = 1; });
-  var list = (readJsonProp_('THUMB_WANT') || []).filter(function (u) { return !done[videoIdFrom_(u)]; });
-  writeJsonProp_('THUMB_WANT', list);
-  bigCacheDrop_(THUMB_CACHE_KEY);
+  SpreadsheetApp.flush();
+  // 방금 쓴 것과 같은 내용으로 캐시도 바꿔 둠 → 다음에 묻는 사람이 시트를 다시 읽지 않음
+  var store = {};
+  all.forEach(function (r) { if (r[0]) store[String(r[0])] = { url: String(r[1] || ''), at: thumbAt_(r[2]) }; });
+  cacheTouch_(THUMB_CACHE_KEY, false);
+  if (!bigCachePut_(THUMB_CACHE_KEY, store, 1800)) bigCacheDrop_(THUMB_CACHE_KEY);
+  [THUMB_WANT_PROP, THUMB_BG_PROP].forEach(function (p) {
+    var l = thumbList_(p), left = l.filter(function (x) { return got[x.split('/')[1]] === undefined; });
+    if (left.length !== l.length) writeJsonProp_(p, left);
+  });
   return n;
 }
 
@@ -2651,6 +2700,8 @@ var NOTE_TEXT_MAX = 2000;  // 메모 한 개 글자 수
 var FAV_URL = /^https:\/\/(?:www\.|m\.)?tiktok\.com\/@[^\/?#\s]*\/video\/\d{8,}$/;
 
 function hiddenTab_(name, head) {
+  var old = ss_().getSheetByName(name);
+  if (old && old.getLastRow() > 0) return old;   // 이미 만든 탭은 머리글·숨김을 다시 확인하지 않음 (저장할 때마다 느려짐)
   var sh = getOrCreateSheet_(name, head);
   if (!sh.isSheetHidden()) { try { sh.hideSheet(); } catch (e) {} }
   return sh;
@@ -2660,14 +2711,18 @@ function tabRows_(name, width) {
   if (!sh || sh.getLastRow() < 2) return [];
   return sh.getRange(2, 1, sh.getLastRow() - 1, width).getDisplayValues();
 }
-// 즐겨찾기·메모 목록은 캐시(10분). 사이트에서 쓰면 쓴 직후 시트를 다시 읽어 캐시를 바꿈. me(보는 사람)는 캐시에 넣지 않음
-var NOTES_CACHE_KEY = 'NOTES_V4';
+// 즐겨찾기·메모 목록은 시트를 읽은 때부터 10분 캐시 (시트에서 직접 고친 것도 10분 안에 보임).
+// 사이트에서 쓰면 시트에 쓴 직후 캐시에도 같은 내용만 고쳐 넣음. me(보는 사람)는 캐시에 넣지 않음
+var NOTES_CACHE_KEY = 'NOTES_V4', NOTES_CACHE_SEC = 600;
+function notesOk_(c) { return Boolean(c && c.favs && c.memos && c.vby && c.done && c.cats); }
 // 채팅 맨 위에 고정한 공지 한 개: { id: 메모 ID, by, at }. 글은 메모에서 읽으므로 메모를 고치면 공지도 같이 바뀜
 var CHAT_NOTICE_PROP = 'CHAT_NOTICE';
+// rev = 이 목록이 맞는 시각: 화면은 답이 뒤바뀌어 도착하면 rev 가 더 큰 것을 씀
 function contentNotes_(fresh) {
+  var rev = Date.now();
   if (!fresh) {
     var c = bigCacheGet_(NOTES_CACHE_KEY);
-    if (c && c.favs && c.memos && c.vby && c.done && c.cats) { c.me = viewerEmail_(); return c; }
+    if (notesOk_(c)) { c.me = viewerEmail_(); c.rev = rev; return c; }
   }
   var ver = cacheVer_(NOTES_CACHE_KEY);
   var favs = tabRows_(FAV_SHEET, FAV_HEAD.length).filter(function (r) { return r[0]; }).map(function (r) {
@@ -2685,19 +2740,37 @@ function contentNotes_(fresh) {
   tabRows_(VNOTE_SHEET, VNOTE_HEAD.length).forEach(function (r) { if (r[0] && r[1]) vby[r[0]] = { memo: r[1], by: r[2], at: r[3] }; });
   var notice = readJsonProp_(CHAT_NOTICE_PROP);
   if (!notice || !memos.some(function (m) { return m.id === notice.id; })) notice = null;
-  var out = { favs: favs, done: done, cats: cats, memos: memos, vby: vby, notice: notice };
-  cachePutIfSame_(NOTES_CACHE_KEY, out, 600, ver);
-  return Object.assign({ me: viewerEmail_() }, out);
+  var out = { favs: favs, done: done, cats: cats, memos: memos, vby: vby, notice: notice, readAt: Date.now() };
+  cachePutIfSame_(NOTES_CACHE_KEY, out, NOTES_CACHE_SEC, ver);
+  return Object.assign({ me: viewerEmail_(), rev: rev }, out);
 }
 function getContentNotes() {
   requireCompany_();
   return contentNotes_();
 }
 // 즐겨찾기·메모끼리만 차례를 지킴: 문서 잠금을 써서 수집 PC가 콘텐츠를 쓰는 동안(스크립트 잠금)에도 기다리지 않음
+// fn 은 시트에 쓰고, 같은 변경을 캐시 목록에 적용할 함수 patch(d) 를 돌려줌 → 탭 네 개를 다시 읽지 않아 저장이 빠름.
+// patch 를 돌려주지 않거나 캐시가 없으면(오래됨 포함) 시트를 처음부터 다시 읽음
 function withNoteLock_(fn) {
   var lock = LockService.getDocumentLock() || LockService.getScriptLock();
   if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 사람이 저장하는 중입니다. 잠시 후 다시 시도해 주세요.');
-  try { fn(); SpreadsheetApp.flush(); cacheTouch_(NOTES_CACHE_KEY, false); bigCacheDrop_(NOTES_CACHE_KEY); return contentNotes_(true); } finally { lock.releaseLock(); }
+  try {
+    var patch = fn();
+    SpreadsheetApp.flush();
+    cacheTouch_(NOTES_CACHE_KEY, false);   // 지금 시트를 읽고 있는 다른 화면이 옛 목록을 캐시에 넣지 못하게
+    if (typeof patch === 'function') {
+      var c = bigCacheGet_(NOTES_CACHE_KEY), left = c && c.readAt ? NOTES_CACHE_SEC - Math.ceil((Date.now() - c.readAt) / 1000) : 0;
+      if (notesOk_(c) && left > 5) {
+        patch(c);
+        if (c.notice && !c.memos.some(function (m) { return m.id === c.notice.id; })) c.notice = null;
+        if (!bigCachePut_(NOTES_CACHE_KEY, c, left)) bigCacheDrop_(NOTES_CACHE_KEY);
+        c.me = viewerEmail_(); c.rev = Date.now();
+        return c;
+      }
+    }
+    bigCacheDrop_(NOTES_CACHE_KEY);
+    return contentNotes_(true);
+  } finally { lock.releaseLock(); }
 }
 
 // 즐겨찾기 켜기(on=true)·끄기. info: { pid, tab, country, cat(카테고리 id, ''=없음), newCat(새 카테고리 이름) }
@@ -2773,17 +2846,23 @@ function setVideoMark_(url, on, info, sheetName, head, what, extra, setExtra) {
     if (extra && !sh.getRange(1, 7).getValue()) sh.getRange(1, 7).setValue(head[6]);   // 예전 탭에는 카테고리 칸이 없음
     var n = sh.getLastRow() - 1;
     var urls = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
-    var at = urls.indexOf(url);
+    var at = urls.indexOf(url), key = sheetName === FAV_SHEET ? 'favs' : 'done', cat;
     if (on && at < 0) {
       if (urls.length >= FAV_MAX) throw new Error(what + ' 영상은 ' + FAV_MAX + '개까지입니다. 안 쓰는 것을 빼 주세요.');
       var row = sh.getLastRow() + 1;
       var vals = [url, clip(info.pid, 30), clip(info.tab, 120), clip(info.country, 4), me, new Date().toISOString()];
-      if (extra) vals.push(extra());
+      if (extra) vals.push(cat = extra());
       sh.getRange(row, 1, 1, head.length).setNumberFormat('@').setValues([vals]);
+      var item = { url: vals[0], pid: vals[1], tab: vals[2], country: vals[3], by: vals[4], at: vals[5] };
+      if (extra) item.cat = cat || '';
+      return function (d) { d[key] = d[key].filter(function (f) { return f.url !== url; }).concat(item); if (extra) d.cats = favCats_(); };
     } else if (on && extra && setExtra) {
-      sh.getRange(at + 2, 7).setNumberFormat('@').setValue(extra());
+      cat = extra();
+      sh.getRange(at + 2, 7).setNumberFormat('@').setValue(cat);
+      return function (d) { var f = d.favs.filter(function (x) { return x.url === url; })[0]; if (f) f.cat = cat || ''; d.cats = favCats_(); };
     } else if (!on) {
       for (var i = urls.length - 1; i >= 0; i--) if (urls[i] === url) sh.deleteRow(i + 2);
+      return function (d) { d[key] = d[key].filter(function (f) { return f.url !== url; }); };
     }
   });
 }
@@ -2801,18 +2880,19 @@ function saveContentMemo(m) {
   return withNoteLock_(function () {
     var sh = hiddenTab_(NOTE_SHEET, NOTE_HEAD);
     var n = sh.getLastRow() - 1;
-    var ids = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
     var now = new Date().toISOString();
     if (id) {
+      var ids = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
       var at = ids.indexOf(id);
       if (at < 0) throw new Error('그 메시지는 이미 지워졌습니다. 새로 고침해 주세요.');
       sh.getRange(at + 2, 3).setNumberFormat('@').setValue(text);
       sh.getRange(at + 2, 6, 1, 2).setNumberFormat('@').setValues([[me, now]]);
+      return function (d) { var m0 = d.memos.filter(function (x) { return x.id === id; })[0]; if (m0) { m0.text = text; m0.editBy = me; m0.editAt = now; } };
     } else {
-      if (ids.length >= NOTE_MAX) throw new Error('채팅 메시지가 ' + NOTE_MAX + '개를 넘었습니다. 안 쓰는 메시지를 지워 주세요.');
-      var row = sh.getLastRow() + 1;
-      sh.getRange(row, 1, 1, NOTE_HEAD.length).setNumberFormat('@')
-        .setValues([[Utilities.getUuid().slice(0, 12), scope, text, me, now, '', '']]);
+      if (n >= NOTE_MAX) throw new Error('채팅 메시지가 ' + NOTE_MAX + '개를 넘었습니다. 안 쓰는 메시지를 지워 주세요.');
+      var row = n + 2, nid = Utilities.getUuid().slice(0, 12);
+      sh.getRange(row, 1, 1, NOTE_HEAD.length).setNumberFormat('@').setValues([[nid, scope, text, me, now, '', '']]);
+      return function (d) { d.memos.unshift({ id: nid, scope: scope, text: text, by: me, at: now, editBy: '', editAt: '' }); };
     }
   });
 }
@@ -2900,25 +2980,26 @@ function saveVideoMemo(m) {
     lock.releaseLock();
   }
   if (!n) throw new Error(noCol.length ? '「' + noCol.join('」, 「') + '」 탭에 특이사항 열이 없습니다.' : '콘텐츠 시트에서 이 영상을 찾지 못했습니다. 새로 고침해 주세요.');
-  log_('정보', '콘텐츠', me + ' — 영상 메모 ' + (text ? '저장' : '지움') + ' (' + n + '줄): ' + url);
   var who = { by: me, at: new Date().toISOString() };
   // 이름을 못 남겨도 메모 저장은 된 것이므로 실패로 돌려주지 않음
   try { who = setVideoMemoBy_(url, text, who); } catch (e) { log_('경고', '콘텐츠', '영상 메모 작성자를 남기지 못했습니다: ' + errMsg_(e)); }
+  log_('정보', '콘텐츠', me + ' — 영상 메모 ' + (text ? '저장' : '지움') + ' (' + n + '줄): ' + url);
   return { url: url, memo: text, rows: n, by: who.by, at: who.at };
 }
 // 영상 메모를 쓴 사람 기록. 글이 그대로면 원래 쓴 사람을 지키고, 메모를 지우면 기록도 지움
 function setVideoMemoBy_(url, text, who) {
   withNoteLock_(function () {
-    if (!text && !ss_().getSheetByName(VNOTE_SHEET)) return;
+    if (!text && !ss_().getSheetByName(VNOTE_SHEET)) return function () {};
     var sh = hiddenTab_(VNOTE_SHEET, VNOTE_HEAD);
     var rows = tabRows_(VNOTE_SHEET, VNOTE_HEAD.length), at = -1;
     for (var i = rows.length - 1; i >= 0; i--) {
       if (rows[i][0] !== url) continue;
       if (!text) sh.deleteRow(i + 2); else at = i;
     }
-    if (!text) return;
-    if (at >= 0 && rows[at][1] === text && rows[at][2]) { who = { by: rows[at][2], at: rows[at][3] }; return; }
+    if (!text) return function (d) { delete d.vby[url]; };
+    if (at >= 0 && rows[at][1] === text && rows[at][2]) { who = { by: rows[at][2], at: rows[at][3] }; return function () {}; }
     sh.getRange(at >= 0 ? at + 2 : sh.getLastRow() + 1, 1, 1, VNOTE_HEAD.length).setNumberFormat('@').setValues([[url, text, who.by, who.at]]);
+    return function (d) { d.vby[url] = { memo: text, by: who.by, at: who.at }; };
   });
   return who;
 }
@@ -2934,6 +3015,7 @@ function deleteContentMemo(id) {
     for (var i = ids.length - 1; i >= 0; i--) if (ids[i] === id) sh.deleteRow(i + 2);
     var cur = readJsonProp_(CHAT_NOTICE_PROP);
     if (cur && cur.id === id) PropertiesService.getScriptProperties().deleteProperty(CHAT_NOTICE_PROP);
+    return function (d) { d.memos = d.memos.filter(function (m) { return m.id !== id; }); };
   });
 }
 
@@ -2946,11 +3028,13 @@ function setChatNotice(id, on) {
   return withNoteLock_(function () {
     if (on) {
       if (!tabRows_(NOTE_SHEET, 1).some(function (r) { return r[0] === id; })) throw new Error('그 메시지는 이미 지워졌습니다.');
-      writeJsonProp_(CHAT_NOTICE_PROP, { id: id, by: me, at: new Date().toISOString() });
-      return;
+      var pin = { id: id, by: me, at: new Date().toISOString() };
+      writeJsonProp_(CHAT_NOTICE_PROP, pin);
+      return function (d) { d.notice = pin; };
     }
     var cur = readJsonProp_(CHAT_NOTICE_PROP);
-    if (cur && cur.id === id) PropertiesService.getScriptProperties().deleteProperty(CHAT_NOTICE_PROP);
+    if (cur && cur.id === id) { PropertiesService.getScriptProperties().deleteProperty(CHAT_NOTICE_PROP); cur = null; }
+    return function (d) { d.notice = cur || null; };
   });
 }
 
@@ -2999,13 +3083,10 @@ function readInviteRows_(ref) {
   var tz = t.ss.getSpreadsheetTimeZone();
   var last = t.sh.getLastRow();
   if (last < 2) return [];
-  var vals = t.sh.getRange(1, 1, last, Math.min(Math.max(t.sh.getLastColumn(), 1), 30)).getValues();
-  var head = vals[0].map(normText_);
-  var col = function (re) { for (var k = 0; k < head.length; k++) if (re.test(head[k])) return k; return -1; };
-  var c = { date: col(/요청일|전송|발송|보낸/), acc: col(/수락여부|^수락$/), accDay: col(/수락일/), post: col(/게시일/) };
+  var got = readCols_(t.sh, last, { date: /요청일|전송|발송|보낸/, acc: /수락여부|^수락$/, accDay: /수락일/, post: /게시일/ }), c = got.c, vals = got.rows;
   if (c.date < 0) throw new Error('초대장 탭 1행에 \'요청일\' 머리글이 없습니다.');
   var out = [];
-  for (var r = 1; r < vals.length; r++) {
+  for (var r = 0; r < vals.length; r++) {
     var row = vals[r], day = dayCell_(row[c.date], tz);
     if (!day) continue;
     var acc = c.acc >= 0 && isAccepted_(row[c.acc]);
@@ -3059,14 +3140,29 @@ function openTab_(ref, what) {
   return { ss: ss, sh: sh };
 }
 
+// 큰 탭에서 머리글로 찾은 열만 읽음. wants = { 이름: 머리글 정규식 } → { c: { 이름: rows 안의 열 번호 또는 -1 }, rows: 머리글 빼고 }
+function readCols_(sh, last, wants) {
+  var head = sh.getRange(1, 1, 1, Math.min(Math.max(sh.getLastColumn(), 1), 30)).getValues()[0].map(normText_);
+  var c = {}, lo = -1, hi = -1;
+  Object.keys(wants).forEach(function (k) {
+    c[k] = -1;
+    for (var i = 0; i < head.length; i++) if (wants[k].test(head[i])) { c[k] = i; break; }
+    if (c[k] >= 0) { if (lo < 0 || c[k] < lo) lo = c[k]; if (c[k] > hi) hi = c[k]; }
+  });
+  var rows = lo < 0 || last < 2 ? [] : sh.getRange(2, lo + 1, last - 1, hi - lo + 1).getValues();
+  Object.keys(c).forEach(function (k) { if (c[k] >= 0) c[k] -= lo; });
+  return { c: c, rows: rows };
+}
 var normText_ = function (v) { return String(v == null ? '' : v).replace(/\s/g, '').toLowerCase(); };
 function numCell_(v) {
   if (typeof v === 'number') return isFinite(v) ? v : null;
   var t = String(v == null ? '' : v).replace(/[^0-9.\-]/g, '');
   return t && t !== '-' && t !== '.' ? Number(t) : null;
 }
+// 같은 날짜는 한 번만 바꿈: 초대장 탭은 만 줄이 넘는데 날짜는 몇십 가지뿐이라, 줄마다 formatDate 를 부르면 그것만 몇 초 걸림
+var _dayText = {};
 function dayCell_(v, tz) {
-  if (v instanceof Date) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  if (v instanceof Date) { var k = tz + '|' + v.getTime(); return _dayText[k] || (_dayText[k] = Utilities.formatDate(v, tz, 'yyyy-MM-dd')); }
   var m = String(v || '').trim().match(/^(\d{4})[-.\/]\s*(\d{1,2})[-.\/]\s*(\d{1,2})/);
   return m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : '';
 }
@@ -3130,13 +3226,10 @@ function readCampaigns_(ref) {
   var last = t.sh.getLastRow();
   var out = { campaigns: [], sheetName: t.ss.getName(), tabName: t.sh.getName() };
   if (last < 2) return out;
-  var vals = t.sh.getRange(1, 1, last, Math.min(Math.max(t.sh.getLastColumn(), 1), 30)).getValues();
-  var head = vals[0].map(normText_);
-  var col = function (re) { for (var k = 0; k < head.length; k++) if (re.test(head[k])) return k; return -1; };
-  var c = { date: col(/요청일|전송|발송|보낸/), end: col(/마감/), camp: col(/캠페인/), acc: col(/수락여부|^수락$/), owner: col(/담당/) };
+  var got = readCols_(t.sh, last, { date: /요청일|전송|발송|보낸/, end: /마감/, camp: /캠페인/, acc: /수락여부|^수락$/, owner: /담당/ }), c = got.c, vals = got.rows;
   if (c.camp < 0 && c.date < 0) throw new Error('초대장 탭 1행에 \'캠페인 명\' 또는 \'요청일\' 머리글이 없습니다.');
   var groups = {}, order = [];
-  for (var r = 1; r < vals.length; r++) {
+  for (var r = 0; r < vals.length; r++) {
     var row = vals[r];
     var day = c.date >= 0 ? dayCell_(row[c.date], tz) : '';
     var name = c.camp >= 0 ? String(row[c.camp] || '').trim() : '';
@@ -3221,7 +3314,8 @@ function inviteAppend_(b) {
 }
 
 function clearInviteCache_(pid) {
-  CacheService.getScriptCache().removeAll(['INV_W_' + pid, 'INV_C_' + pid]);
+  CacheService.getScriptCache().removeAll(['INV_W_' + pid, 'INV_D_' + pid]);
+  cacheTouch_('INV_D_' + pid, false);   // 지금 탭을 읽고 있는 화면이 옛 목록을 캐시에 넣지 못하게
   salesChanged_(false);   // 첫 화면 데이터에 초대장 요약이 들어 있음
 }
 
@@ -3252,14 +3346,51 @@ function inviteSummaries_() {
   return out;
 }
 
-// 제품 페이지 '초대장 추이': 캠페인 목록 + 메모 (fresh 면 캐시를 건너뜀)
+// 캠페인 목록 캐시 (6시간). 화면은 이것을 먼저 보여 주고, 바로 시트를 다시 읽어(fresh) 맞춤.
+// ref = 어느 탭에서 읽었는지: 연동 탭을 바꾸면 쓰지 않음. readAt = 시트를 읽은 시각
+var INVITE_DETAIL_SEC = 21600;
+function inviteRef_(l) { return l.invites.id + '#' + l.invites.gid; }
+function inviteCached_(l) {
+  var d = bigCacheGet_('INV_D_' + l.pid);
+  return d && d.campaigns && d.ref === inviteRef_(l) ? d : null;
+}
+function inviteRead_(l) {
+  var key = 'INV_D_' + l.pid, ver = cacheVer_(key), at = Date.now();   // 읽기 시작한 시각
+  var d = readCampaigns_(l.invites);
+  d.ref = inviteRef_(l); d.readAt = at;
+  cachePutIfSame_(key, d, INVITE_DETAIL_SEC, ver);
+  return d;
+}
+
+// 제품 페이지 '초대장 추이': 캠페인 목록 + 메모. fresh 면 시트를 다시 읽음 (그사이 바뀌었을 때만 매출 첫 화면 캐시도 비움)
 function getInviteDetail(pid, fresh) {
   requireCompany_();
   pid = String(pid || '');
   var l = inviteLinks_().filter(function (x) { return x.pid === pid; })[0];
   if (!l || !l.invites) return null;
-  if (fresh) clearInviteCache_(pid);
-  var d = cachedJson_('INV_C_' + pid, INVITE_CACHE_SEC, function () { return readCampaigns_(l.invites); });
+  var old = inviteCached_(l), d = old;
+  if (fresh || !old) {
+    d = inviteRead_(l);
+    if (fresh && (!old || JSON.stringify(old.campaigns) !== JSON.stringify(d.campaigns))) {
+      CacheService.getScriptCache().remove('INV_W_' + pid);
+      salesChanged_(false);
+    }
+  }
+  return inviteOut_(l, d, !fresh && Boolean(old));
+}
+// 이미 캐시에 있는 제품들의 초대장 추이를 한 번에 (시트는 열지 않음): 사이트가 미리 받아 두었다가 제품을 열면 바로 보여 줌
+function getInviteCache() {
+  requireCompany_();
+  var out = {}, missing = [];
+  inviteLinks_().forEach(function (l) {
+    if (!l.invites) return;
+    var d = inviteCached_(l);
+    if (d) out[l.pid] = inviteOut_(l, d, true); else missing.push(l.pid);
+  });
+  return { details: out, missing: missing };
+}
+function inviteOut_(l, d, cached) {
+  var pid = l.pid;
   // 사이트에는 묶음(YBJ_1DCC_1203_1~13 → YBJ_1DCC_1203)으로. 예전에 낱개 캠페인에 쓴 메모는 묶음으로 옮겨 보여 줌
   var memos = readJsonProp_('INVITE_MEMO_' + pid) || {};
   var camps = groupCampaigns_(d.campaigns);
@@ -3271,7 +3402,7 @@ function getInviteDetail(pid, fresh) {
     campaigns: camps, sheetName: d.sheetName, tabName: d.tabName,
     url: 'https://docs.google.com/spreadsheets/d/' + l.invites.id + '/edit#gid=' + l.invites.gid,
     weeklyUrl: l.weekly ? 'https://docs.google.com/spreadsheets/d/' + l.weekly.id + '/edit#gid=' + l.weekly.gid : '',
-    memos: memos,
+    memos: memos, readAt: d.readAt, ageMs: Math.max(0, Date.now() - d.readAt), cached: cached,
     today: Utilities.formatDate(new Date(), ss_().getSpreadsheetTimeZone(), 'yyyy-MM-dd')
   };
 }
@@ -3995,14 +4126,17 @@ function syncProductSheets_(opt) {
       inviteLinks_().forEach(function (l) { if (l.invites) invRef[l.pid] = l.invites; });
       // 아래 블록부터: 줄을 넣어도 위쪽 블록 위치는 그대로
       todo.sort(function (a, b) { return b.b.title - a.b.title; }).forEach(function (x) {
-        var inv = null, camps = null;
+        var inv = null, camps = null, raw = null, rawAt = Date.now(), rawVer = cacheVer_('INV_D_' + x.p.pid);
         if (invRef[x.p.pid]) {
-          try { inv = inviteWeeks_(readInviteRows_(invRef[x.p.pid]), today); camps = groupCampaigns_(readCampaigns_(invRef[x.p.pid]).campaigns); }
+          try { inv = inviteWeeks_(readInviteRows_(invRef[x.p.pid]), today); raw = readCampaigns_(invRef[x.p.pid]); camps = groupCampaigns_(raw.campaigns); }
           catch (e) { res.errors.push(label_(x.p) + ' 초대장 탭: ' + errMsg_(e)); }
         }
         try { opsFillBlock_(o, x.b, x.p, gmv[x.p.pid], tz, res, inv, posts[x.p.pid] || null); SpreadsheetApp.flush(); } catch (e) { res.errors.push(label_(x.p) + ': ' + errMsg_(e)); }
         if (camps) { try { opsWriteCampaigns_(o.track, x.b, x.p, camps, res); SpreadsheetApp.flush(); } catch (e) { res.errors.push(label_(x.p) + ' 캠페인: ' + errMsg_(e)); } }
+        // 방금 읽은 초대장 목록은 버리지 않고 캐시에 둠 → 정리한 뒤 처음 여는 사람도 기다리지 않음 (그사이 탭이 바뀌었으면 버림)
+        var same = raw && rawVer.charAt(0) !== 'w' && cacheVer_('INV_D_' + x.p.pid) === rawVer;
         clearInviteCache_(x.p.pid);
+        if (same) { raw.ref = inviteRef_({ invites: invRef[x.p.pid] }); raw.readAt = rawAt; bigCachePut_('INV_D_' + x.p.pid, raw, INVITE_DETAIL_SEC); }
       });
     }
     // 링크용 블록 위치 저장

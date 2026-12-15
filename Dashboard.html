@@ -482,7 +482,7 @@
   .chat-fab[hidden] { display: none; }
   @media (min-width: 721px) { .top:has(> .chat-fab:not([hidden])) > :is(.top-inner, .tab-row) { padding-right: calc(var(--side) + var(--fab) + 16px); } }
   .chat-fab img { display: block; width: 100%; height: 100%; }
-  .chat-fab .badge { position: absolute; top: -4px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px; border: 2px solid #fff; border-radius: 11px; background: #d70015; color: #fff; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }
+  .chat-fab .badge { position: absolute; top: -8px; right: -8px; min-width: 26px; height: 26px; padding: 0 6px; border: 2px solid #fff; border-radius: 13px; background: #d70015; color: #fff; font-size: 14px; font-weight: 700; line-height: 22px; font-variant-numeric: tabular-nums; text-align: center; }
   .chat-fab .badge[hidden] { display: none; }
   .chat { position: fixed; z-index: 40; top: var(--chat-top, 96px); right: 16px; bottom: 16px; width: min(380px, calc(100vw - 32px));
     display: flex; flex-direction: column; background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,.18), 0 0 0 1px rgba(0,0,0,.05); }
@@ -507,7 +507,11 @@
   .cmsg.mine .bubble { background: var(--blue); color: #fff; }
   .cmsg.last .bubble { border-bottom-left-radius: 6px; }
   .cmsg.mine.last .bubble { border-bottom-left-radius: 18px; border-bottom-right-radius: 6px; }
-  .cmsg.pending .bubble { opacity: .6; }
+  /* 보낸 글은 바로 보통 글처럼 보이고, 3초가 지나도 저장이 안 끝났을 때만 '보내는 중'을 보여 줌 */
+  @keyframes late-show { from { visibility: hidden; opacity: 0; } to { visibility: visible; opacity: 1; } }
+  @keyframes late-dim { to { opacity: .6; } }
+  .late { animation: late-show .01s 3s both; }
+  .cmsg.pending .bubble { animation: late-dim .01s 3s both; }
   .cmsg.editing .bubble { outline: 2px solid var(--blue); outline-offset: 2px; }
   .bubble .ptag { display: block; width: fit-content; margin-bottom: 4px; padding: 0 6px; border-radius: 6px; background: rgba(0,0,0,.07); font-size: 12px; font-weight: 600; }
   .cmsg.mine .bubble .ptag { background: rgba(255,255,255,.22); }
@@ -787,7 +791,7 @@ const SERIES = [
   { key: 'lives',  idx: 3, label: '라이브 수' },
 ];
 const SYMBOL = { USD: '$', GBP: '£', EUR: '€' };
-const state = { data: null, period: 'month', range: 'month', pid: null, view: null, admin: null, adminTimer: null, month: null, cardMonth: {}, charts: {}, inv: {}, thumbs: {} };
+const state = { data: null, period: 'month', range: 'month', pid: null, view: null, admin: null, adminTimer: null, month: null, cardMonth: {}, charts: {}, inv: {}, invBusy: {}, invErr: {}, thumbs: {} };
 const fmtInt = new Intl.NumberFormat('ko-KR');
 const money = (v, cur) => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(v || 0);
 const money2 = (v, cur) => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(v || 0);
@@ -2292,22 +2296,73 @@ function invNote(p, t) {
 
 // ===== 초대장 추이 (제품 초대장 탭, 캠페인별) =====
 const PENCIL = ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'];
+// 저장해 둔 목록(state.inv[pid])이 있으면 먼저 보여 주고, 시트를 확인한 지 1분이 넘었으면 바로 다시 읽어 맞춤.
+// state.inv[pid].seen = 그 목록을 시트에서 읽은 시각(이 컴퓨터 시계)
+const INV_FRESH_MS = 60000;
+function putInvites(pid, d, asked) {
+  const cur = state.inv[pid];
+  if (!d) { if (cur === undefined) state.inv[pid] = d; return; }
+  d.seen = Date.now() - (d.ageMs || 0);
+  if (cur && (cur.readAt || 0) > (d.readAt || 0)) return;   // 더 나중에 읽은 것이 이미 있음
+  if (cur && (cur.memoAt || 0) >= asked) { d.memos = cur.memos; d.memoAt = cur.memoAt; }   // 읽는 사이에 저장한 메모를 지킴
+  state.inv[pid] = d;
+}
+const invKey = (d) => (d ? JSON.stringify([d.campaigns, d.memos, d.today, d.url, d.sheetName, d.tabName]) : '');
 function loadInvites(pid, fresh) {
-  if (state.inv[pid] && !fresh) { drawInvites(pid); return; }
-  state.invBusy = true; state.invErr = null;
+  const had = state.inv[pid];
+  if (state.invBusy[pid]) { drawInvites(pid); return; }
+  if (had && !fresh && Date.now() - had.seen < INV_FRESH_MS) { drawInvites(pid); return; }
+  state.invBusy[pid] = true; state.invErr[pid] = null;
   drawInvites(pid);
-  call('getInviteDetail', pid, Boolean(fresh))
-    .then((d) => { state.inv[pid] = d; })
-    .catch((x) => { state.invErr = errText(x); })
-    .finally(() => { state.invBusy = false; if (state.pid === pid) drawInvites(pid); });
+  const asked = Date.now(), was = invKey(had);
+  let again = false;
+  call('getInviteDetail', pid, Boolean(fresh || had))
+    .then((d) => { putInvites(pid, d, asked); again = Boolean(d && d.cached && d.ageMs >= INV_FRESH_MS); })
+    .catch((x) => { state.invErr[pid] = errText(x); })
+    .finally(() => {
+      state.invBusy[pid] = false;
+      if (state.pid !== pid) return;
+      if (again) { loadInvites(pid, true); return; }
+      if (had && !state.invErr[pid] && invKey(state.inv[pid]) === was && document.getElementById('inv-check')) invCheck(pid);   // 그대로면 표를 다시 그리지 않음
+      else drawInvites(pid);
+    });
+}
+// 표 위 한 줄: 지금 보이는 숫자가 언제 시트에서 읽은 것인지
+function invCheck(pid) {
+  const b = document.getElementById('inv-check'), r = document.getElementById('inv-refresh'), d = state.inv[pid];
+  if (!b || !d) return;
+  const t = new Date(d.seen).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  b.textContent = state.invBusy[pid] ? t + ' 기준 · 시트와 확인 중…' : t + ' 시트 기준';
+  r.disabled = Boolean(state.invBusy[pid]); r.textContent = state.invBusy[pid] ? '확인 중…' : '새로 고침';
+}
+// 매출 화면이 뜬 뒤: 서버가 이미 읽어 둔 제품들의 목록을 한 번에 받아 둠 → 제품을 열면 바로 보임.
+// 서버에도 없는 제품은 하나씩 천천히 읽어 둠 (한 사람이 읽으면 팀 모두 6시간 동안 빠름)
+function prefetchInvites() {
+  if (state.invPre || state.view === 'content') return;
+  state.invPre = true;
+  const asked = Date.now();
+  call('getInviteCache').then((r) => {
+    for (const [pid, d] of Object.entries(r.details || {})) putInvites(pid, d, asked);
+    const left = (r.missing || []).slice();
+    const next = () => {
+      const pid = left.shift();
+      if (!pid) return;
+      if (document.hidden || state.inv[pid] || state.invBusy[pid]) { if (document.hidden) left.push(pid); setTimeout(next, document.hidden ? 20000 : 0); return; }
+      const t = Date.now();
+      state.invBusy[pid] = true;
+      call('getInviteDetail', pid, false).then((d) => putInvites(pid, d, t)).catch(() => { /* 제품을 열 때 다시 읽고 이유를 보여 줌 */ })
+        .finally(() => { state.invBusy[pid] = false; if (state.pid === pid) { if (state.inv[pid]) drawInvites(pid); else loadInvites(pid); } setTimeout(next, 1500); });
+    };
+    next();
+  }).catch(() => { /* 제품을 열 때 읽음 */ });
 }
 function drawInvites(pid) {
   const box = document.getElementById('inv-box');
   if (!box) return;
   const d = state.inv[pid];
   if (!d) {
-    box.replaceChildren(state.invErr
-      ? el('div', {}, el('div', { class: 'msg bad', text: '초대장 탭을 읽지 못했습니다: ' + state.invErr }),
+    box.replaceChildren(state.invErr[pid]
+      ? el('div', {}, el('div', { class: 'msg bad', text: '초대장 탭을 읽지 못했습니다: ' + state.invErr[pid] }),
           el('button', { class: 'ghost', type: 'button', style: 'margin-top:10px', text: '다시 시도', onclick: () => loadInvites(pid, true) }))
       : el('div', { class: 'meta', style: 'padding:8px 0', text: '초대장 탭을 불러오는 중…' }));
     return;
@@ -2325,27 +2380,30 @@ function drawInvites(pid) {
     el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '초대장 상태' }, radio('all', '전체'), radio('on going', 'on going'), radio('complete', 'complete')),
     el('div', { class: 'inv-tools' },
       el('a', { class: 'ghost', href: d.url, target: '_blank', rel: 'noopener', text: '초대장 탭 열기 ↗', style: 'display:inline-flex;align-items:center;text-decoration:none' }),
-      el('button', { class: 'ghost', type: 'button', text: state.invBusy ? '불러오는 중…' : '새로 고침', disabled: state.invBusy || null, onclick: () => loadInvites(pid, true) })));
+      el('button', { class: 'ghost', type: 'button', id: 'inv-refresh', text: '새로 고침', onclick: () => loadInvites(pid, true) })));
   const sumT = list.reduce((n, c) => n + c.total, 0), sumA = list.reduce((n, c) => n + c.accepted, 0);
   const sum = el('div', { class: 'inv-sum' },
     el('span', {}, '캠페인 ', el('b', { text: fmtInt.format(list.length) }), '개'),
     el('span', {}, '초대 ', el('b', { text: fmtInt.format(sumT) }), '명'),
     el('span', {}, '수락 ', el('b', { text: fmtInt.format(sumA) }), '명 (' + pctText(sumA, sumT) + ')'),
-    el('span', { class: 'meta', text: d.sheetName + ' › ' + d.tabName }));
+    el('span', { class: 'meta', text: d.sheetName + ' › ' + d.tabName }),
+    el('span', { class: 'meta', id: 'inv-check', role: 'status' }));
 
   const memoCell = (c) => {
     const m = d.memos[c.key];
     if (state.invEdit === c.key) {
-      const inp = el('input', { maxlength: '300', value: m ? m.text : '', 'aria-label': (c.campaign || c.date) + ' 메모', placeholder: '메모 (300자까지)' });
+      const typed = state.invDraft && state.invDraft.key === c.key ? state.invDraft.text : m ? m.text : '';   // 쓰는 중에 표가 새로 그려져도 쓰던 글을 지킴
+      const inp = el('input', { maxlength: '300', value: typed, 'aria-label': (c.campaign || c.date) + ' 메모', placeholder: '메모 (300자까지)' });
+      inp.addEventListener('input', () => { state.invDraft = { key: c.key, text: inp.value }; });
       const err = el('div', { class: 'err', 'aria-live': 'polite' });
       const saveBtn = el('button', { class: 'primary sm', type: 'button', text: '저장' });
       const save = () => {
         saveBtn.disabled = true; saveBtn.textContent = '저장 중…';
         call('saveInviteMemo', pid, c.key, inp.value)
-          .then((memos) => { d.memos = memos; state.invEdit = null; drawInvites(pid); })
+          .then((memos) => { const now = state.inv[pid] || d; now.memos = memos; now.memoAt = Date.now(); state.invEdit = null; state.invDraft = null; drawInvites(pid); })
           .catch((x) => { saveBtn.disabled = false; saveBtn.textContent = '저장'; err.textContent = errText(x); });
       };
-      const cancel = () => { state.invEdit = null; drawInvites(pid); };
+      const cancel = () => { state.invEdit = null; state.invDraft = null; drawInvites(pid); };
       saveBtn.addEventListener('click', save);
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') cancel(); });
       setTimeout(() => inp.focus(), 0);
@@ -2355,7 +2413,7 @@ function drawInvites(pid) {
     return el('td', { class: 'memo' }, el('div', { class: 'memo-row' },
       el('span', { class: 'txt' }, m ? m.text : '', m ? el('span', { class: 'by', text: [m.by && m.by.split('@')[0], m.at && when(m.at)].filter(Boolean).join(' · ') }) : null),
       el('button', { class: 'ghost icon', type: 'button', title: '메모 쓰기', 'aria-label': (c.campaign || c.date) + ' 메모 ' + (m ? '고치기' : '쓰기'),
-        onclick: () => { state.invEdit = c.key; drawInvites(pid); } }, svgIcon(PENCIL))));
+        onclick: () => { state.invEdit = c.key; state.invDraft = null; drawInvites(pid); } }, svgIcon(PENCIL))));
   };
   const sortHead = el('th', { scope: 'col', class: 'l', 'aria-sort': dir === 'asc' ? 'ascending' : 'descending' },
     el('button', { class: 'sort-btn', type: 'button', title: '전송 날짜 순서 바꾸기', onclick: () => { state.invSort = dir === 'asc' ? 'desc' : 'asc'; drawInvites(pid); } },
@@ -2373,8 +2431,9 @@ function drawInvites(pid) {
       el('td', { text: pctText(c.accepted, c.total) }),
       memoCell(c))))))
     : el('div', { class: 'empty', text: filt === 'all' ? '초대장 탭에 아직 캠페인이 없습니다.' : filt + ' 상태인 캠페인이 없습니다.' });
-  box.replaceChildren(tools, sum, state.invErr ? el('div', { class: 'msg bad', text: '새로 읽지 못했습니다: ' + state.invErr }) : '', table,
+  box.replaceChildren(tools, sum, state.invErr[pid] ? el('div', { class: 'msg bad', text: '시트를 새로 읽지 못해 위 시각의 목록을 보여 줍니다: ' + state.invErr[pid] }) : '', table,
     el('p', { class: 'meta', style: 'margin:12px 0 0', text: '캠페인은 이름 끝 번호를 묶어 셉니다 (예: YBJ_1DCC_1203_1 ~ _13 → YBJ_1DCC_1203). 같은 합계가 운영현황 시트 제품 블록 오른쪽(P~S열)에도 들어갑니다 · 상태: 마감일이 지나면 complete, 그 전에는 on going · 메모는 이 사이트에만 저장됩니다.' }));
+  invCheck(pid);
 }
 function drawProductChart(p) {
   const last = latestOf(p.pid);
@@ -2613,7 +2672,7 @@ function videoNote(r, label) {
   const canEdit = Boolean(r.tab && r.tab.sheetId);
   const ed = state.vnoteEdit && state.vnoteEdit.url === r.url ? state.vnoteEdit : null;
   const saving = state.vnoteSaving && state.vnoteSaving[normUrl(r.url)];
-  if (!ed && saving) return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' }, el('p', { class: 'vnote-text' }, r.memo ? richText(r.memo) : '메모 지우는 중…'), el('span', { class: 'meta', role: 'status', text: r.memo ? '저장 중…' : '' })), r.memo ? vnoteBy({ by: state.cnotes && state.cnotes.me }) : null);
+  if (!ed && saving) return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' }, el('p', { class: 'vnote-text' + (r.memo ? '' : ' late') }, r.memo ? richText(r.memo) : '메모 지우는 중…'), r.memo ? el('span', { class: 'meta late', text: '저장 중…' }) : null), r.memo ? vnoteBy({ by: state.cnotes && state.cnotes.me }) : null);
   if (!ed) {
     if (!r.memo) return null;   // 메모가 없으면 「+ 메모」만
     return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' },
@@ -2874,7 +2933,14 @@ function chatRebuild() {
   state.cnotes.memos = ms;
   state.cnotes.notice = notice && ms.some((m) => m.id === notice.id) ? notice : null;
 }
+// 답이 뒤바뀌어 도착해도(늦게 온 옛 목록) 화면이 거꾸로 가지 않게. rev = 서버가 그 목록을 만든 시각
+function notesOld(nn) {
+  if ((nn.rev || 0) < (state.notesRev || 0)) return true;
+  state.notesRev = nn.rev || 0;
+  return false;
+}
 function setNotes(nn) {
+  if (state.cnotes && notesOld(nn)) { chatRebuild(); return; }
   // 즐겨찾기·피드백 완료를 저장하는 중이면 그 목록은 화면 것을 지킴
   if (state.favPending && state.cnotes) nn = Object.assign({}, nn, { favs: state.cnotes.favs, done: state.cnotes.done, cats: state.cnotes.cats });
   chat.base = nn.memos; chat.baseNotice = nn.notice || null;
@@ -3102,7 +3168,7 @@ function chatPanel() {
     new ResizeObserver(later).observe(document.querySelector('main'));
     new ResizeObserver(() => { lastH = list.clientHeight; if (chat.stick) list.scrollTop = list.scrollHeight; }).observe(list);
   }
-  setInterval(pollChat, 30000);
+  setInterval(pollChat, 15000);
   return panel;
 }
 // 넓은 화면(1360px~): 위쪽 바 밑 오른쪽에 세로로 길게 자리 잡고 본문이 비켜 줌. 그보다 좁으면 위쪽 바 밑에 겹쳐 뜸. 휴대폰은 CSS가 아래에서 올라오는 창으로 바꿈
@@ -3182,7 +3248,7 @@ function drawChat(toBottom) {
     if (more) more.addEventListener('click', () => { const r = more.getBoundingClientRect(); memoMenu(m.id, r.left, r.bottom + 4, more); });
     const acts = el('span', { class: 'acts' }, more);
     const bubble = el('div', { class: 'bubble' }, tag ? el('span', { class: 'ptag', text: tag }) : null, document.createTextNode(m.text));
-    const foot = m.pending ? el('div', { class: 'foot', text: '보내는 중…' })
+    const foot = m.pending ? el('div', { class: 'foot late', text: '보내는 중…' })
       : last || m.editAt ? el('div', { class: 'foot', text: [last ? hm(m.at) : '', m.editAt ? (m.editBy && m.editBy !== m.by ? byName(m.editBy) + ' ' : '') + '수정됨' : ''].filter(Boolean).join(' · ') }) : null;
     const li = el('li', { class: 'cmsg' + (m.pending ? ' pending' : '') + (mine ? ' mine' : '') + (first ? ' first' : '') + (last ? ' last' : '') + (chat.sel === m.id ? ' sel' : '') + (chat.edit && chat.edit.id === m.id ? ' editing' : '') },
       first ? el('div', { class: 'who', 'aria-hidden': 'true', text: byName(m.by) || '이름 없음' }) : null,
@@ -3207,19 +3273,27 @@ function drawChat(toBottom) {
   L.replaceChildren(...kids);
   if (toBottom || atEnd) { L.scrollTop = L.scrollHeight; chat.stick = true; } else L.scrollTop = keepTop;
 }
-// 창이 열려 있으면 30초마다, 닫혀 있으면 2분마다 새 글 확인 (관리자 화면 빼고 · 이 탭을 보고 있을 때만)
+// 새 글 확인: 창이 열려 있으면 15초마다, 닫혀 있으면 30초마다(아이콘의 안 읽은 수), 이 탭으로 돌아오면 바로 (관리자 화면 빼고 · 이 탭을 보고 있을 때만)
 function pollChat(now) {
-  if (!chatHere() || document.hidden || chat.ops.length || state.cnotesBusy || !state.cnotes) return;
-  if (now !== true && !chat.open && (++chat.tick % 4)) return;
+  if (!chatHere() || document.hidden || chat.ops.length || state.cnotesBusy || chat.polling) return;
+  if (now !== true && !chat.open && (++chat.tick % 2)) return;
+  if (!state.cnotes) { loadContentNotes(); return; }   // 처음에 못 불러왔으면 다시
+  chat.polling = true; chat.polledAt = Date.now();
   call('getContentNotes').then((nn) => {
+    if (chat.ops.length || notesOld(nn)) return;
     if (state.cnotes && !state.favPending) Object.assign(state.cnotes, { favs: nn.favs, done: nn.done, cats: nn.cats });   // 다음에 그릴 때 보임
     if (state.cnotes && nn.vby) state.cnotes.vby = nn.vby;   // 다른 사람이 쓴 영상 메모의 이름 (다음에 그릴 때 보임)
     if (!state.cnotes || chat.ops.length || JSON.stringify([nn.memos, nn.notice || null]) === JSON.stringify([chat.base || state.cnotes.memos, chat.baseNotice])) return;
     chat.base = nn.memos; chat.baseNotice = nn.notice || null; chatRebuild();
     if (chat.open && chatHere()) { drawChat(); markChatSeen(); }
     syncChatBtn();
-  }).catch(() => { /* 다음 확인 때 다시 */ });
+  }).catch(() => { /* 다음 확인 때 다시 */ }).finally(() => { chat.polling = false; });
 }
+const chatBack = () => { if (!document.hidden && Date.now() - (chat.polledAt || 0) > 5000) pollChat(true); };
+document.addEventListener('visibilitychange', chatBack);
+window.addEventListener('focus', chatBack);
+// 아직 서버에 다 안 보낸 글·메모가 있는데 창을 닫으려 하면 물어봄 (화면에는 보낸 것처럼 보이므로)
+window.addEventListener('beforeunload', (e) => { if (chat.ops.length || state.favPending || Object.keys(state.vnoteSaving || {}).length) e.preventDefault(); });
 
 // 다시 그려도 쓰던 칸(메모)·누른 버튼(★)의 포커스와 커서 위치를 지킴
 function drawContent() {
@@ -3527,7 +3601,18 @@ function drawContentBody() {
 }
 
 // 영상 썸네일: 수집 PC가 틱톡 영상 페이지에서 커버를 가져와 시트에 저장해 둠.
-// 없는 것은 서버가 수집 PC에 부탁하고(2분마다 확인), 화면은 15초 뒤부터 점점 길게 최대 6번 다시 물어봄
+// 없는 것은 서버가 수집 PC에 부탁하고(2분마다 확인, 받는 동안은 15개씩 바로 올림), 화면은 처음엔 10초·그다음 15초마다 최대 10분 다시 물어봄.
+// 한 번 받은 주소는 이 브라우저에도 적어 둠(만료 1시간 전까지) → 다음에 열 때 서버를 기다리지 않고 바로 보임
+const THUMB_KEEP = 'bteam.thumbs', thumbGone = new Set();
+const thumbLeft = (src) => { const m = String(src).match(/[?&]x-expires=(\d{9,})/); return m ? m[1] * 1000 - Date.now() : 0; };
+try { for (const [id, src] of Object.entries(JSON.parse(localStorage.getItem(THUMB_KEEP) || '{}'))) if (thumbLeft(src) > 3600000) state.thumbs[id] = src; } catch (e) { /* 서버에서 받음 */ }
+function keepThumbs() {
+  clearTimeout(state.thumbKeepTimer);
+  state.thumbKeepTimer = setTimeout(() => {
+    const all = Object.entries(state.thumbs).filter(([, src]) => thumbLeft(src) > 3600000).slice(-1500);
+    try { localStorage.setItem(THUMB_KEEP, JSON.stringify(Object.fromEntries(all))); } catch (e) { try { localStorage.removeItem(THUMB_KEEP); } catch (x) { /* 무시 */ } }
+  }, 2000);
+}
 const videoIdOf = (url) => (String(url || '').match(/\/video\/(\d{8,})/) || [])[1] || '';
 function thumbFor(r, big) {
   const id = videoIdOf(r.url);
@@ -3537,7 +3622,7 @@ function thumbFor(r, big) {
 }
 function loadThumbs(rows, round = 0) {
   state.thumbRows = rows;
-  const urls = [...new Map(rows.map((r) => [videoIdOf(r.url), r.url])).entries()].filter(([id]) => id && !state.thumbs[id]).map(([, u]) => u).slice(-300);   // 서버는 한 번에 300개까지
+  const urls = [...new Map(rows.map((r) => [videoIdOf(r.url), r.url])).entries()].filter(([id]) => id && !state.thumbs[id] && !thumbGone.has(id)).map(([, u]) => u).slice(0, 300);   // 서버는 한 번에 300개까지
   if (!urls.length) return;
   if (state.thumbBusy) { state.thumbNext = rows; return; }   // 묻는 중에 화면이 바뀌면 끝나자마자 이어서
   state.thumbBusy = true;
@@ -3546,10 +3631,10 @@ function loadThumbs(rows, round = 0) {
   for (const id of broken) state.thumbBroken[id] = 'asked';
   call('getVideoThumbs', urls, broken)
     .then((res) => {
-      Object.assign(state.thumbs, res.thumbs || {});
+      Object.assign(state.thumbs, res.thumbs || {}); keepThumbs();
+      for (const id of res.gone || []) thumbGone.add(id);   // 틱톡에서 지워진 영상: 더 묻지 않음
       document.querySelectorAll('img.vthumb[data-vid]').forEach((img) => { const s = state.thumbs[img.dataset.vid]; if (s && !img.getAttribute('src')) img.src = s; });
-      // 수집 PC가 커버를 받아 오는 동안: 처음엔 짧게, 점점 길게 다시 물어봄 (합쳐서 약 6분)
-      const wait = [15, 30, 45, 60, 90, 120][round];
+      const wait = round < 40 ? (round ? 15 : 10) : 0;
       if (res.waiting && wait) state.thumbTimer = setTimeout(() => { if (state.view === 'content') loadThumbs(state.thumbRows || rows, round + 1); }, wait * 1000);
     })
     .catch(() => {})
@@ -3562,7 +3647,7 @@ function loadThumbs(rows, round = 0) {
 // 그림 주소가 만료돼 안 열리면: 그 영상만 한 번 다시 받게 함 (영상마다 한 번)
 function thumbBroken(id) {
   if (!id) return;
-  delete state.thumbs[id];
+  delete state.thumbs[id]; keepThumbs();
   state.thumbBroken = state.thumbBroken || {};
   if (state.thumbBroken[id]) return;
   state.thumbBroken[id] = 'ask';
@@ -3624,7 +3709,7 @@ function start(data) {
   // 브라우저 뒤로/앞으로 가기
   google.script.history.setChangeHandler((e) => { const r = routeOf(e.location); show(r.pid, r.view); });
   // 제품 주소(?product=PID)나 관리자 주소(?view=admin)로 바로 들어온 경우
-  google.script.url.getLocation((loc) => { const r = routeOf(loc); show(r.pid, r.view); setTimeout(prefetchContent, 1500); freshenData(); });
+  google.script.url.getLocation((loc) => { const r = routeOf(loc); show(r.pid, r.view); setTimeout(prefetchContent, 1500); setTimeout(prefetchInvites, 3000); freshenData(); });
 }
 
 function fail(err) {
