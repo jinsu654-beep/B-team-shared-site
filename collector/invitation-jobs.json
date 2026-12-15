@@ -1,5 +1,5 @@
 {
- "_note": "초대장 주간 자동화 제품 목록 (팀 공용). 제품 추가: 한 줄 복사 후 region·productId·keyword(이름 코드)·product(E열)·sheet·gid·trackingTitle(제품주간트래킹 블록 제목 앞부분, 없으면 트래킹은 건너뜀)",
+ "_note": "초대장 주간 자동화 제품 목록 (팀 공용). 제품 추가: 한 줄 복사 후 region·productId·keyword(이름 코드)·product(E열)·sheet·gid·trackingTitle(제품주간트래킹 블록 제목 앞부분, 없으면 트래킹은 건너뜀) · weeklySales {pid, contentTab}: 대시보드가 채우지 않는 블록만 — 그 주 G 콘텐츠 게시 수 · I 주간 매출도 기입",
  "tracking": {
   "sheet": "1pu6_47KJnSa33f6AAsin0UBLLzAfubddEaJMt6ee3bQ",
   "gid": "1875530520"
@@ -33,7 +33,11 @@
    "product": "8종 번들",
    "sheet": "14Ps-jFCx19fZus15XRAMbQwa-95UGCB8DqOLfM3MXoA",
    "gid": "1025271643",
-   "trackingTitle": "[US] 8종 블프"
+   "trackingTitle": "[US] 8종 블프",
+   "weeklySales": {
+    "pid": "1732273382370938907",
+    "contentTab": "US8종세트"
+   }
   },
   {
    "name": "US 다크서클 1종",
@@ -82,7 +86,11 @@
    "product": "7종 번들",
    "sheet": "14Ps-jFCx19fZus15XRAMbQwa-95UGCB8DqOLfM3MXoA",
    "gid": "424106663",
-   "trackingTitle": "[UK] 7종 블프"
+   "trackingTitle": "[UK] 7종 블프",
+   "weeklySales": {
+    "pid": "1729924802580093106",
+    "contentTab": "UK7종블프"
+   }
   },
   {
    "name": "UK 다크서클",
