@@ -1,11 +1,12 @@
 // Weekly invitation run (Windows Task Scheduler "B팀 초대장 주간", Fridays 18:30):
-//   1. refreshes every product's invitation tab with collector/invitations.mjs (--replace), and
+//   1. updates every product's invitation tab with collector/invitations.mjs --sync (only what changed:
+//      gone rows deleted, changed cells and 수락여부 fixed, new invitations added; team columns kept), and
 //   2. writes each product's totals into the weekly tracking tab (제품주간트래킹):
 //      B 총 초대수(누적) and C 수락수(누적) on this week's Monday row of the product's block.
 //      Formula cells (수락률, 전주대비 …) are never written; a missing Monday row is added below the
 //      block's last week with the row above's formulas moved down one row.
 //
-//   node collector/invitations-weekly.mjs [--jobs data/invitation-jobs.json] [--only "<job name>"]
+//   node collector/invitations-weekly.mjs [--jobs collector/invitation-jobs.json] [--only "<job name>"]
 //                                         [--no-collect] (use each job's last summary) [--no-tracking]
 //                                         [--week YYYY-MM-DD] (Monday row to write; default this week's Monday, KST)
 //                                         [--add-rows-until YYYY-MM-DD] (only add missing Monday rows up to that week; writes no numbers)
@@ -21,7 +22,8 @@ const { chromium } = require("playwright-core");
 const argv = process.argv.slice(2);
 const opt = (name, def = null) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : def; };
 const flag = (name) => argv.includes(`--${name}`);
-const JOBS_FILE = path.resolve(ROOT, opt("jobs", path.join("data", "invitation-jobs.json")));
+// the team's shared list is collector/invitation-jobs.json; a data\invitation-jobs.json on this PC overrides it
+const JOBS_FILE = path.resolve(ROOT, opt("jobs", [path.join("data", "invitation-jobs.json"), path.join("collector", "invitation-jobs.json")].find((f) => fs.existsSync(path.join(ROOT, f))) || path.join("collector", "invitation-jobs.json")));
 const ONLY = opt("only");
 const GOOGLE_PROFILE = path.join(PROFILE_ROOT, "google-chrome"); // same path as collector/login-google.mjs
 const SUM_DIR = path.join(ROOT, "data", "invitations");
@@ -49,7 +51,7 @@ const summaryFile = (job) => path.join(SUM_DIR, `summary-${slug(job.name)}.json`
 // ---- 1. refresh each invitation tab ----
 function collect(job) {
   const args = ["--no-deprecation", path.join(ROOT, "collector", "invitations.mjs"), "--region", job.region,
-    "--product", job.product, "--sheet", job.sheet, "--gid", String(job.gid), "--replace", "--summary-out", summaryFile(job)];
+    "--product", job.product, "--sheet", job.sheet, "--gid", String(job.gid), "--sync", "--summary-out", summaryFile(job)];
   if (job.productId) args.push("--product-id", job.productId);
   if (job.keyword) args.push("--keyword", job.keyword);
   log(`▶ ${job.name}: 초대장 탭 갱신`);
@@ -184,7 +186,7 @@ async function writeTracking(results) {
     const tabName = await page.evaluate(() => document.querySelector(".docs-sheet-active-tab .docs-sheet-tab-name")?.textContent);
     log(`주간 트래킹: '${tabName}' 탭, ${WEEK} 주`);
     const done = [];
-    for (const { job, sum } of results) {
+    for (const { job, sum } of results.filter((x) => x.job.trackingTitle)) { // jobs without a block: invitation tab only
       let layout = await readLayout(page);
       let block = findBlock(layout, job.trackingTitle);
       let target = block.weeks.find((w) => w.date === WEEK);

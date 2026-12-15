@@ -6,7 +6,7 @@
 //    signed out is signed in with the password its browser profile saved (collector/login.mjs --auto);
 //    if TikTok asks for a verification code, an admin types it on the site's admin page.
 // 2. Runs the job:  sales → collector/daily.mjs · content → collector/content-periods.mjs --dashboard
-//                   invites → collector/invitations-weekly.mjs (needs data\invitation-jobs.json)
+//                   invites → collector/invitations-weekly.mjs (needs collector\invitation-jobs.json, or data\invitation-jobs.json on this PC)
 // 3. Tells the dashboard the result (autoDone). Log: data\auto-run.log (+ each job's own log).
 import fs from "node:fs";
 import path from "node:path";
@@ -45,7 +45,8 @@ const cleanup = () => { try { if (fs.readFileSync(RUN_LOCK, "utf8").startsWith(`
 async function countries() {
   if (KIND === "sales") return [...new Set((await callWebApp({ action: "products" }, { tries: 3 })).products.map((p) => p.country))];
   if (KIND === "content") return [...new Set(((await callWebApp({ action: "contentJobs" }, { tries: 3 })).jobs || []).map((j) => String(j.region).toUpperCase()))];
-  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "invitation-jobs.json"), "utf8"));
+  const file = [path.join(ROOT, "data", "invitation-jobs.json"), path.join(ROOT, "collector", "invitation-jobs.json")].find((f) => fs.existsSync(f));
+  const cfg = JSON.parse(fs.readFileSync(file, "utf8"));
   return [...new Set((cfg.jobs || []).map((j) => String(j.region || "US").toUpperCase()))];
 }
 

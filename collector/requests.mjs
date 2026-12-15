@@ -19,7 +19,8 @@ import { DATA, LATEST, log, toast, callWebApp, sendRows, collectRegion, withLock
 let pending, days, update, logins, thumbs, auto, contentReq, scheduleOn;
 // jobs this PC can run: sales and content always; invites only with its job list and the Google sign-in it writes with
 const CAN = ["sales", "content"];
-if (fs.existsSync(path.join(DATA, "invitation-jobs.json")) && fs.existsSync(path.join(PROFILE_ROOT, "google-chrome"))) CAN.push("invites");
+// (the job list: data\invitation-jobs.json on this PC, or the team's shared collector\invitation-jobs.json)
+if ([path.join(DATA, "invitation-jobs.json"), path.join(ROOT, "collector", "invitation-jobs.json")].some((f) => fs.existsSync(f)) && fs.existsSync(path.join(PROFILE_ROOT, "google-chrome"))) CAN.push("invites");
 try {
   const res = await callWebApp({ action: "pending", can: CAN }, { tries: 2 });
   pending = res.pending ?? [];

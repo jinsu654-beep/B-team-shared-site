@@ -82,7 +82,7 @@
 - 매출 자동화(기본 매일 15:00) · 초대/수락 수 자동화(기본 월 08:00) · 콘텐츠 자동화(기본 매일 09:00) — 요일 · 시각(한국 시간) · 사용 여부를 고르고 「일정 저장」.
 - 정한 시각에 켜져 있는 수집 PC **한 대**가 맡습니다(PC가 여러 대여도 한 번만). PC가 꺼져 있었으면 3시간 안에 켜질 때 실행합니다.
 - 실행 순서(`collector\auto-run.mjs`): 나라별 틱톡 로그인 확인 → 풀렸으면 그 브라우저에 저장된 비밀번호로 로그인(인증번호가 필요하면 관리자 페이지 「수집 PC 로그인」에 입력칸이 뜸) → 작업 실행 → 결과를 대시보드에 알림(관리자 페이지에 마지막 실행 표시). 로그: `data\auto-run.log`
-- 초대/수락 수 자동화는 `data\invitation-jobs.json`과 구글 시트 로그인(`로그인_구글시트.cmd`)이 있는 PC만 맡습니다(아래 5-0).
+- 초대/수락 수 자동화는 구글 시트 로그인(`로그인_구글시트.cmd`)이 있는 PC만 맡습니다(제품 목록 `collector\invitation-jobs.json`, 아래 5-0).
 
 6. **확인**
    `tools\run-daily.cmd`를 더블클릭해 한 번 돌려 봅니다(1~2분). 그다음
@@ -148,7 +148,7 @@ TikTok 타깃 협업 초대장 중 검색어(예: `3DCC`, `1DCC`)가 들어간 �
      1. 이름 검색 `--keyword <코드>`: 초대장 이름에 그 제품 코드(예 TXC, 5KBR)가 들어간 초대장
      2. PID 검색 `--product-id <ID>`: 그 PID 하나만 들어간 초대장
    - 제품 ID로 찾기: `--product-id <ID>`. **그 제품 하나만 들어간 초대장만** 씁니다 — 다른 제품이 함께 들어간 초대장은 제외. `--keyword`도 주면 그중 이름에 검색어가 있는 것만 씁니다.
-   - `--replace`는 탭의 기존 행이 모두 이 검색어 초대장일 때만 지웁니다. 다른 초대장 행을 함께 지우려면 `--drop-other <개수>`(그 개수일 때만) 또는 `--drop-other all` — 지운 행은 `data\invitations\…-removed-….tsv`에 백업됩니다.
+   - `--sync`는 탭을 지우지 않고 바뀐 것만 고칩니다(주간 자동화가 쓰는 방식). `--replace`는 탭의 기존 행이 모두 이 검색어 초대장일 때만 지웁니다. 다른 초대장 행을 함께 지우려면 `--drop-other <개수>`(그 개수일 때만) 또는 `--drop-other all` — 지운 행은 `data\invitations\…-removed-….tsv`에 백업됩니다.
 3. 넣는 값: 담당자(이름 앞부분) · 요청일(이름 속 MMDD) · 마감일(Valid until) · 캠페인 명 · 제품 구분 · 크리에이터명 · 수락여부(제품을 추가한 크리에이터 = Y). 순서는 요청일 → 같은 이름 묶음 → 끝 번호.
 4. 탭이 머리글만 있을 때만 씁니다(기존 행을 지우지 않음). 아래에 이어 쓰려면 `--append`, 전부 새로 쓰려면 `--replace`(기존 행이 모두 같은 검색어 초대장일 때만 지움). 시트에 쓰지 않고 파일만 만들려면 `--no-push` → `data\invitations\*.tsv`.
 5. 크리에이터 목록은 TikTok 화면 대신 TikTok이 쓰는 목록 API로 읽습니다. 화면 표는 100명까지만 보여 주기 때문입니다(예: 307명 초대장).
@@ -156,12 +156,12 @@ TikTok 타깃 협업 초대장 중 검색어(예: `3DCC`, `1DCC`)가 들어간 �
 
 ## 5-0. 초대장 탭 + 제품주간트래킹 (매주 금요일 18:30 자동 — 그 주 월요일 행에 기입)
 
-제품마다 초대장 탭을 새로 채우고(위 5번, `--replace`), 주간 트래킹 시트의 「제품주간트래킹」 탭에서 그 제품 블록의 이번 주 월요일 행에 **B 총 초대수(누적) · C 수락수(누적)** 를 넣습니다. 수락률·전주대비 같은 수식 칸은 건드리지 않습니다.
+제품마다 초대장 탭에서 **바뀐 것만** 고치고(`--sync`: 없어진 초대장 행 삭제 · 바뀐 칸과 수락여부(I) 수정 · 새 초대장은 맨 아래에 추가. 팀이 쓰는 G GMV · H 등급 · J 특이사항 · K열 이후는 건드리지 않음. 지울 행이 많으면(20% 넘게) 멈추고 알림), 주간 트래킹 시트의 「제품주간트래킹」 탭에서 그 제품 블록의 이번 주 월요일 행에 **B 총 초대수(누적) · C 수락수(누적)** 를 넣습니다. 수락률·전주대비 같은 수식 칸은 건드리지 않습니다.
 
-1. `collector\invitation-jobs.example.json`을 `data\invitation-jobs.json`으로 복사하고 채웁니다(이 파일은 GitHub에 올라가지 않음).
+1. 제품 목록은 팀 공용 파일 `collector\invitation-jobs.json`(GitHub에 올라감)입니다. 제품을 추가하려면 한 줄을 복사해 고치고 push하세요. 어느 PC에 `data\invitation-jobs.json`이 있으면 그 PC에서는 그 파일을 대신 씁니다.
    - `tracking`: 주간 트래킹 시트 ID와 「제품주간트래킹」 탭 gid.
-   - `jobs`: 제품 하나에 한 줄 — `region`(US/UK/DE), `productId`, `keyword`(이름에 들어간 글자, 예 TXC), `product`(E열 제품 구분), 초대장 탭의 `sheet`·`gid`, `trackingTitle`(트래킹 블록 제목 앞부분, 예 `[US] TX크림`).
-2. 언제 돌지는 관리자 페이지 「자동화 일정」의 **초대/수락 수 자동화**에서 정합니다(기본 월 08:00). 이 파일과 구글 시트 로그인이 있는 PC가 맡습니다. 로그: `data\invitations-run.log` (`작업등록_초대장주간.cmd`는 예전 고정 작업 — 등록해도 2분 확인 작업이 지웁니다)
+   - `jobs`: 제품 하나에 한 줄 — `region`(US/UK/DE), `productId`, `keyword`(이름에 들어간 글자, 예 TXC), `product`(E열 제품 구분), 초대장 탭의 `sheet`·`gid`, `trackingTitle`(트래킹 블록 제목 앞부분, 예 `[US] TX크림`. 없으면 초대장 탭만 고치고 트래킹은 건너뜀).
+2. 언제 돌지는 관리자 페이지 「자동화 일정」의 **초대/수락 수 자동화**에서 정합니다(지금 금 18:30). 구글 시트 로그인이 있는 PC 한 대가 맡습니다. 로그: `data\invitations-run.log` (`작업등록_초대장주간.cmd`는 예전 고정 작업 — 등록해도 2분 확인 작업이 지웁니다)
 3. 블록에 이번 주 월요일 행이 없으면 마지막 주 아래에 행을 추가하고 날짜(매주 월요일)와 윗줄 수식을 이어 붙입니다.
 4. 지금 한 번 돌려 보기: `node collector/invitations-weekly.mjs` (`--only "US TX크림"` 한 제품만, `--no-collect` 초대장 수집 없이 마지막 결과로 트래킹만, `--week 2026-12-14` 특정 주).
 5. 이 PC가 켜져 있고 TikTok(나라별)·구글 시트 로그인이 살아 있어야 합니다.
@@ -235,7 +235,7 @@ Affiliate Center의 All videos에서 제품 ID로 검색하고, 게시일을 최
 | `collector\ego.mjs`, `ego-profiles.json` | (선택) ego lite 브라우저로 수집할 때만. 비워 두면 Chrome 사용 |
 | `collector\push-to-sheet.mjs` | (수동) `data\latest\*.json`을 시트로 다시 보내기 |
 | `collector\invitations.mjs`, `login-google.mjs` | (수동) 초대장 → 시트 기입, 구글 시트 로그인 창 |
-| `collector\invitations-weekly.mjs`, `invitation-jobs.example.json` | (매주 월 08:00) 제품별 초대장 탭 + 제품주간트래킹 |
+| `collector\invitations-weekly.mjs`, `collector\invitation-jobs.json` | (매주 금 18:30) 제품별 초대장 탭 바뀐 것만 + 제품주간트래킹 |
 | `초대장_시트기입.cmd`, `로그인_구글시트.cmd` | 위 두 스크립트 실행 |
 | `collector\sheet-config.example.json` | 연결 정보 견본 → `sheet-config.json`으로 복사해 채움 |
 | `로그인_미국/영국/독일.cmd` | 나라별 로그인 |
