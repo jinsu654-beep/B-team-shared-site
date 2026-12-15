@@ -38,7 +38,10 @@
   .back[hidden] { display: none; }
   #view:focus { outline: none; }
   /* 매출 / 콘텐츠 대시보드 탭 */
-  .dash-tabs { max-width: 1320px; margin: 0 auto; padding: 0 24px; display: flex; gap: 20px; }  /* 탭 글자 = 로고·페이지 제목과 같은 왼쪽 줄 */
+  /* 탭 줄: 왼쪽 = 대시보드 탭, 오른쪽 끝 = 기간 선택 */
+  .tab-row { max-width: 1320px; margin: 0 auto; padding: 0 24px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 4px 16px; }
+  .tab-row > .seg { margin: 0 0 6px auto; }
+  .dash-tabs { display: flex; gap: 20px; }  /* 탭 글자 = 로고·페이지 제목과 같은 왼쪽 줄 */
   .dtab { min-height: 38px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .2s, border-color .2s; }
   .dtab:hover { color: var(--ink); }
   .dash-tabs[hidden] { display: none; }
@@ -534,7 +537,7 @@
 
   @media (max-width: 900px) { .form { grid-template-columns: 1fr 1fr; } .form .field.submit { padding-top: 0; } .form .field.wide { grid-column: 1 / -1; } .sheet-edit { grid-template-columns: 1fr; } }
   @media (max-width: 720px) {
-    .top-inner, main, .dash-tabs { padding-left: 12px; padding-right: 12px; }
+    .top-inner, main, .tab-row { padding-left: 12px; padding-right: 12px; }
     .top { position: static; }   /* 휴대폰: 위쪽 바가 화면을 가리지 않게 함께 스크롤 */
     .page-title { font-size: 20px; }
     .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -589,20 +592,22 @@
           관리자
         </button>
       </div>
-      <div class="seg" id="period-seg" role="radiogroup" aria-label="기간">
-        <label><input type="radio" name="period" value="1"> 당일</label>
-        <label><input type="radio" name="period" value="7"> 7일</label>
-        <label><input type="radio" name="period" value="30"> 30일</label>
-        <label><input type="radio" name="period" value="60"> 60일</label>
-        <label><input type="radio" name="period" value="90"> 90일</label>
-        <label><input type="radio" name="period" value="month" checked> 월별</label>
-      </div>
     </div>
   </div>
-  <nav class="dash-tabs" aria-label="대시보드 선택">
-    <button class="dtab" id="tab-sales" type="button" aria-current="page">매출 대시보드</button>
-    <button class="dtab" id="tab-content" type="button">콘텐츠 대시보드</button>
-  </nav>
+  <div class="tab-row">
+    <nav class="dash-tabs" aria-label="대시보드 선택">
+      <button class="dtab" id="tab-sales" type="button" aria-current="page">매출 대시보드</button>
+      <button class="dtab" id="tab-content" type="button">콘텐츠 대시보드</button>
+    </nav>
+    <div class="seg" id="period-seg" role="radiogroup" aria-label="기간">
+      <label><input type="radio" name="period" value="1"> 당일</label>
+      <label><input type="radio" name="period" value="7"> 7일</label>
+      <label><input type="radio" name="period" value="30"> 30일</label>
+      <label><input type="radio" name="period" value="60"> 60일</label>
+      <label><input type="radio" name="period" value="90"> 90일</label>
+      <label><input type="radio" name="period" value="month" checked> 월별</label>
+    </div>
+  </div>
 </header>
 
 <main>
