@@ -4,7 +4,8 @@
 //   options: --region US (default)   --no-push (save files only)   --append (write below existing rows)
 //            --replace (clear the tab's old rows first — only when every old row is a <keyword> invitation)
 //            --status ongoing,expiring,completed (default: all three)
-//            --product-id <ID> (invitations that include this product; with --keyword, only names containing it)
+//            --product-id <ID> (only invitations whose one and only product is this ID — invitations that also
+//                               include other products are left out; with --keyword, only names containing it)
 //            --from data\invitations\<file>.json (write an earlier run's results; TikTok is not read)
 //
 // 1. Opens the country's signed-in Chrome profile (로그인_미국.cmd) without a window, searches the
@@ -31,8 +32,8 @@ const opt = (name, def = null) => { const i = argv.indexOf(`--${name}`); return 
 const flag = (name) => argv.includes(`--${name}`);
 const KEY = (opt("region", "US") || "US").toUpperCase();
 const KEYWORD = opt("keyword");
-// --product-id: list the invitations that include this product (TikTok's product search); with --keyword
-// as well, keep only those whose name contains the keyword (multi-product invitations are left out)
+// --product-id: list the invitations whose only product is this one (TikTok's product search, then
+// invitations that also include other products are dropped); with --keyword, only names containing it
 const PRODUCT_ID = opt("product-id");
 const SUMMARY_OUT = opt("summary-out");
 const FROM = opt("from"); // a data\invitations\*.json from an earlier run: write it to the sheet without reading TikTok again // JSON file for the weekly run: invitations, invited, accepted
@@ -167,8 +168,13 @@ async function collectInvitations() {
       if (mine.size < total) throw new Error(`${st} 초대장 목록을 다 읽지 못했습니다 (${mine.size}/${total}). 다시 실행하세요.`);
       for (const [id, x] of mine) if (!byId.has(id)) byId.set(id, x);
     }
-    const found = [...byId.values()].filter((x) => (!KEYWORD || x.name.toUpperCase().includes(KEYWORD.toUpperCase())) && (!PRODUCT_ID || x.products.includes(PRODUCT_ID)));
-    if (PRODUCT_ID && KEYWORD) log(`제품 ${PRODUCT_ID} 초대장 ${byId.size}개 중 이름에 '${KEYWORD}'가 들어간 것 ${found.length}개`);
+    // --product-id: only invitations whose ONLY product is this one (invitations bundling other products are left out)
+    const onlyThis = (x) => x.products.length === 1 && x.products[0] === PRODUCT_ID;
+    const found = [...byId.values()].filter((x) => (!KEYWORD || x.name.toUpperCase().includes(KEYWORD.toUpperCase())) && (!PRODUCT_ID || onlyThis(x)));
+    if (PRODUCT_ID) {
+      const multi = [...byId.values()].filter((x) => !onlyThis(x)).length;
+      log(`제품 ${PRODUCT_ID} 초대장 ${byId.size}개 — 다른 제품이 함께 든 초대장 ${multi}개 제외` + (KEYWORD ? `, 이름에 '${KEYWORD}'가 들어간 것 ${found.length}개` : ` → ${found.length}개`));
+    }
     else log(`'${LABEL}' 초대장 ${found.length}개`);
     const results = [];
     for (const item of found) {
@@ -246,7 +252,13 @@ async function pushToSheet(rows) {
       const mineNames = new Set(rows.map((x) => x[3].trim()));
       const isMine = (d) => (KEYWORD ? d.toUpperCase().includes(KEYWORD.toUpperCase()) : mineNames.has(d.trim()));
       const foreign = before.slice(1).filter((c) => !isMine(c[3] || ""));
-      if (foreign.length) throw new Error(`'${tabName}' 탭에 '${LABEL}' 초대장이 아닌 행 ${foreign.length}개가 있어 지우지 않았습니다 (예: ${foreign[0].slice(0, 4).join(" / ")})`);
+      // --drop-other N|all: the person agreed to delete N (or all) rows of other invitations; they are saved to a backup file first
+      const dropOther = opt("drop-other");
+      if (foreign.length && dropOther && (dropOther === "all" || Number(dropOther) === foreign.length)) {
+        const bak = path.join(OUT_DIR, `${KEY}-${LABEL}-removed-${stamp}.tsv`);
+        fs.writeFileSync(bak, foreign.map((c) => c.join("\t")).join("\n") + "\n", "utf8");
+        log(`'${LABEL}' 초대장이 아닌 행 ${foreign.length}개도 지웁니다 (백업 ${bak})`);
+      } else if (foreign.length) throw new Error(`'${tabName}' 탭에 '${LABEL}' 초대장이 아닌 행 ${foreign.length}개가 있어 지우지 않았습니다 (예: ${foreign[0].slice(0, 4).join(" / ")})`);
       log(`'${tabName}' 탭의 기존 ${before.length - 1}행을 지우고 다시 씀`);
       await page.locator("#t-name-box").click();
       await page.keyboard.press("Control+A");
