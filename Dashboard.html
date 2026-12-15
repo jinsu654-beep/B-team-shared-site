@@ -465,6 +465,7 @@
   .cmsg.mine .bubble { background: var(--blue); color: #fff; }
   .cmsg.last .bubble { border-bottom-left-radius: 6px; }
   .cmsg.mine.last .bubble { border-bottom-left-radius: 18px; border-bottom-right-radius: 6px; }
+  .cmsg.pending .bubble { opacity: .6; }
   .cmsg.editing .bubble { outline: 2px solid var(--blue); outline-offset: 2px; }
   .bubble .ptag { display: block; width: fit-content; margin-bottom: 4px; padding: 0 6px; border-radius: 6px; background: rgba(0,0,0,.07); font-size: 12px; font-weight: 600; }
   .cmsg.mine .bubble .ptag { background: rgba(255,255,255,.22); }
@@ -2298,14 +2299,42 @@ function contentRange(tabs) {
 const sortVideos = (rows, key) => rows.sort((a, b) => key === 'date'
   ? (b.date || '').localeCompare(a.date || '') || (b.gmv || 0) - (a.gmv || 0)
   : (b[key] || 0) - (a[key] || 0) || (b.gmv || 0) - (a.gmv || 0));
+// 서버에 묻는 중인 요청이 있으면 같이 씀 (미리 받아 두기와 탭 누르기가 겹쳐도 한 번만)
+function fetchContent(fresh) {
+  if (!fresh && state.contentLoad) return state.contentLoad;
+  const p = call('getContentData', Boolean(fresh)).finally(() => { if (state.contentLoad === p) state.contentLoad = null; });
+  if (!fresh) state.contentLoad = p;
+  return p;
+}
+// 서버가 캐시에서 빠르게 준 데이터가 2분 넘었으면, 화면은 먼저 보여 주고 뒤에서 시트를 새로 읽어 바뀐 것이 있으면 바꿈
+function freshenContent(d) {
+  if (!d || !d.cached || Date.now() - (d.readAt || 0) < 120000 || state.contentFreshen) return;
+  state.contentFreshen = true;
+  call('getContentData', true)
+    .then((n) => {
+      if (!state.content || Object.keys(state.vnoteSaving || {}).length) return;
+      const same = JSON.stringify(n.tabs) === JSON.stringify(state.content.tabs);
+      state.content = n;
+      if (!same && state.view === 'content') drawContent();
+      else if (state.view === 'content') { const sub = document.querySelector('#view .page-sub'); if (sub) sub.textContent = sub.textContent.replace(/불러온 시각 .*$/, '불러온 시각 ' + n.generatedAt); }
+    })
+    .catch(() => { /* 화면에 보이는 데이터는 그대로 */ })
+    .finally(() => { state.contentFreshen = false; });
+}
+// 첫 화면(매출)이 뜬 뒤 콘텐츠 데이터를 미리 받아 둠 → 콘텐츠 탭을 누르면 바로 보임
+function prefetchContent() {
+  if (state.content || state.contentBusy) return;
+  fetchContent(false).then((d) => { if (!state.content) { state.content = d; state.contentErr = null; } freshenContent(d); }).catch(() => { /* 탭을 누를 때 다시 */ });
+  if (!state.cnotes) loadContentNotes();
+}
 function renderContent(fresh) {
   if (!state.cnotes || fresh) loadContentNotes();
   if (state.content && !fresh) { drawContent(); return; }
   if (!state.content) document.getElementById('view').replaceChildren(el('div', { class: 'loading', text: '콘텐츠 시트를 불러오는 중…' }));
   state.contentBusy = true;
   if (state.content) drawContent();
-  call('getContentData', Boolean(fresh))
-    .then((d) => { state.content = d; state.contentErr = null; })
+  fetchContent(fresh)
+    .then((d) => { state.content = d; state.contentErr = null; freshenContent(d); })
     .catch((x) => { state.contentErr = errText(x); })
     .finally(() => { state.contentBusy = false; if (state.view === 'content') drawContent(); });
 }
@@ -2352,6 +2381,8 @@ function videoNote(r, label) {
   const vid = ((r.url.match(/\/video\/(\d+)/) || [])[1]) || String(r.url).replace(/[^\w]/g, '').slice(-40);   // 버튼·입력칸 id용
   const canEdit = Boolean(r.tab && r.tab.sheetId);
   const ed = state.vnoteEdit && state.vnoteEdit.url === r.url ? state.vnoteEdit : null;
+  const saving = state.vnoteSaving && state.vnoteSaving[normUrl(r.url)];
+  if (!ed && saving) return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' }, el('p', { class: 'vnote-text', text: r.memo || '메모 지우는 중…' }), el('span', { class: 'meta', role: 'status', text: r.memo ? '저장 중…' : '' })));
   if (!ed) {
     if (!r.memo) return canEdit ? el('div', { class: 'vnote' }, el('button', { class: 'vnote-add', type: 'button', id: 'vn-add-' + vid, 'aria-label': label + ' 메모 쓰기',
       onclick: () => { state.vnoteEdit = { url: r.url, text: '' }; state.memoFocus = 'vn-ta-' + vid; drawContent(); } }, '+ 메모')) : null;
@@ -2362,27 +2393,37 @@ function videoNote(r, label) {
   }
   const ta = el('textarea', { id: 'vn-ta-' + vid, maxlength: '300', 'aria-label': label + ' 메모', placeholder: '메모 (Enter 저장 · Esc 취소)' });
   ta.value = ed.text;
-  ta.addEventListener('input', () => { ed.text = ta.value; });
-  const err = el('div', { class: 'err', 'aria-live': 'polite' });
+  ta.addEventListener('input', () => { ed.text = ta.value; ed.err = ''; });
+  const err = el('div', { class: 'err', 'aria-live': 'polite', text: ed.err || '' });
   const btns = [];
-  const busy = (on) => btns.forEach((b) => { b.disabled = on; });
-  const send = (text, btn, doing) => {
-    const keep = btn.textContent;
-    busy(true); btn.textContent = doing; err.textContent = '';
-    call('saveVideoMemo', { sheet: r.tab.sheetId, gid: r.tab.gid, url: r.url, text })
+  // 바로 화면에 보이고 뒤에서 저장. 실패하면 원래 메모로 되돌리고, 쓴 글을 입력칸에 다시 열어 이유를 보여 줌
+  const send = (text) => {
+    const u = normUrl(r.url), old = r.memo || '', clean = String(text).replace(/[\t\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    // 같은 영상이 여러 탭에 있어도 화면의 모든 줄을 같은 글로
+    const setAll = (val) => { for (const t of (state.content && state.content.tabs) || []) for (const v of t.videos) if (normUrl(v.url) === u) v.memo = val; };
+    state.vnoteSaving = state.vnoteSaving || {};
+    state.vnoteSaving[u] = true;
+    setAll(clean);
+    state.vnoteEdit = null;
+    drawContent();
+    call('saveVideoMemo', { sheet: r.tab.sheetId, gid: r.tab.gid, url: r.url, text: clean })
       .then((res) => {
-        // 같은 영상이 여러 탭에 있어도 화면의 모든 줄을 같은 글로
-        for (const t of (state.content && state.content.tabs) || []) for (const v of t.videos) if (normUrl(v.url) === normUrl(res.url)) v.memo = res.memo;
-        state.vnoteEdit = null;
-        state.memoFocus = res.memo ? 'vn-edit-' + vid : 'vn-add-' + vid;
-        drawContent();
+        delete state.vnoteSaving[u];
+        setAll(res.memo);
+        if (!state.vnoteEdit && document.activeElement === document.body) state.memoFocus = (res.memo ? 'vn-edit-' : 'vn-add-') + vid;
       })
-      .catch((x) => { busy(false); btn.textContent = keep; err.textContent = errText(x); });
+      .catch((x) => {
+        delete state.vnoteSaving[u];
+        setAll(old);
+        if (!state.vnoteEdit) { state.vnoteEdit = { url: r.url, text, err: '저장하지 못했습니다: ' + errText(x) }; state.memoFocus = 'vn-ta-' + vid; }
+        else state.favErr = '「' + clean.slice(0, 20) + '」 메모를 저장하지 못했습니다: ' + errText(x);
+      })
+      .finally(() => { if (state.view === 'content') drawContent(); });
   };
   const cancel = () => { state.vnoteEdit = null; state.memoFocus = (r.memo ? 'vn-edit-' : 'vn-add-') + vid; drawContent(); };
   const save = el('button', { class: 'primary sm', type: 'button', text: '저장', onclick: () => {
     if (!ta.value.trim() && !r.memo) { cancel(); return; }
-    send(ta.value, save, '저장 중…');
+    send(ta.value);
   } });
   const del = r.memo ? el('button', { class: 'ghost sm danger del', type: 'button', text: '지우기', 'aria-label': label + ' 메모 지우기' }) : null;
   if (del) del.addEventListener('click', () => {
@@ -2391,7 +2432,7 @@ function videoNote(r, label) {
       setTimeout(() => { if (!del.disabled) { del.classList.remove('confirm'); del.textContent = '지우기'; } }, 4000);
       return;
     }
-    send('', del, '지우는 중…');
+    send('');
   });
   const cancelB = el('button', { class: 'ghost sm', type: 'button', text: '취소', onclick: cancel });
   btns.push(save, cancelB); if (del) btns.push(del);
@@ -2434,7 +2475,7 @@ function loadContentNotes() {
   if (state.cnotesBusy) return;
   state.cnotesBusy = true;
   call('getContentNotes')
-    .then((n) => { state.cnotes = n; state.cnotesErr = null; })
+    .then((n) => { setNotes(n); state.cnotesErr = null; })
     .catch((x) => { state.cnotesErr = errText(x); })
     .finally(() => { state.cnotesBusy = false; if (state.view === 'content' && state.content) drawContent(); });
 }
@@ -2473,7 +2514,7 @@ function toggleFav(url, info, on) {
       state.favPending--;
       if (state.favPending) return;
       const same = JSON.stringify(n.favs.map((f) => f.url).sort()) === JSON.stringify(state.cnotes.favs.map((f) => normUrl(f.url)).sort());
-      state.cnotes = n;
+      setNotes(n);
       if (!same && state.view === 'content') drawContent();
     })
     .catch((x) => {
@@ -2491,12 +2532,68 @@ function toggleFav(url, info, on) {
 const CHAT_ICON = ['M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 20.5l1.6-4.8A8.4 8.4 0 1 1 21 11.5Z'];
 const SEND_ICON = ['M12 19V5', 'M5 12l7-7 7 7'];
 const X_ICON = ['M18 6 6 18', 'M6 6l12 12'];
-const chat = { open: false, sel: '', edit: null, draft: '', busy: false, tick: 0, el: null, shown: false, stick: true };
+const chat = { open: false, sel: '', edit: null, draft: '', tick: 0, el: null, shown: false, stick: true, ops: [], seq: 0, base: null };
+// 보내기·고치기·지우기는 바로 화면에 보이고(보내는 중 표시) 서버에는 차례대로 보냄. 실패하면 되돌리고 알림.
+// chat.base = 서버가 마지막으로 준 메모 목록, chat.ops = 아직 서버에 다 안 간 일 → 화면 목록 = base + ops
+function chatRebuild() {
+  if (!state.cnotes) return;
+  const ms = (chat.base || state.cnotes.memos || []).map((m) => Object.assign({}, m));
+  for (const op of chat.ops) op.apply(ms);
+  state.cnotes.memos = ms;
+}
+function setNotes(nn) {
+  chat.base = nn.memos;
+  state.cnotes = nn;
+  chatRebuild();
+}
+function chatErr(t) { if (chat.msg) { chat.msg.className = 'msg bad'; chat.msg.textContent = t; } }
+function chatQueue(op) {
+  if (!state.cnotes) return;
+  if (!chat.base) chat.base = state.cnotes.memos;
+  chat.ops.push(op);
+  chatRebuild(); drawChat(op.bottom); markChatSeen();
+  if (chat.ops.length === 1) chatRun();
+}
+function chatRun() {
+  const op = chat.ops[0];
+  if (!op) return;
+  op.run()
+    .then((nn) => { chat.ops.shift(); setNotes(nn); })
+    .catch((x) => { chat.ops.shift(); chatRebuild(); op.fail(x); })
+    .finally(() => { drawChat(); markChatSeen(); syncChatBtn(); chatRun(); });
+}
+function chatAdd(text) {
+  const temp = { id: 'tmp-' + (++chat.seq), scope: 'all', text, by: state.cnotes.me || '', at: new Date().toISOString(), editBy: '', editAt: '', pending: true };
+  chatQueue({ bottom: true, apply: (ms) => ms.unshift(Object.assign({}, temp)),
+    run: () => call('saveContentMemo', { scope: 'all', text }),
+    fail: (x) => {
+      if (!chat.ta.value.trim()) { chat.ta.value = text; chat.grow(); }
+      chatErr('보내지 못했습니다: ' + errText(x) + (chat.ta.value === text ? ' · 쓴 글은 입력칸에 되돌려 두었습니다' : ''));
+    } });
+}
+function chatEditSave(id, scope, text) {
+  chatQueue({ apply: (ms) => { const x = ms.find((m) => m.id === id); if (x) { x.text = text; x.editAt = new Date().toISOString(); x.pending = true; } },
+    run: () => call('saveContentMemo', { id, scope, text }),
+    fail: (x) => {
+      const m = state.cnotes && state.cnotes.memos.find((y) => y.id === id);
+      if (m && !chat.edit && !chat.ta.value.trim()) { startChatEdit(m); chat.ta.value = text; chat.grow(); }   // 고친 글을 잃지 않게 다시 고치기로
+      chatErr('고치지 못했습니다: ' + errText(x));
+    } });
+}
+function chatDelete(id) {
+  if (chat.edit && chat.edit.id === id) endChatEdit(false);
+  chat.sel = '';
+  chatQueue({ apply: (ms) => { const i = ms.findIndex((m) => m.id === id); if (i >= 0) ms.splice(i, 1); },
+    run: () => call('deleteContentMemo', id),
+    fail: (x) => chatErr('지우지 못했습니다: ' + errText(x)) });
+}
 // 넓은 화면에서는 열어 둔 채로 다음에도 열림. 휴대폰은 화면을 거의 덮으므로 늘 닫힌 채로 시작
 try { chat.open = localStorage.getItem('bteam.chatOpen') === '1' && !matchMedia('(max-width: 720px)').matches; } catch (e) { /* 이번 화면에서만 */ }
-const chatMemos = () => (state.cnotes ? state.cnotes.memos.slice().sort((a, b) => String(a.at).localeCompare(String(b.at))) : []);
+// 오래된 글부터. 아직 보내는 중인 새 글은 늘 맨 아래 (서버 시각과 내 컴퓨터 시각이 달라도 순서가 뒤바뀌지 않게)
+const isTmp = (m) => String(m.id).startsWith('tmp-');
+const chatMemos = () => (state.cnotes ? state.cnotes.memos.slice().sort((a, b) => isTmp(a) - isTmp(b) || String(a.at).localeCompare(String(b.at))) : []);
 function markChatSeen() {
-  const ms = chatMemos();
+  const ms = chatMemos().filter((m) => !isTmp(m));   // 서버가 준 시각만 기준으로
   try { localStorage.setItem('bteam.chatSeen', ms.length ? String(ms[ms.length - 1].at) : '0'); } catch (e) { /* 무시 */ }
 }
 // 안 읽은 글 = 내가 마지막으로 창을 본 뒤 다른 사람이 쓴 글
@@ -2537,22 +2634,18 @@ function chatPanel() {
       el('button', { class: 'chat-x', type: 'button', 'aria-label': '메모 닫기', onclick: () => setChatOpen(false) }, svgIcon(X_ICON))),
     list, msg, editBar, form);
   Object.assign(chat, { el: panel, list, ta, send, msg, editBar });
-  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 120) + 'px'; send.disabled = chat.busy || !ta.value.trim(); };
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 120) + 'px'; send.disabled = !ta.value.trim(); };
   chat.grow = grow;
   ta.addEventListener('input', grow);
   const submit = () => {
     const text = ta.value.trim();
-    if (!text || chat.busy) return;
+    if (!text || !state.cnotes) return;
+    msg.className = 'msg'; msg.textContent = '';
     const ed = chat.edit;
-    chat.busy = true; send.disabled = true; msg.className = 'msg'; msg.textContent = '';
-    call('saveContentMemo', ed ? { id: ed.id, scope: ed.scope, text } : { scope: 'all', text })
-      .then((nn) => {
-        state.cnotes = nn; chat.sel = '';
-        if (ed) { chat.edit = null; editBar.hidden = true; ta.value = chat.draft; chat.draft = ''; } else ta.value = '';
-        drawChat(!ed); markChatSeen();
-      })
-      .catch((x) => { msg.className = 'msg bad'; msg.textContent = (ed ? '고치지 못했습니다: ' : '보내지 못했습니다: ') + errText(x); })
-      .finally(() => { chat.busy = false; grow(); ta.focus(); });
+    chat.sel = '';
+    if (ed) { chat.edit = null; editBar.hidden = true; ta.value = chat.draft; chat.draft = ''; chatEditSave(ed.id, ed.scope, text); }
+    else { ta.value = ''; chatAdd(text); }
+    grow(); ta.focus();
   };
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
   ta.addEventListener('keydown', (e) => {
@@ -2653,15 +2746,13 @@ function drawChat(toBottom) {
         setTimeout(() => { if (!del.disabled) { del.classList.remove('confirm'); del.textContent = '삭제'; } }, 4000);
         return;
       }
-      del.disabled = true; del.textContent = '지우는 중…';
-      call('deleteContentMemo', m.id)
-        .then((nn) => { state.cnotes = nn; chat.sel = ''; if (chat.edit && chat.edit.id === m.id) endChatEdit(false); drawChat(); markChatSeen(); chat.ta.focus(); })
-        .catch((x) => { del.disabled = false; del.classList.remove('confirm'); del.textContent = '삭제'; chat.msg.className = 'msg bad'; chat.msg.textContent = '지우지 못했습니다: ' + errText(x); });
+      chatDelete(m.id); chat.ta.focus();
     });
-    const acts = el('span', { class: 'acts' }, el('button', { type: 'button', text: '고치기', 'aria-label': '이 메모 고치기', onclick: () => startChatEdit(m) }), del);
+    const acts = m.pending ? el('span', { class: 'acts' }) : el('span', { class: 'acts' }, el('button', { type: 'button', text: '고치기', 'aria-label': '이 메모 고치기', onclick: () => startChatEdit(m) }), del);
     const bubble = el('div', { class: 'bubble' }, tag ? el('span', { class: 'ptag', text: tag }) : null, document.createTextNode(m.text));
-    const foot = last || m.editAt ? el('div', { class: 'foot', text: [last ? hm(m.at) : '', m.editAt ? '고침' : ''].filter(Boolean).join(' · ') }) : null;
-    const li = el('li', { class: 'cmsg' + (mine ? ' mine' : '') + (first ? ' first' : '') + (last ? ' last' : '') + (chat.sel === m.id ? ' sel' : '') + (chat.edit && chat.edit.id === m.id ? ' editing' : '') },
+    const foot = m.pending ? el('div', { class: 'foot', text: '보내는 중…' })
+      : last || m.editAt ? el('div', { class: 'foot', text: [last ? hm(m.at) : '', m.editAt ? '고침' : ''].filter(Boolean).join(' · ') }) : null;
+    const li = el('li', { class: 'cmsg' + (m.pending ? ' pending' : '') + (mine ? ' mine' : '') + (first ? ' first' : '') + (last ? ' last' : '') + (chat.sel === m.id ? ' sel' : '') + (chat.edit && chat.edit.id === m.id ? ' editing' : '') },
       !mine && first ? el('div', { class: 'who', text: byName(m.by) }) : null,
       el('span', { class: 'sr-only', text: (mine ? '나' : byName(m.by)) + ', ' + when(m.at) + ': ' }),
       el('div', { class: 'row' }, mine ? [acts, bubble] : [bubble, acts]), foot);
@@ -2679,11 +2770,11 @@ function drawChat(toBottom) {
 }
 // 창이 열려 있으면 30초마다, 닫혀 있으면 2분마다 새 글 확인 (콘텐츠 화면 · 이 탭을 보고 있을 때만)
 function pollChat(now) {
-  if (state.view !== 'content' || document.hidden || chat.busy || state.cnotesBusy || !state.cnotes) return;
+  if (state.view !== 'content' || document.hidden || chat.ops.length || state.cnotesBusy || !state.cnotes) return;
   if (now !== true && !chat.open && (++chat.tick % 4)) return;
   call('getContentNotes').then((nn) => {
-    if (!state.cnotes || JSON.stringify(nn.memos) === JSON.stringify(state.cnotes.memos)) return;
-    state.cnotes.memos = nn.memos;
+    if (!state.cnotes || chat.ops.length || JSON.stringify(nn.memos) === JSON.stringify(chat.base || state.cnotes.memos)) return;
+    chat.base = nn.memos; chatRebuild();
     if (chat.open && state.view === 'content') { drawChat(); markChatSeen(); }
     syncChatBtn();
   }).catch(() => { /* 다음 확인 때 다시 */ });
@@ -2933,27 +3024,47 @@ function drawContentBody() {
 }
 
 // 영상 썸네일: 수집 PC가 틱톡 영상 페이지에서 커버를 가져와 시트에 저장해 둠.
-// 없는 것은 서버가 수집 PC에 부탁하고(2분마다 확인), 화면은 1분 뒤 한 번 더, 최대 4번 다시 물어봄
+// 없는 것은 서버가 수집 PC에 부탁하고(2분마다 확인), 화면은 15초 뒤부터 점점 길게 최대 6번 다시 물어봄
 const videoIdOf = (url) => (String(url || '').match(/\/video\/(\d{8,})/) || [])[1] || '';
 function thumbFor(r, big) {
   const id = videoIdOf(r.url);
   const src = id && state.thumbs[id];
   return el('img', { class: 'vthumb' + (big ? ' big' : ''), 'data-vid': id || null, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', src: src || null,
-    onerror: (e) => { e.target.removeAttribute('src'); } });
+    onerror: (e) => { e.target.removeAttribute('src'); thumbBroken(id); } });
 }
 function loadThumbs(rows, round = 0) {
+  state.thumbRows = rows;
   const urls = [...new Map(rows.map((r) => [videoIdOf(r.url), r.url])).entries()].filter(([id]) => id && !state.thumbs[id]).map(([, u]) => u);
-  if (!urls.length || state.thumbBusy) return;
+  if (!urls.length) return;
+  if (state.thumbBusy) { state.thumbNext = rows; return; }   // 묻는 중에 화면이 바뀌면 끝나자마자 이어서
   state.thumbBusy = true;
   clearTimeout(state.thumbTimer);
-  call('getVideoThumbs', urls)
+  const broken = Object.keys(state.thumbBroken || {}).filter((id) => state.thumbBroken[id] === 'ask');
+  for (const id of broken) state.thumbBroken[id] = 'asked';
+  call('getVideoThumbs', urls, broken)
     .then((res) => {
       Object.assign(state.thumbs, res.thumbs || {});
       document.querySelectorAll('img.vthumb[data-vid]').forEach((img) => { const s = state.thumbs[img.dataset.vid]; if (s && !img.getAttribute('src')) img.src = s; });
-      if (res.waiting && round < 4) state.thumbTimer = setTimeout(() => { if (state.view === 'content') loadThumbs(rows, round + 1); }, 60000);
+      // 수집 PC가 커버를 받아 오는 동안: 처음엔 짧게, 점점 길게 다시 물어봄 (합쳐서 약 6분)
+      const wait = [15, 30, 45, 60, 90, 120][round];
+      if (res.waiting && wait) state.thumbTimer = setTimeout(() => { if (state.view === 'content') loadThumbs(state.thumbRows || rows, round + 1); }, wait * 1000);
     })
     .catch(() => {})
-    .finally(() => { state.thumbBusy = false; });
+    .finally(() => {
+      state.thumbBusy = false;
+      const next = state.thumbNext; state.thumbNext = null;
+      if (next && state.view === 'content') loadThumbs(next);
+    });
+}
+// 그림 주소가 만료돼 안 열리면: 그 영상만 한 번 다시 받게 함 (영상마다 한 번)
+function thumbBroken(id) {
+  if (!id) return;
+  delete state.thumbs[id];
+  state.thumbBroken = state.thumbBroken || {};
+  if (state.thumbBroken[id]) return;
+  state.thumbBroken[id] = 'ask';
+  clearTimeout(state.thumbBrokenTimer);
+  state.thumbBrokenTimer = setTimeout(() => { if (state.view === 'content' && state.thumbRows) loadThumbs(state.thumbRows); }, 1000);
 }
 
 // ===== 시작 =====
@@ -2976,7 +3087,7 @@ function start(data) {
   // 브라우저 뒤로/앞으로 가기
   google.script.history.setChangeHandler((e) => { const r = routeOf(e.location); show(r.pid, r.view); });
   // 제품 주소(?product=PID)나 관리자 주소(?view=admin)로 바로 들어온 경우
-  google.script.url.getLocation((loc) => { const r = routeOf(loc); show(r.pid, r.view); });
+  google.script.url.getLocation((loc) => { const r = routeOf(loc); show(r.pid, r.view); setTimeout(prefetchContent, 1500); });
 }
 
 function fail(err) {
