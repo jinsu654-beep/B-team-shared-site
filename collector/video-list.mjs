@@ -25,7 +25,7 @@ export async function openVideoList(page, r) {
 }
 
 /** One page of the list, run inside the page. Metrics over mStart..mEnd, videos posted in pStart..pEnd, highest GMV first */
-const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, page, size }) => {
+const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, page, size, play }) => {
   const body = { params: { detail_list_type: 3, video_list_params_v2: [{
     time_descriptor: { granularity_type: 1, timezone_offset: tz, start_time: mStart, end_time: mEnd, time_option_type: 1 }, // 1 = custom range (3 only accepts 7 days)
     metric_types: [1, 2, 5, 14, 15, 16, 7, 8, 9, 18, 19, 17, 3, 21, 22, 20, 11, 12, 13],
@@ -46,6 +46,8 @@ const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, page, size
       views: Number(v.video_metrics?.video_views_cnt?.value || 0), gmv: Number(v.video_metrics?.video_gmv?.amount || 0),
       sold: Number(v.video_metrics?.video_items_sold_cnt?.value || 0),
       cover: v.video_info.cover?.thumb_url_list?.[0] || "",
+      // a few live videos come without a cover: the address of the video itself, for takeFrame (thumbs.mjs)
+      ...(play && !v.video_info.cover?.thumb_url_list?.[0] && Number(v.video_info.create_time) > 1e9 ? { play: v.video_info.play_info?.play_urls?.[0] || "" } : {}),
     })),
   };
 };
@@ -64,10 +66,44 @@ export async function readPage(page, args, { pauses = [10_000, 30_000, 90_000], 
   }
 }
 
+const FRAME_MAX = 80e6; // bytes of video read at most
+/** A small 3:4 picture (180×240 JPEG, about 10 KB, as a data: address) taken half a second into the video. "" when it cannot be made */
+export async function takeFrame(page, url) {
+  if (!/^https:\/\/[\w.-]+\.tiktok(cdn|cdn-us|cdn-eu|v)\.(com|us|eu)\//.test(url || "")) return "";
+  const draw = (b64) => page.evaluate(async (b64) => {
+    const src = URL.createObjectURL(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: "video/mp4" }));
+    const v = document.createElement("video");
+    const on = (name) => new Promise((ok, no) => {
+      v.addEventListener(name, ok, { once: true });
+      v.addEventListener("error", () => no(new Error("not playable")), { once: true });
+      setTimeout(() => no(new Error("too slow")), 10_000);
+    });
+    try {
+      v.muted = true; v.src = src;
+      await on("loadeddata");
+      const there = on("seeked");
+      v.currentTime = Math.min(0.5, v.duration / 2 || 0);
+      await there;
+      const c = document.createElement("canvas"), k = Math.max(180 / v.videoWidth, 240 / v.videoHeight);
+      c.width = 180; c.height = 240;
+      c.getContext("2d").drawImage(v, (180 - v.videoWidth * k) / 2, (240 - v.videoHeight * k) / 2, v.videoWidth * k, v.videoHeight * k);
+      return c.toDataURL("image/jpeg", 0.6);
+    } catch { return ""; } finally { v.removeAttribute("src"); URL.revokeObjectURL(src); }
+  }, b64).catch(() => "");
+  // the first 4 MB are usually enough; the whole file only when they are not
+  for (const range of ["bytes=0-3999999", `bytes=0-${FRAME_MAX - 1}`]) {
+    const res = await page.context().request.get(url, { headers: { range }, timeout: 60_000 }).catch(() => null);
+    if (!res || ![200, 206].includes(res.status())) return "";
+    const img = await draw((await res.body()).toString("base64"));
+    if (img.startsWith("data:image/jpeg") && img.length < 20_000) return img;
+  }
+  return "";
+}
+
 // ---- covers on this PC: data/covers.json = { video id: address }. An address works for about a day (x-expires) ----
 const COVERS = path.join(ROOT, "data", "covers.json");
-/** How long an address still works (ms) */
-export const coverLeft = (url) => { const m = String(url || "").match(/[?&]x-expires=(\d{9,})/); return m ? m[1] * 1000 - Date.now() : 0; };
+/** How long an address still works (ms). A picture made by takeFrame never ends */
+export const coverLeft = (url) => { if (String(url || "").startsWith("data:")) return Infinity; const m = String(url || "").match(/[?&]x-expires=(\d{9,})/); return m ? m[1] * 1000 - Date.now() : 0; };
 export function readCovers() {
   try { return JSON.parse(fs.readFileSync(COVERS, "utf8")); } catch { return {}; }
 }

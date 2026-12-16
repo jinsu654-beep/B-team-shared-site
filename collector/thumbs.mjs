@@ -5,18 +5,20 @@
 //   · 1st: data/covers.json, filled by every content update (content-periods.mjs) → no browser needed
 //   · 2nd: for a cover that is missing or about to expire (an address works for about a day) the list is read again for just
 //     that product and post date. Only while no other collector uses the browsers, under the same lock
+//   · 3rd: a live video that the list gives no cover for (about 1 in 300): a small picture taken from the video itself
 //   · keeps asking for the next ones while people are looking at the site, then stops (8 minutes at most)
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { REGIONS, openProfile, profileInUse, loginMarker } from "./regions.mjs";
 import { DATA, log, callWebApp, withLock } from "./common.mjs";
-import { readPage, PAGE_SIZE, openVideoList, readCovers, saveCovers, coverLeft } from "./video-list.mjs";
+import { readPage, PAGE_SIZE, openVideoList, takeFrame, readCovers, saveCovers, coverLeft } from "./video-list.mjs";
 
 const LOCK = path.join(DATA, "thumbs.lock"), REST = path.join(DATA, "thumbs-rest"), LISTS = path.join(DATA, "content");
 const MAX_MS = 8 * 60_000, IDLE_MS = 90_000, ASK_MS = 15_000, REST_MS = 10 * 60_000;
 const SOON_MS = 2 * 3600_000;   // a saved cover with less time left is read again
 const DAYS_MAX = 60;            // post dates read in one go (per country)
+const FRAMES_MAX = 10;          // pictures taken from videos in one go (each reads 4 to 80 MB)
 const DAY = 86400_000;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const idOf = (url) => (String(url).match(/\/video\/(\d{8,})/) || [])[1] || "";
@@ -42,7 +44,7 @@ function videoIndex() {
 /** Reads the covers of these videos from the list. → { covers, gone: [ids without a cover in the list, or no longer in it], ok: false when the browser could not be used } */
 async function lookUp(ids, index, send) {
   const sent = new Set(), covers = {}, gone = [], by = {};
-  let ok = true;
+  let ok = true, frames = 0;
   const jobs = (await callWebApp({ action: "contentJobs" }, { tries: 2 })).jobs ?? [];
   if (!jobs.length) return { covers, gone, ok: false };
   const regionOf = Object.fromEntries(jobs.map((j) => [String(j.product), String(j.region || "").toUpperCase()]));
@@ -68,11 +70,15 @@ async function lookUp(ids, index, send) {
           const mEnd = Math.min(sec(first) + 90 * 86400, sec(new Date(Date.now() + tz * 1000).toISOString().slice(0, 10)) + 86400);
           const left = new Set(want);
           for (let p = 1; p <= 20 && left.size; p++) {
-            const seg = await readPage(page, { api, pid, mStart: sec(first), mEnd, pStart: sec(day), pEnd: sec(day) + 86400, tz, page: p, size: PAGE_SIZE }, { pauses: [10_000] });
+            const seg = await readPage(page, { api, pid, mStart: sec(first), mEnd, pStart: sec(day), pEnd: sec(day) + 86400, tz, page: p, size: PAGE_SIZE, play: true }, { pauses: [10_000] });
             if (seg.error) throw new Error(`${pid} ${day}: ${seg.error}`);
             for (const v of seg.rows) {
               if (v.cover && (p === 1 || left.has(v.id))) covers[v.id] = v.cover;
-              if (left.delete(v.id) && !v.cover) gone.push(v.id);   // TikTok lists a few videos without a picture or post date (taken down or hidden)
+              if (!left.delete(v.id) || v.cover) continue;
+              // no cover in the list: a live video has its own address → a picture from the video. Without a post date it is taken down or hidden
+              if (v.play && frames >= FRAMES_MAX) continue;   // asked again later
+              const img = v.play ? (frames++, await takeFrame(page, v.play)) : "";
+              if (img) covers[v.id] = img; else gone.push(v.id);
             }
             if (!seg.rows.length || p * PAGE_SIZE >= seg.total) { gone.push(...left); break; }
             await page.waitForTimeout(250);
