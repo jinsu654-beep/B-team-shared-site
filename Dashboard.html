@@ -462,7 +462,6 @@
   .vnote { display: flex; flex-direction: column; gap: 6px; font-size: 13px; text-align: left; }
   .vnote.edit { flex: 1 0 auto; }
   .vnote.item + .vnote.item { padding-top: 8px; border-top: 1px solid var(--line); }
-  .vnote-src { font-size: 11px; font-weight: 700; color: var(--muted); }
   .vnote.wait .vnote-text { opacity: .7; }
   .vnote-row { min-width: 0; }
   .vnote-row .ghost.icon { float: right; margin: 0 0 4px 6px; }   /* 글이 버튼을 감싸 흐르게 */
@@ -3244,7 +3243,7 @@ function noteSide(r, label) {
       el('p', { class: 'vnote-text' }, richText(m.text))),
       el('div', { class: 'vnote-by', text: m.pending ? '저장 중…' : [byName(m.by), m.at && when(m.at), m.editAt ? (m.editBy && m.editBy !== m.by ? byName(m.editBy) + ' 고침' : '고침') : ''].filter(Boolean).join(' · ') })));
   }
-  if (old) { old.classList.add('item'); if (list.length) old.prepend(el('span', { class: 'vnote-src', text: '시트 특이사항' })); out.push(old); }
+  if (old) { old.classList.add('item'); out.push(old); }   // 콘텐츠 시트 특이사항: 다른 메모와 똑같이 보임
   return out;
 }
 // 메모 쓰는 칸 (새 메모 · 고치기 · 시트 특이사항 고치기가 같이 씀). o = { vid, label, max, had: 이미 있던 메모, save(text), cancel(), del() }
