@@ -223,7 +223,28 @@ function buildRows(results) {
   }
   // same name and number (e.g. many "PJH_DCC_0919_") keep a fixed order by invitation id
   groups.sort((a, b) => a.key[0].localeCompare(b.key[0]) || a.key[1].localeCompare(b.key[1]) || a.key[2] - b.key[2] || a.key[3].localeCompare(b.key[3]));
-  return groups.flatMap((g) => g.recs);
+  return dedupe(groups.flatMap((g) => g.recs));
+}
+
+// The same name is sometimes sent twice (the first one ended the same day and was sent again), so one creator
+// shows up in both. Keep one row per 캠페인 명 + 크리에이터명: the accepted one (Y), else the later 마감일.
+// Rows without a creator name are kept as they are.
+let DUP_REMOVED = { rows: 0, Y: 0 };
+function dedupe(rows) {
+  const best = new Map();
+  rows.forEach((r, i) => {
+    if (!r[5]) return;
+    const k = `${r[3]}\t${r[5]}`;
+    const j = best.get(k);
+    if (j == null) { best.set(k, i); return; }
+    const o = rows[j];
+    if ((r[8] === "Y") > (o[8] === "Y") || ((r[8] === "Y") === (o[8] === "Y") && r[2] > o[2])) best.set(k, i);
+  });
+  const out = rows.filter((r, i) => !r[5] || best.get(`${r[3]}\t${r[5]}`) === i);
+  const gone = rows.filter((r, i) => r[5] && best.get(`${r[3]}\t${r[5]}`) !== i);
+  DUP_REMOVED = { rows: gone.length, Y: gone.filter((r) => r[8] === "Y").length };
+  if (gone.length) log(`같은 캠페인 명·크리에이터 중복 ${gone.length}행 제외 (같은 이름으로 다시 보낸 초대장)`);
+  return out;
 }
 
 // ---- 3. Google Sheet ----
@@ -456,8 +477,8 @@ try {
     // totals for the weekly tracking sheet: cumulative invited creators and those who added the product
     fs.writeFileSync(SUMMARY_OUT, JSON.stringify({
       region: KEY, keyword: KEYWORD, productId: PRODUCT_ID, at: new Date().toISOString(), tab: res?.tabName || null,
-      invitations: results.length, invited: results.reduce((n, x) => n + x.invited.expected, 0),
-      accepted: results.reduce((n, x) => n + x.accepted.expected, 0),
+      invitations: results.length, invited: results.reduce((n, x) => n + x.invited.expected, 0) - DUP_REMOVED.rows,
+      accepted: results.reduce((n, x) => n + x.accepted.expected, 0) - DUP_REMOVED.Y, duplicatesRemoved: DUP_REMOVED.rows,
       rows: rows.length, Y: rows.filter((x) => x[8] === "Y").length, mismatched: bad,
     }, null, 1));
   }
