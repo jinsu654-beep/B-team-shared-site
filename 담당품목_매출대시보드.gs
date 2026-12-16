@@ -2953,7 +2953,7 @@ var FAV_CATS_PROP = 'FAV_CATS';
 var FAV_CATS_MAX = 70, FAV_CAT_NAME_MAX = 20;   // 속성 한 칸(9KB)에 들어가는 만큼
 var FAV_CATS_DEFAULT = [{ id: 'viral', name: '바이럴' }, { id: 'guide', name: '가이드' }, { id: 'format', name: '새로운 포맷' }];
 var NOTE_SHEET = '콘텐츠메모';
-var NOTE_HEAD = ['ID', '구분', '내용', '쓴 사람', '쓴 시각', '고친 사람', '고친 시각', '이미지'];   // 이미지 = '이미지ID:가로:세로' 를 빈칸으로 이은 것
+var NOTE_HEAD = ['ID', '구분', '내용', '쓴 사람', '쓴 시각', '고친 사람', '고친 시각', '이미지', '공감'];   // 이미지 = '이미지ID:가로:세로' 를 빈칸으로 이은 것. 공감 = '종류:이메일,이메일' 을 빈칸으로 이은 것
 //  · 영상메모작성자: 영상 카드 메모를 마지막으로 쓴 사람. 메모 글은 콘텐츠 시트 특이사항에 있고, 여기 글은 그때 쓴 글과 같은지 비교용
 //    (시트에서 직접 고친 글에는 이름이 잘못 붙지 않게)
 var VNOTE_SHEET = '영상메모작성자';
@@ -2977,7 +2977,7 @@ function tabRows_(name, width) {
 }
 // 즐겨찾기·메모 목록은 시트를 읽은 때부터 10분 캐시 (시트에서 직접 고친 것도 10분 안에 보임).
 // 사이트에서 쓰면 시트에 쓴 직후 캐시에도 같은 내용만 고쳐 넣음. me(보는 사람)는 캐시에 넣지 않음
-var NOTES_CACHE_KEY = 'NOTES_V4', NOTES_CACHE_SEC = 600;
+var NOTES_CACHE_KEY = 'NOTES_V5', NOTES_CACHE_SEC = 600;
 function notesOk_(c) { return Boolean(c && c.favs && c.memos && c.vby && c.done && c.cats); }
 // 채팅 맨 위에 고정한 공지 한 개: { id: 메모 ID, by, at }. 글은 메모에서 읽으므로 메모를 고치면 공지도 같이 바뀜
 var CHAT_NOTICE_PROP = 'CHAT_NOTICE';
@@ -2999,6 +2999,8 @@ function contentNotes_(fresh) {
   var memos = tabRows_(NOTE_SHEET, NOTE_HEAD.length).filter(function (r) { return r[0] && (r[2] || r[7]); }).map(function (r) {
     var m = { id: r[0], scope: r[1], text: r[2], by: r[3], at: r[4], editBy: r[5], editAt: r[6] }, imgs = chatImgs_(r[7]);
     if (imgs.length) m.imgs = imgs;
+    var reacts = chatReacts_(r[8]);
+    if (reacts.length) m.reacts = reacts;
     return m;
   });
   memos.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });   // 최근에 쓴 것부터
@@ -3280,7 +3282,7 @@ function saveContentMemo(m) {
     } else {
       if (n >= NOTE_MAX) throw new Error('채팅 메시지가 ' + NOTE_MAX + '개를 넘었습니다. 안 쓰는 메시지를 지워 주세요.');
       var row = n + 2, nid = Utilities.getUuid().slice(0, 12);
-      sh.getRange(row, 1, 1, NOTE_HEAD.length).setNumberFormat('@').setValues([[nid, scope, text, me, now, '', '', imgs.map(function (x) { return x.id + ':' + x.w + ':' + x.h; }).join(' ')]]);
+      sh.getRange(row, 1, 1, NOTE_HEAD.length).setNumberFormat('@').setValues([[nid, scope, text, me, now, '', '', imgs.map(function (x) { return x.id + ':' + x.w + ':' + x.h; }).join(' '), '']]);
       if (imgs.length && !sh.getRange(1, 8).getValue()) sh.getRange(1, 8).setValue(NOTE_HEAD[7]);   // 예전 탭에는 이미지 칸이 없음
       return function (d) {
         var m1 = { id: nid, scope: scope, text: text, by: me, at: now, editBy: '', editAt: '' };
@@ -3499,6 +3501,41 @@ function deleteContentMemo(id) {
     var cur = readJsonProp_(CHAT_NOTICE_PROP);
     if (cur && cur.id === id) PropertiesService.getScriptProperties().deleteProperty(CHAT_NOTICE_PROP);
     return function (d) { d.memos = d.memos.filter(function (m) { return m.id !== id; }); };
+  });
+}
+
+// ===== 채팅 공감 =====
+// 메시지 한 개에 한 사람이 공감 한 개 (카카오톡처럼 다른 것을 누르면 바뀜). 종류 이름은 화면의 REACTS 와 같아야 함
+var CHAT_REACTS = ['check', 'heart', 'like', 'laugh', 'wow', 'sad'];
+// '공감' 칸 글 → [{ k: 종류, by: [이메일] }] (종류는 늘 CHAT_REACTS 차례, 모르는 종류는 뺌)
+function chatReacts_(v) {
+  var m = {};
+  String(v || '').split(/\s+/).forEach(function (x) {
+    var i = x.indexOf(':');
+    if (i > 0) m[x.slice(0, i)] = x.slice(i + 1).split(',').filter(String);
+  });
+  return CHAT_REACTS.filter(function (k) { return m[k] && m[k].length; }).map(function (k) { return { k: k, by: m[k] }; });
+}
+// 공감 달기(kind)·빼기(kind = ''). 글을 고친 것으로 치지 않음
+function setChatReaction(id, kind) {
+  var me = requireCompany_();
+  id = String(id || ''); kind = String(kind || '');
+  if (!id) throw new Error('공감할 메시지를 찾지 못했습니다.');
+  if (kind && CHAT_REACTS.indexOf(kind) < 0) throw new Error('쓸 수 없는 공감입니다.');
+  return withNoteLock_(function () {
+    var sh = hiddenTab_(NOTE_SHEET, NOTE_HEAD);
+    var at = tabRows_(NOTE_SHEET, 1).map(function (r) { return r[0]; }).indexOf(id);
+    if (at < 0) throw new Error('그 메시지는 이미 지워졌습니다.');
+    var cell = sh.getRange(at + 2, 9), m = {};
+    chatReacts_(cell.getValue()).forEach(function (r) { m[r.k] = r.by.filter(function (b) { return b !== me; }); });
+    if (kind) m[kind] = (m[kind] || []).concat(me);
+    var text = CHAT_REACTS.filter(function (k) { return m[k] && m[k].length; }).map(function (k) { return k + ':' + m[k].join(','); }).join(' ');
+    if (!sh.getRange(1, 9).getValue()) sh.getRange(1, 9).setValue(NOTE_HEAD[8]);   // 예전 탭에는 공감 칸이 없음
+    cell.setNumberFormat('@').setValue(text);
+    return function (d) {
+      var x = d.memos.filter(function (y) { return y.id === id; })[0], list = chatReacts_(text);
+      if (x) { if (list.length) x.reacts = list; else delete x.reacts; }
+    };
   });
 }
 
