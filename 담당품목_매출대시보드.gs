@@ -2892,7 +2892,7 @@ var FAV_CATS_PROP = 'FAV_CATS';
 var FAV_CATS_MAX = 70, FAV_CAT_NAME_MAX = 20;   // 속성 한 칸(9KB)에 들어가는 만큼
 var FAV_CATS_DEFAULT = [{ id: 'viral', name: '바이럴' }, { id: 'guide', name: '가이드' }, { id: 'format', name: '새로운 포맷' }];
 var NOTE_SHEET = '콘텐츠메모';
-var NOTE_HEAD = ['ID', '구분', '내용', '쓴 사람', '쓴 시각', '고친 사람', '고친 시각'];
+var NOTE_HEAD = ['ID', '구분', '내용', '쓴 사람', '쓴 시각', '고친 사람', '고친 시각', '이미지'];   // 이미지 = '이미지ID:가로:세로' 를 빈칸으로 이은 것
 //  · 영상메모작성자: 영상 카드 메모를 마지막으로 쓴 사람. 메모 글은 콘텐츠 시트 특이사항에 있고, 여기 글은 그때 쓴 글과 같은지 비교용
 //    (시트에서 직접 고친 글에는 이름이 잘못 붙지 않게)
 var VNOTE_SHEET = '영상메모작성자';
@@ -2935,8 +2935,10 @@ function contentNotes_(fresh) {
     return { url: r[0], pid: r[1], tab: r[2], country: r[3], by: r[4], at: r[5] };
   });
   var cats = favCats_();
-  var memos = tabRows_(NOTE_SHEET, NOTE_HEAD.length).filter(function (r) { return r[0] && r[2]; }).map(function (r) {
-    return { id: r[0], scope: r[1], text: r[2], by: r[3], at: r[4], editBy: r[5], editAt: r[6] };
+  var memos = tabRows_(NOTE_SHEET, NOTE_HEAD.length).filter(function (r) { return r[0] && (r[2] || r[7]); }).map(function (r) {
+    var m = { id: r[0], scope: r[1], text: r[2], by: r[3], at: r[4], editBy: r[5], editAt: r[6] }, imgs = chatImgs_(r[7]);
+    if (imgs.length) m.imgs = imgs;
+    return m;
   });
   memos.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });   // 최근에 쓴 것부터
   var vby = {};
@@ -3095,12 +3097,109 @@ function setVideoMark_(url, on, info, sheetName, head, what, extra, setExtra) {
   });
 }
 
-// 메모 쓰기·고치기: m = { id(고칠 때), scope, text }
+// ===== 채팅 이미지 =====
+// 화면이 작게 줄인 이미지를 글자(base64)로 바꿔 보내면, 사이트가 만든 별도의 구글 시트에 한 개를 한 줄로 저장 (한 칸에 5만 자까지라 나눠 담음).
+// 대시보드 시트가 무거워지지 않게 따로 두고, 한 파일에 CHAT_IMG_PER_BOOK 개가 차면 다음 파일을 만듦. 파일 ID 목록은 속성 CHAT_IMG_BOOKS.
+// 이미지 ID = 'i파일번호_무작위'. 파일은 사이트 주인만 열 수 있고, 팀은 사이트를 거쳐서만 봄
+var CHAT_IMG_PROP = 'CHAT_IMG_BOOKS';
+var CHAT_IMG_PER_BOOK = 150, CHAT_IMG_CHUNK = 45000, CHAT_IMG_MAX = 300000, CHAT_IMG_PER_MSG = 4;
+var CHAT_IMG_HEAD = ['이미지 ID', '올린 사람', '올린 시각', '종류', '내용'];
+var CHAT_IMG_ID = /^i(\d{1,3})_[0-9a-f]{16}$/;
+function chatImgs_(v) {
+  return String(v || '').split(/\s+/).map(function (x) { var p = x.split(':'); return { id: p[0], w: Number(p[1]) || 0, h: Number(p[2]) || 0 }; })
+    .filter(function (x) { return CHAT_IMG_ID.test(x.id); });
+}
+function chatImgTab_(bookId) { return SpreadsheetApp.openById(bookId).getSheets()[0]; }
+// 이미지를 넣을 파일: 마지막 파일에 자리가 있으면 그것, 없으면 새로 만듦 (둘이 한꺼번에 올려도 하나만 만들게 잠금)
+function chatImgBook_() {
+  var last = function () {
+    var books = readJsonProp_(CHAT_IMG_PROP) || [];
+    if (!books.length) return null;
+    var sh = chatImgTab_(books[books.length - 1]);
+    return sh.getLastRow() - 1 < CHAT_IMG_PER_BOOK ? { no: books.length - 1, sh: sh } : null;
+  };
+  var got = last();
+  if (got) return got;
+  var lock = LockService.getDocumentLock() || LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 사람이 저장하는 중입니다. 잠시 후 다시 시도해 주세요.');
+  try {
+    got = last();
+    if (got) return got;
+    var books = readJsonProp_(CHAT_IMG_PROP) || [];
+    var ss = SpreadsheetApp.create('B팀 대시보드 채팅 이미지 ' + (books.length + 1) + ' (지우지 마세요)'), sh = ss.getSheets()[0];
+    sh.appendRow(CHAT_IMG_HEAD);
+    books.push(ss.getId());
+    writeJsonProp_(CHAT_IMG_PROP, books);
+    return { no: books.length - 1, sh: sh };
+  } finally { lock.releaseLock(); }
+}
+// 이미지 한 개 저장 → { id }. 채팅 글은 saveContentMemo 가 이 ID로 이어 붙임
+function saveChatImage(data) {
+  var me = requireCompany_();
+  data = String(data || '');
+  if (data.length > CHAT_IMG_MAX) throw new Error('이미지가 너무 큽니다.');
+  var m = data.match(/^data:(image\/(?:jpeg|webp|png|gif));base64,([A-Za-z0-9+\/]+=*)$/);
+  if (!m) throw new Error('보낼 수 없는 이미지 형식입니다.');
+  var book = chatImgBook_(), id = 'i' + book.no + '_' + Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+  var row = [id, me, new Date().toISOString(), m[1]];
+  for (var i = 0; i < m[2].length; i += CHAT_IMG_CHUNK) row.push('d' + m[2].slice(i, i + CHAT_IMG_CHUNK));   // 앞의 d: 시트가 수식·숫자로 바꾸지 못하게
+  book.sh.appendRow(row);
+  bigCachePut_('CIMG_' + id, data, 3600);
+  return { id: id };
+}
+// 이미지 불러오기 → { imgs: { ID: 'data:...' }, gone: [지워진 ID] }
+function getChatImages(ids) {
+  requireCompany_();
+  var out = { imgs: {}, gone: [] }, byBook = {}, books = readJsonProp_(CHAT_IMG_PROP) || [];
+  (Array.isArray(ids) ? ids : []).slice(0, 8).forEach(function (id) {
+    id = String(id);
+    var m = id.match(CHAT_IMG_ID);
+    if (!m || !books[Number(m[1])]) { out.gone.push(id); return; }
+    var c = bigCacheGet_('CIMG_' + id);
+    if (c) out.imgs[id] = c; else (byBook[m[1]] = byBook[m[1]] || []).push(id);
+  });
+  Object.keys(byBook).forEach(function (no) {
+    var sh = chatImgTab_(books[Number(no)]);
+    byBook[no].forEach(function (id) {
+      for (var t = 0; t < 2; t++) {   // 읽는 사이에 다른 이미지가 지워져 줄이 밀리면 한 번 더 찾음
+        var at = chatImgIds_(sh).indexOf(id);
+        if (at < 0) break;
+        var r = sh.getRange(at + 2, 1, 1, sh.getLastColumn()).getDisplayValues()[0];
+        if (r[0] !== id) continue;
+        out.imgs[id] = 'data:' + r[3] + ';base64,' + r.slice(4).map(function (x) { return x.slice(1); }).join('');
+        bigCachePut_('CIMG_' + id, out.imgs[id], 3600);
+        return;
+      }
+      out.gone.push(id);
+    });
+  });
+  return out;
+}
+function chatImgIds_(sh) {
+  var n = sh.getLastRow() - 1;
+  return n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
+}
+// 글을 지우면 그 글의 이미지도 지움 (withNoteLock_ 안에서만 부름: 줄 번호가 서로 어긋나지 않게)
+function dropChatImages_(ids) {
+  var books = readJsonProp_(CHAT_IMG_PROP) || [];
+  ids.forEach(function (id) {
+    bigCacheDrop_('CIMG_' + id);
+    var m = id.match(CHAT_IMG_ID), book = m && books[Number(m[1])];
+    if (!book) return;
+    try {
+      var sh = chatImgTab_(book), at = chatImgIds_(sh).indexOf(id);
+      if (at >= 0) sh.deleteRow(at + 2);
+    } catch (e) { log_('경고', '채팅', '지운 글의 이미지를 지우지 못했습니다 (' + id + '): ' + errMsg_(e)); }
+  });
+}
+
+// 메모 쓰기·고치기: m = { id(고칠 때), scope, text, imgs(새 글에 붙일 이미지 [{ id, w, h }]) }. 이미지가 있으면 글은 비어도 됨
 function saveContentMemo(m) {
   var me = requireCompany_();
   m = m || {};
   var text = String(m.text == null ? '' : m.text).replace(/\r\n?/g, '\n').trim();
-  if (!text) throw new Error('메시지를 적어 주세요.');
+  var imgs = m.id ? [] : chatImgs_((Array.isArray(m.imgs) ? m.imgs : []).slice(0, CHAT_IMG_PER_MSG).map(function (x) { return [x && x.id, Math.round(x && x.w) || 0, Math.round(x && x.h) || 0].join(':'); }).join(' '));
+  if (!text && !m.id && !imgs.length) throw new Error('메시지를 적어 주세요.');
   if (text.length > NOTE_TEXT_MAX) throw new Error('메시지는 ' + NOTE_TEXT_MAX + '자까지입니다.');
   var scope = String(m.scope || 'all').replace(/[\t\r\n]+/g, ' ').slice(0, 150);
   if (scope !== 'all' && !/^p:\S/.test(scope)) throw new Error('메모 구분이 잘못되었습니다.');
@@ -3113,14 +3212,20 @@ function saveContentMemo(m) {
       var ids = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
       var at = ids.indexOf(id);
       if (at < 0) throw new Error('그 메시지는 이미 지워졌습니다. 새로 고침해 주세요.');
+      if (!text && !chatImgs_(sh.getRange(at + 2, 8).getValue()).length) throw new Error('메시지를 적어 주세요.');
       sh.getRange(at + 2, 3).setNumberFormat('@').setValue(text);
       sh.getRange(at + 2, 6, 1, 2).setNumberFormat('@').setValues([[me, now]]);
       return function (d) { var m0 = d.memos.filter(function (x) { return x.id === id; })[0]; if (m0) { m0.text = text; m0.editBy = me; m0.editAt = now; } };
     } else {
       if (n >= NOTE_MAX) throw new Error('채팅 메시지가 ' + NOTE_MAX + '개를 넘었습니다. 안 쓰는 메시지를 지워 주세요.');
       var row = n + 2, nid = Utilities.getUuid().slice(0, 12);
-      sh.getRange(row, 1, 1, NOTE_HEAD.length).setNumberFormat('@').setValues([[nid, scope, text, me, now, '', '']]);
-      return function (d) { d.memos.unshift({ id: nid, scope: scope, text: text, by: me, at: now, editBy: '', editAt: '' }); };
+      sh.getRange(row, 1, 1, NOTE_HEAD.length).setNumberFormat('@').setValues([[nid, scope, text, me, now, '', '', imgs.map(function (x) { return x.id + ':' + x.w + ':' + x.h; }).join(' ')]]);
+      if (imgs.length && !sh.getRange(1, 8).getValue()) sh.getRange(1, 8).setValue(NOTE_HEAD[7]);   // 예전 탭에는 이미지 칸이 없음
+      return function (d) {
+        var m1 = { id: nid, scope: scope, text: text, by: me, at: now, editBy: '', editAt: '' };
+        if (imgs.length) m1.imgs = imgs;
+        d.memos.unshift(m1);
+      };
     }
   });
 }
@@ -3324,10 +3429,12 @@ function deleteContentMemo(id) {
   id = String(id || '');
   if (!id) throw new Error('지울 메시지를 찾지 못했습니다.');
   return withNoteLock_(function () {
-    var sh = ss_().getSheetByName(NOTE_SHEET);
-    var n = sh ? sh.getLastRow() - 1 : 0;
-    var ids = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
-    for (var i = ids.length - 1; i >= 0; i--) if (ids[i] === id) sh.deleteRow(i + 2);
+    var sh = ss_().getSheetByName(NOTE_SHEET), rows = tabRows_(NOTE_SHEET, NOTE_HEAD.length), gone = [], left = {};
+    for (var i = rows.length - 1; i >= 0; i--) {
+      var pics = chatImgs_(rows[i][7]);
+      if (rows[i][0] === id) { sh.deleteRow(i + 2); gone = gone.concat(pics); } else pics.forEach(function (x) { left[x.id] = true; });
+    }
+    dropChatImages_(gone.map(function (x) { return x.id; }).filter(function (x) { return !left[x]; }));
     var cur = readJsonProp_(CHAT_NOTICE_PROP);
     if (cur && cur.id === id) PropertiesService.getScriptProperties().deleteProperty(CHAT_NOTICE_PROP);
     return function (d) { d.memos = d.memos.filter(function (m) { return m.id !== id; }); };

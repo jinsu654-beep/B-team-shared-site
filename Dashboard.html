@@ -564,6 +564,42 @@
   .cmsg.editing .bubble { outline: 2px solid var(--blue); outline-offset: 2px; }
   .bubble .ptag { display: block; width: fit-content; margin-bottom: 4px; padding: 0 6px; border-radius: 6px; background: rgba(0,0,0,.07); font-size: 12px; font-weight: 600; }
   .cmsg.mine .bubble .ptag { background: rgba(255,255,255,.22); }
+  /* 링크 · 이미지 */
+  .bubble a { color: var(--blue-strong); text-decoration: underline; text-underline-offset: 2px; }
+  .cmsg.mine .bubble a { color: #fff; }
+  .bubble a:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; border-radius: 3px; }
+  .bubble.pic { padding: 4px; }
+  .bubble.pic .btext { display: block; padding: 5px 8px 4px; }
+  .bubble.pic .ptag { margin: 2px 0 4px 4px; }
+  .cimgs { display: grid; gap: 4px; max-width: 100%; }
+  .cimgs.many { grid-template-columns: 1fr 1fr; width: 232px; }
+  .cimg { display: flex; align-items: center; justify-content: center; width: 100%; padding: 0; border: 0; border-radius: 14px; background: rgba(0,0,0,.08); color: inherit; font: inherit; font-size: 12px; overflow: hidden; cursor: zoom-in; }
+  .cimgs.many .cimg { aspect-ratio: 1; }
+  .cimg img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .cimg.off { cursor: default; } .cimg.again { cursor: pointer; }
+  .cimg:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; border-radius: 14px; }
+  .nt-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 12px 10px 40px; font-size: 13px; }
+  .nt-more a { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--blue-strong); text-decoration: underline; text-underline-offset: 2px; }
+  .nt-more .cimg { width: 56px; height: 56px; border-radius: 10px; }
+  .chat-att { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 14px 2px; border-top: 1px solid var(--line); }
+  .chat-att[hidden] { display: none; }
+  .chat-att:not([hidden]) + .chat-form { border-top: 0; }
+  .chat-att .one { position: relative; width: 60px; height: 60px; }
+  .chat-att .one img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; box-shadow: 0 0 0 1px rgba(0,0,0,.1); background: var(--surface-2); }
+  .chat-att .one button { position: absolute; top: -8px; right: -8px; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #48484a; color: #fff; cursor: pointer; }
+  .chat-att .one button::after { content: ''; position: absolute; inset: -10px; }
+  .chat-att .one button svg { width: 12px; height: 12px; stroke-width: 3; }
+  .chat-att .meta { align-self: center; }
+  .chat-pic { flex: none; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+  .chat-pic:hover { background: var(--line); } .chat-pic[hidden] { display: none; }
+  .chat-pic svg { width: 20px; height: 20px; stroke-width: 2; }
+  .chat.drop::after { content: '여기에 놓으면 이미지가 붙습니다'; position: absolute; z-index: 2; inset: 8px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--blue); border-radius: 16px; background: rgba(255,255,255,.94); color: var(--blue-strong); font-weight: 700; pointer-events: none; }
+  .cview { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 24px; border: 0; background: none; }
+  .cview[open] { display: flex; align-items: center; justify-content: center; }
+  .cview::backdrop { background: rgba(0,0,0,.82); }
+  .cview img { max-width: 100%; max-height: 100%; border-radius: 8px; background: #fff; }
+  .cview button { position: fixed; top: 16px; right: 16px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #fff; color: #1d1d1f; cursor: pointer; }
+  .cview button svg { width: 20px; height: 20px; }
   .cmsg .foot { margin: 2px 8px 0; font-size: 12px; color: var(--muted); }
   .cmsg .acts { flex: none; display: inline-flex; gap: 2px; opacity: 0; transition: opacity .15s; }
   .cmsg:hover .acts, .cmsg:focus-within .acts, .cmsg.sel .acts { opacity: 1; }
@@ -770,7 +806,7 @@
   }
   @media (pointer: coarse) {
     .primary, .ghost, .ghost.sm, .primary.sm, .seg label, .dtab, .update-btn, .admin-btn, .back, .more, .field input, .field select, .alert .act button { min-height: 44px; }
-    .ghost.icon, .mnav-btn, .barrow, .days span, .grip, .vnote .ghost.icon, .pen, .chat-x, .chat-send { min-width: 44px; min-height: 44px; }
+    .ghost.icon, .mnav-btn, .barrow, .days span, .grip, .vnote .ghost.icon, .pen, .chat-x, .chat-send, .chat-pic { min-width: 44px; min-height: 44px; }
     .cmsg .acts button { width: 44px; height: 44px; }
     .cmenu button:not(.primary), .cmenu .minput button.primary, .cmenu .minput input { min-height: 44px; }
     .mark-btn { width: 34px; height: 34px; }
@@ -3390,9 +3426,121 @@ function setMark(kind, url, info, on, cat) {
 const CHAT_IMG = 'data:image/webp;base64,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';
 const SEND_ICON = ['M12 19V5', 'M5 12l7-7 7 7'];
 const X_ICON = ['M18 6 6 18', 'M6 6l12 12'];
-const chat = { open: false, sel: '', edit: null, draft: '', tick: 0, el: null, shown: false, stick: true, ops: [], seq: 0, base: null, baseNotice: null, noticeOpen: false };
+const chat = { open: false, sel: '', edit: null, draft: '', tick: 0, el: null, shown: false, stick: true, ops: [], seq: 0, base: null, baseNotice: null, noticeOpen: false, att: [], attBusy: 0 };
 const PIN_ICON = ['M3 11v2a1 1 0 0 0 1 1h3l8 5V5L7 10H4a1 1 0 0 0-1 1Z', 'M18.5 9a4 4 0 0 1 0 6'];
 const DOTS_ICON = ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'];
+const PIC_ICON = ['M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M3 16l5-5 4 4 3-3 6 6', 'M15.5 8.5h.01'];
+// ── 채팅 링크: http(s):// 나 www. 로 시작하는 주소를 누를 수 있게. 바로 붙은 한글(조사)과 문장 끝 부호는 주소에서 뺌
+const URL_RE = /(?:https?:\/\/|www\.)[^\s<>"'`ㄱ-ㅎㅏ-ㅣ가-힣]+/gi;
+function linkParts(text) {
+  const out = [];
+  let last = 0;
+  for (const m of String(text || '').matchAll(URL_RE)) {
+    let s = m[0].replace(/[.,!?;:…·~」』】》”’]+$/, '');
+    while (/[)\]}]$/.test(s) && s.split(s.at(-1)).length > s.split({ ')': '(', ']': '[', '}': '{' }[s.at(-1)]).length) s = s.slice(0, -1).replace(/[.,!?;:]+$/, '');
+    let u = null;
+    try { u = new URL(/^www\./i.test(s) ? 'https://' + s : s); } catch (e) { /* 주소가 아님 */ }
+    if (!u || (!u.hostname.includes('.') && u.hostname !== 'localhost')) continue;
+    if (m.index > last) out.push(text.slice(last, m.index));
+    out.push({ href: u.href, text: s });
+    last = m.index + s.length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+const linkEl = (x) => el('a', { href: x.href, target: '_blank', rel: 'noopener noreferrer', text: x.text });
+const linked = (text) => linkParts(text).map((x) => (typeof x === 'string' ? document.createTextNode(x) : linkEl(x)));
+const memoText = (m) => m.text || (m.imgs && m.imgs.length ? '이미지' + (m.imgs.length > 1 ? ' ' + m.imgs.length + '장' : '') : '');
+// ── 채팅 이미지: 보내기 전에 화면에서 작게 줄여(글자로 29만 자 안) 서버에 한 개씩 저장하고, 글에는 ID 와 크기만 붙음.
+// 볼 때는 화면에 들어온 것만 네 개씩 불러옴
+const CIMG_MAX = 290000, CIMG_PER_MSG = 4;
+const cimg = { src: new Map(), bad: new Map(), want: new Set(), els: new Map(), busy: false, obs: null };
+async function shrinkImage(file) {
+  if (file.size > 40e6) throw new Error('40MB보다 큰 파일은 보낼 수 없습니다');
+  const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('파일을 읽지 못했습니다')); r.readAsDataURL(file); });
+  const im = new Image();
+  await new Promise((ok, no) => { im.onload = ok; im.onerror = () => no(new Error('이미지로 열 수 없는 파일입니다')); im.src = url; });
+  const w = im.naturalWidth, h = im.naturalHeight;
+  if (!w || !h) throw new Error('이미지로 열 수 없는 파일입니다');
+  if (file.type === 'image/gif' && url.length <= CIMG_MAX) return { src: url, w, h };   // 작은 움직이는 그림은 그대로
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  for (const [area, q] of [[2e6, .85], [2e6, .7], [1.3e6, .7], [1.3e6, .55], [8e5, .55], [4e5, .5], [2e5, .45]]) {
+    const k = Math.min(1, Math.sqrt(area / (w * h)), 8000 / Math.max(w, h));
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height);
+    let s = c.toDataURL('image/webp', q);
+    if (!s.startsWith('data:image/webp')) s = c.toDataURL('image/jpeg', q);   // 사파리는 webp 로 못 바꿈
+    if (s.length <= CIMG_MAX) return { src: s, w: c.width, h: c.height };
+  }
+  throw new Error('이미지를 충분히 줄이지 못했습니다');
+}
+function paintImg(id) {
+  for (const b of cimg.els.values()) {
+    if (b.dataset.cimg !== id) continue;
+    const src = cimg.src.get(id), bad = cimg.bad.get(id);
+    b.classList.toggle('off', !src && bad !== 'err'); b.classList.toggle('again', !src && bad === 'err');
+    b.setAttribute('aria-label', src ? '이미지 크게 보기' : bad === 'gone' ? '지워진 이미지' : bad ? '이미지를 불러오지 못했습니다. 누르면 다시' : '이미지 불러오는 중');
+    if (src) { const old = b.querySelector('img'); if (!old || old.getAttribute('src') !== src) b.replaceChildren(el('img', { src, alt: '' })); }
+    else b.textContent = bad === 'gone' ? '지워진 이미지' : bad ? '다시 불러오기' : '불러오는 중…';
+  }
+}
+function pullImgs() {
+  if (cimg.busy || !cimg.want.size) return;
+  const ids = [...cimg.want].slice(0, 4);
+  ids.forEach((id) => { cimg.want.delete(id); cimg.bad.delete(id); });
+  cimg.busy = true;
+  call('getChatImages', ids)
+    .then((r) => { for (const id of ids) { if (r.imgs[id]) cimg.src.set(id, r.imgs[id]); else cimg.bad.set(id, 'gone'); } })
+    .catch(() => ids.forEach((id) => cimg.bad.set(id, 'err')))
+    .finally(() => { cimg.busy = false; ids.forEach(paintImg); pullImgs(); });
+}
+const wantImg = (id) => { if (!cimg.src.has(id)) { cimg.want.add(id); pullImgs(); } };
+// 다시 그려도 같은 버튼을 다시 씀 (이미지가 깜빡이지 않게)
+function imgBtn(key, x, one) {
+  let b = cimg.els.get(key);
+  if (!b) {
+    b = el('button', { class: 'cimg', type: 'button', 'data-cimg': x.id, onclick: () => {
+      if (cimg.src.has(x.id)) viewImg(cimg.src.get(x.id)); else if (cimg.bad.get(x.id) === 'err') { wantImg(x.id); paintImg(x.id); } } });
+    if (one && x.w && x.h) { const k = Math.min(1, 232 / x.w, 300 / x.h), w = Math.max(72, Math.round(x.w * k)); b.style.width = w + 'px'; b.style.aspectRatio = w + ' / ' + Math.max(48, Math.round(x.h * k)); }
+    cimg.els.set(key, b); paintImg(x.id);
+    if (!cimg.src.has(x.id)) {
+      if (window.IntersectionObserver) {
+        if (!cimg.obs) cimg.obs = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { cimg.obs.unobserve(e.target); wantImg(e.target.dataset.cimg); } }), { root: chat.el, rootMargin: '300px 0px' });
+        cimg.obs.observe(b);
+      } else wantImg(x.id);
+    }
+  }
+  return b;
+}
+function viewImg(src) {
+  const d = el('dialog', { class: 'cview', 'aria-label': '이미지 크게 보기' }, el('img', { src, alt: '' }), el('button', { type: 'button', 'aria-label': '닫기', onclick: () => d.close() }, svgIcon(X_ICON)));
+  d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d); d.showModal();
+}
+// 보낼 이미지 붙이기 (버튼 · 붙여 넣기 · 끌어다 놓기). 보내기 전까지는 입력칸 위에 작게 보임
+async function attachImages(files) {
+  const pics = [...files].filter((f) => /^image\//.test(f.type) || (!f.type && /\.(jpe?g|png|webp|gif|heic|bmp)$/i.test(f.name || '')));
+  if (chat.edit) { chatErr('수정 중에는 이미지를 붙일 수 없습니다.'); return; }
+  if (!pics.length) { chatErr('이미지 파일만 보낼 수 있습니다.'); return; }
+  chat.msg.className = 'msg'; chat.msg.textContent = '';
+  const room = CIMG_PER_MSG - chat.att.length - chat.attBusy, errs = pics.length > room ? ['이미지는 한 번에 ' + CIMG_PER_MSG + '장까지 보낼 수 있습니다'] : [];
+  const take = pics.slice(0, Math.max(0, room));
+  chat.attBusy += take.length; drawAtt();
+  for (const f of take) {
+    try { chat.att.push(Object.assign(await shrinkImage(f), { key: 'att-' + (++chat.seq) })); } catch (x) { errs.push(errText(x)); }
+    chat.attBusy--; drawAtt();
+  }
+  if (errs.length) chatErr([...new Set(errs)].join(' · '));
+}
+function drawAtt() {
+  const on = !chat.edit && Boolean(chat.att.length || chat.attBusy);
+  chat.attBox.hidden = !on; chat.pic.hidden = Boolean(chat.edit);
+  chat.attBox.replaceChildren(...(on ? chat.att.map((a, i) => el('div', { class: 'one' }, el('img', { src: a.src, alt: '보낼 이미지 ' + (i + 1) }),
+    el('button', { type: 'button', 'aria-label': '보낼 이미지 ' + (i + 1) + ' 빼기', onclick: () => { chat.att = chat.att.filter((x) => x !== a); drawAtt(); chat.ta.focus(); } }, svgIcon(X_ICON)))) : []));
+  if (on && chat.attBusy) chat.attBox.append(el('span', { class: 'meta', role: 'status', text: '이미지 준비 중…' }));
+  chat.grow();
+}
 const chatHere = () => Boolean(state.data) && state.view !== 'admin';
 // 보내기·고치기·지우기는 바로 화면에 보이고(보내는 중 표시) 서버에는 차례대로 보냄. 실패하면 되돌리고 알림.
 // chat.base = 서버가 마지막으로 준 메모 목록, chat.ops = 아직 서버에 다 안 간 일 → 화면 목록 = base + ops
@@ -3436,13 +3584,20 @@ function chatRun() {
     .catch((x) => { chat.ops.shift(); chatRebuild(); op.fail(x); })
     .finally(() => { drawChat(); markChatSeen(); syncChatBtn(); chatRun(); });
 }
-function chatAdd(text) {
+function chatAdd(text, att = []) {
+  const imgs = att.map((a) => { cimg.src.set(a.sid || a.key, a.src); return { id: a.sid || a.key, w: a.w, h: a.h }; });
   const temp = { id: 'tmp-' + (++chat.seq), scope: 'all', text, by: state.cnotes.me || '', at: new Date().toISOString(), editBy: '', editAt: '', pending: true };
+  if (imgs.length) temp.imgs = imgs;
   chatQueue({ bottom: true, apply: (ms) => ms.unshift(Object.assign({}, temp)),
-    run: () => call('saveContentMemo', { scope: 'all', text }),
+    run: async () => {
+      // 이미지를 먼저 저장하고 글에 ID 를 붙임. 다시 보낼 때 이미 올라간 이미지는 또 올리지 않음
+      for (const a of att) if (!a.sid) { const r = await call('saveChatImage', a.src); a.sid = r.id; cimg.src.set(r.id, a.src); }
+      return call('saveContentMemo', { scope: 'all', text, imgs: att.map((a) => ({ id: a.sid, w: a.w, h: a.h })) });
+    },
     fail: (x) => {
-      if (!chat.ta.value.trim()) { chat.ta.value = text; chat.grow(); }
-      chatErr('보내지 못했습니다: ' + errText(x) + (chat.ta.value === text ? ' · 쓴 글은 입력칸에 되돌려 두었습니다' : ''));
+      const back = !chat.edit && !chat.ta.value.trim() && !chat.att.length && !chat.attBusy;
+      if (back) { chat.ta.value = text; chat.att = att; drawAtt(); }
+      chatErr('보내지 못했습니다: ' + errText(x) + (back ? ' · 쓴 내용은 입력칸에 되돌려 두었습니다' : ''));
     } });
 }
 function chatEditSave(id, scope, text) {
@@ -3541,9 +3696,12 @@ function drawNotice() {
   const focused = box.contains(document.activeElement) ? document.activeElement.dataset.k : '';
   const open = chat.noticeOpen;
   box.classList.toggle('open', open);
+  // 펼치면 공지 안의 이미지와 링크를 누를 수 있게 아래에 따로 보여 줌
+  const more = open ? (m.imgs || []).map((x) => imgBtn('nt|' + x.id, x)).concat(linkParts(m.text).filter((x) => x.href).map(linkEl)) : [];
   box.replaceChildren(...[
-    el('button', { class: 'nt-main', type: 'button', 'data-k': 'main', 'aria-expanded': String(open), 'aria-label': '공지: ' + m.text + (open ? ' · 접기' : ' · 펼치기'),
-      onclick: () => { chat.noticeOpen = !open; drawNotice(); } }, svgIcon(PIN_ICON), el('span', { class: 'nt-text', text: m.text }), svgChevron()),
+    el('button', { class: 'nt-main', type: 'button', 'data-k': 'main', 'aria-expanded': String(open), 'aria-label': '공지: ' + memoText(m) + (open ? ' · 접기' : ' · 펼치기'),
+      onclick: () => { chat.noticeOpen = !open; drawNotice(); } }, svgIcon(PIN_ICON), el('span', { class: 'nt-text', text: memoText(m) }), svgChevron()),
+    open && more.length ? el('div', { class: 'nt-more' }, more) : null,
     open ? el('div', { class: 'nt-foot' }, el('span', { class: 'meta', text: byName(nt.by) + ' · ' + when(nt.at) + ' 공지' }),
       el('button', { class: 'ghost sm danger', type: 'button', 'data-k': 'del', text: '공지 삭제', onclick: () => { chatNotice(m.id, false); chat.ta.focus(); } })) : null,
   ].filter(Boolean));
@@ -3591,7 +3749,11 @@ function chatPanel() {
   const msg = el('div', { class: 'msg', 'aria-live': 'polite' });
   const editBar = el('div', { class: 'chat-edit', hidden: true }, el('span', { text: '메시지 수정 중 · Enter 저장' }),
     el('button', { class: 'linkish', type: 'button', text: '취소', onclick: () => endChatEdit(true) }));
-  const form = el('form', { class: 'chat-form' }, ta, send);
+  const file = el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
+  file.addEventListener('change', () => { const fs = [...file.files]; file.value = ''; if (fs.length) attachImages(fs); ta.focus(); });
+  const pic = el('button', { class: 'chat-pic', type: 'button', 'aria-label': '이미지 보내기', title: '이미지 보내기 (붙여 넣기·끌어다 놓기도 됩니다)', onclick: () => file.click() }, svgIcon(PIC_ICON));
+  const attBox = el('div', { class: 'chat-att', hidden: true, 'aria-label': '보낼 이미지' });
+  const form = el('form', { class: 'chat-form' }, pic, file, ta, send);
   const noticeBox = el('section', { class: 'chat-notice', 'aria-label': '공지', hidden: true });
   noticeBox.addEventListener('contextmenu', (e) => {
     const nt = state.cnotes && state.cnotes.notice;
@@ -3603,20 +3765,27 @@ function chatPanel() {
     el('div', { class: 'chat-head' },
       el('div', {}, el('h2', { text: '채팅' }), el('span', { class: 'meta', text: '팀 모두가 함께 봅니다' })),
       el('button', { class: 'chat-x', type: 'button', 'aria-label': '채팅 닫기', onclick: () => setChatOpen(false) }, svgIcon(X_ICON))),
-    noticeBox, list, msg, editBar, form);
-  Object.assign(chat, { el: panel, noticeBox, list, ta, send, msg, editBar });
-  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 120) + 'px'; ta.style.overflowY = ta.scrollHeight > 118 ? 'auto' : 'hidden'; send.disabled = !ta.value.trim(); };
+    noticeBox, list, msg, editBar, attBox, form);
+  Object.assign(chat, { el: panel, noticeBox, list, ta, send, msg, editBar, attBox, pic });
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 120) + 'px'; ta.style.overflowY = ta.scrollHeight > 118 ? 'auto' : 'hidden'; send.disabled = chat.edit ? !ta.value.trim() && !chat.edit.imgs : Boolean(chat.attBusy) || (!ta.value.trim() && !chat.att.length); };
   chat.grow = grow;
   ta.addEventListener('input', grow);
+  // 화면 캡처 붙여 넣기. 엑셀·웹처럼 글도 같이 들어 있으면 글만 붙임
+  ta.addEventListener('paste', (e) => {
+    const d = e.clipboardData, fs = d ? [...d.files].filter((f) => /^image\//.test(f.type)) : [];
+    if (!fs.length || d.getData('text/plain').trim()) return;
+    e.preventDefault(); attachImages(fs);
+  });
   const submit = () => {
     const text = ta.value.trim();
-    if (!text || !state.cnotes) return;
+    grow();
+    if (send.disabled || !state.cnotes) return;
     msg.className = 'msg'; msg.textContent = '';
     const ed = chat.edit;
     chat.sel = '';
     if (ed) { chat.edit = null; editBar.hidden = true; ta.value = chat.draft; chat.draft = ''; chatEditSave(ed.id, ed.scope, text); }
-    else { ta.value = ''; chatAdd(text); }
-    grow(); ta.focus();
+    else { const att = chat.att; chat.att = []; ta.value = ''; chatAdd(text, att); }
+    drawAtt(); ta.focus();
   };
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
   ta.addEventListener('keydown', (e) => {
@@ -3628,6 +3797,10 @@ function chatPanel() {
     e.preventDefault();
     if (chat.edit) endChatEdit(true); else setChatOpen(false);
   });
+  const hasFiles = (e) => Boolean(e.dataTransfer && [...e.dataTransfer.types].includes('Files'));
+  panel.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; panel.classList.add('drop'); } });
+  panel.addEventListener('dragleave', (e) => { if (!panel.contains(e.relatedTarget)) panel.classList.remove('drop'); });
+  panel.addEventListener('drop', (e) => { panel.classList.remove('drop'); if (hasFiles(e)) { e.preventDefault(); attachImages(e.dataTransfer.files); } });
   document.body.append(panel);
   window.addEventListener('resize', placeChat);
   let raf = 0;
@@ -3677,14 +3850,14 @@ function syncChat() {
 }
 function startChatEdit(m) {
   if (!chat.edit) chat.draft = chat.ta.value;
-  chat.edit = { id: m.id, scope: m.scope }; chat.sel = m.id;
+  chat.edit = { id: m.id, scope: m.scope, imgs: Boolean(m.imgs && m.imgs.length) }; chat.sel = m.id;
   chat.ta.value = m.text; chat.editBar.hidden = false; chat.msg.textContent = '';
-  chat.grow(); drawChat();
+  drawAtt(); drawChat();
   chat.ta.focus(); chat.ta.setSelectionRange(m.text.length, m.text.length);
 }
 function endChatEdit(focus) {
   chat.edit = null; chat.editBar.hidden = true;
-  chat.ta.value = chat.draft; chat.draft = ''; chat.grow(); drawChat();
+  chat.ta.value = chat.draft; chat.draft = ''; drawAtt(); drawChat();
   if (focus) chat.ta.focus();
 }
 // toBottom: 맨 아래(최신 글)로. 아니면 읽던 자리 유지 (맨 아래 근처였으면 새 글을 따라 내려감)
@@ -3722,7 +3895,9 @@ function drawChat(toBottom) {
     const more = m.pending ? null : el('button', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': '이 메시지 수정 · 삭제 · 공지', title: '수정 · 삭제 · 공지' }, svgIcon(DOTS_ICON));
     if (more) more.addEventListener('click', () => { const r = more.getBoundingClientRect(); memoMenu(m.id, r.left, r.bottom + 4, more); });
     const acts = el('span', { class: 'acts' }, more);
-    const bubble = el('div', { class: 'bubble' }, tag ? el('span', { class: 'ptag', text: tag }) : null, document.createTextNode(m.text));
+    const imgs = m.imgs || [], tagEl = tag ? el('span', { class: 'ptag', text: tag }) : null;
+    const bubble = imgs.length ? el('div', { class: 'bubble pic' }, tagEl, el('div', { class: 'cimgs' + (imgs.length > 1 ? ' many' : '') }, imgs.map((x) => imgBtn(m.id + '|' + x.id, x, imgs.length === 1))), m.text ? el('span', { class: 'btext' }, linked(m.text)) : null)
+      : el('div', { class: 'bubble' }, tagEl, linked(m.text));
     const foot = m.pending ? el('div', { class: 'foot late', text: '보내는 중…' })
       : last || m.editAt ? el('div', { class: 'foot', text: [last ? hm(m.at) : '', m.editAt ? (m.editBy && m.editBy !== m.by ? byName(m.editBy) + ' ' : '') + '수정됨' : ''].filter(Boolean).join(' · ') }) : null;
     const li = el('li', { class: 'cmsg' + (m.pending ? ' pending' : '') + (mine ? ' mine' : '') + (first ? ' first' : '') + (last ? ' last' : '') + (chat.sel === m.id ? ' sel' : '') + (chat.edit && chat.edit.id === m.id ? ' editing' : '') },
@@ -3731,14 +3906,14 @@ function drawChat(toBottom) {
       el('div', { class: 'row' }, mine ? [acts, bubble] : [bubble, acts]), foot);
     // 오른쪽 클릭: 수정 · 삭제 · 공지. 글자를 선택해 두었으면 브라우저 메뉴(복사)를 그대로 둠
     li.addEventListener('contextmenu', (e) => {
-      if (m.pending || String(window.getSelection ? getSelection() : '').trim()) return;
+      if (m.pending || e.target.closest('a') || String(window.getSelection ? getSelection() : '').trim()) return;   // 링크는 브라우저 메뉴(주소 복사)
       e.preventDefault();
       const kb = e.clientX === 0 && e.clientY === 0, r = bubble.getBoundingClientRect();
       memoMenu(m.id, kb ? r.left : e.clientX, kb ? r.bottom : e.clientY, more);
     });
     // 터치 화면: 말풍선을 누르면 ⋯ 이 보임 (마우스는 올리기만 해도)
     li.addEventListener('click', (e) => {
-      if (e.target.closest('button') || String(window.getSelection ? getSelection() : '').length) return;
+      if (e.target.closest('button, a') || String(window.getSelection ? getSelection() : '').length) return;
       chat.sel = chat.sel === m.id ? '' : m.id;
       L.querySelectorAll('.cmsg.sel').forEach((x) => { if (x !== li) x.classList.remove('sel'); });
       li.classList.toggle('sel', chat.sel === m.id);
