@@ -57,6 +57,8 @@ export async function callWebApp(payload, { tries = 4 } = {}) {
       } catch {
         throw new Error(`web app: not JSON (HTTP ${res.status})`);
       }
+      // Google sometimes answers the POST with the page for visitors (doGet, also ok: true): nothing tells us it was saved, so send it again
+      if (json.ok && /^담당품목 매출 대시보드 수집 주소/.test(json.message ?? "")) throw new Error("web app: answered without saving");
       if (json.ok) return json;
       last = json.error;
       if (!json.retry) break;
