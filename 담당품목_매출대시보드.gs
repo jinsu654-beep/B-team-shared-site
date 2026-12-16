@@ -2721,6 +2721,7 @@ function thumbAt_(v) { return v instanceof Date ? v.getTime() : Date.parse(v) ||
 // 커버 주소를 쓸 수 있는 남은 시간(ms). 주소에 적힌 만료 시각(x-expires, 초)을 믿고, 없으면 받은 뒤 30시간
 function thumbLeft_(x, now) {
   if (!x || !x.url) return 0;
+  if (x.url.indexOf('data:') === 0) return 365 * 86400 * 1000;   // 수집 PC가 영상에서 딴 장면은 주소가 아니라 그림 자체라 만료 없음
   var exp = Number((x.url.match(/[?&]x-expires=(\d{9,})/) || [])[1]);
   return exp ? exp * 1000 - now : x.at + THUMB_FRESH_MS - now;
 }
@@ -2754,11 +2755,14 @@ function getVideoThumbs(urls, broken) {
   return { thumbs: out, waiting: want.length, gone: gone };
 }
 
+// 틱톡이 커버를 주지 않는 영상: 수집 PC가 영상에서 딴 작은 장면(JPEG, 10KB쯤)을 주소 대신 받음
+function thumbFrame_(u) { return typeof u === 'string' && u.length < 20000 && /^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/.test(u); }
 // 수집 PC가 보낸 커버 주소 저장: thumbs = { id: 주소 }, failed = [id]. 아직 쓸 수 있는 주소가 있으면 실패로 덮지 않음
 function saveThumbs_(thumbs, failed) {
   var sh = ss_().getSheetByName(THUMB_SHEET) || hiddenTab_(THUMB_SHEET, ['영상 ID', '커버 이미지 주소', '받은 시각']);
   var got = {}, n = 0;
   Object.keys(thumbs || {}).forEach(function (id) {
+    if (/^\d{8,}$/.test(id) && thumbFrame_(thumbs[id])) { got[id] = thumbs[id]; return; }
     if (/^\d{8,}$/.test(id) && isImageUrl_(thumbs[id]) && /^https:\/\/[\w.\-]+\.(tiktokcdn|tiktokcdn-us|tiktokcdn-eu|ibyteimg|byteimg)\.com\//.test(thumbs[id])) got[id] = thumbs[id];
   });
   (failed || []).forEach(function (id) { if (/^\d{8,}$/.test(String(id)) && !got[id]) got[String(id)] = ''; });
