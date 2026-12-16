@@ -3,6 +3,10 @@
 <head>
 <base target="_top">
 <meta charset="utf-8">
+<link rel="preconnect" href="https://p16-common-sign.tiktokcdn-us.com">
+<link rel="preconnect" href="https://p19-common-sign.tiktokcdn-us.com">
+<link rel="preconnect" href="https://p16-common-sign.tiktokcdn-eu.com">
+<link rel="preconnect" href="https://p19-common-sign.tiktokcdn-eu.com">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
   :root {
@@ -2840,6 +2844,7 @@ function setContent(d) {
   state.content = d; state.contentErr = null;
   if (state.recent) applyRecent();
   loadRecent();
+  backfillThumbs();
 }
 // 당일·7일용 최근 영상(수천 개)은 화면이 뜬 뒤 따로 받음. 탭마다 t.extra 로 붙임
 function applyRecent() {
@@ -2892,10 +2897,12 @@ function freshenContent(d) {
 // 첫 화면(매출)이 뜬 뒤 콘텐츠 데이터를 미리 받아 둠 → 콘텐츠 탭을 누르면 바로 보임
 function prefetchContent() {
   if (state.content || state.contentBusy) return;
+  loadTopThumbs();
   fetchContent(false).then((d) => { if (!state.content) setContent(d); freshenContent(d); }).catch(() => { /* 탭을 누를 때 다시 */ });
   if (!state.cnotes) loadContentNotes();
 }
 function renderContent(fresh) {
+  loadTopThumbs();
   if (!state.cnotes || fresh) loadContentNotes();
   if (state.content && !fresh) { drawContent(); return; }
   if (!state.content) document.getElementById('view').replaceChildren(el('div', { class: 'loading', text: '콘텐츠 시트를 불러오는 중…' }));
@@ -4074,7 +4081,7 @@ function drawContentBody() {
 
 // 영상 썸네일: 수집 PC가 틱톡 영상 페이지에서 커버를 가져와 시트에 저장해 둠.
 // 없는 것은 서버가 수집 PC에 부탁하고(2분마다 확인, 받는 동안은 15개씩 바로 올림), 화면은 처음엔 10초·그다음 15초마다 최대 10분 다시 물어봄.
-// 한 번 받은 주소는 이 브라우저에도 적어 둠(만료 1시간 전까지) → 다음에 열 때 서버를 기다리지 않고 바로 보임
+// 한 번 받은 주소는 이 브라우저에도 적어 둠(만료 1시간 전까지), 한 번 본 그림은 그림 자체를 저장해 둠(아래 PIC_…) → 다음에 열 때 기다리지 않고 바로 보임
 const THUMB_KEEP = 'bteam.thumbs', thumbGone = new Set();
 const thumbLeft = (src) => { const m = String(src).match(/[?&]x-expires=(\d{9,})/); return m ? m[1] * 1000 - Date.now() : 0; };
 try { for (const [id, src] of Object.entries(JSON.parse(localStorage.getItem(THUMB_KEEP) || '{}'))) if (thumbLeft(src) > 3600000) state.thumbs[id] = src; } catch (e) { /* 서버에서 받음 */ }
@@ -4085,15 +4092,105 @@ function keepThumbs() {
     try { localStorage.setItem(THUMB_KEEP, JSON.stringify(Object.fromEntries(all))); } catch (e) { try { localStorage.removeItem(THUMB_KEEP); } catch (x) { /* 무시 */ } }
   }, 2000);
 }
+// 본 그림 저장(IndexedDB): 틱톡 주소는 하루쯤이면 바뀌어 브라우저 캐시가 소용없고, 새 주소는 한 장에 0.5~3초 걸림 →
+// 그림을 영상 번호로 저장해 두고 페이지가 열리자마자 꺼내 씀. 한 장 20KB쯤, 최근에 저장한 PIC_MAX장만. 저장할 수 없는 브라우저면 예전처럼 주소로만
+const PIC_MAX = 1500, PIC_BIG = 60000, picSaved = new Set(), picQueue = [];
+let picDb = null, picBusy = 0, picReady = false;
+const isPic = (src) => /^blob:/.test(src || '');
+const picStore = (mode) => picDb.transaction('pics', mode).objectStore('pics');
+const picOpen = new Promise((resolve) => {
+  setTimeout(resolve, 1500);   // 저장소가 늦거나 막혀 있으면 기다리지 않음
+  try {
+    const q = indexedDB.open('bteam-thumbs', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('pics', { keyPath: 'id' });
+    q.onerror = q.onblocked = () => resolve();
+    q.onsuccess = () => {
+      picDb = q.result;
+      const all = picStore('readonly').getAll();
+      all.onerror = () => resolve();
+      all.onsuccess = () => {
+        const rows = all.result.sort((a, b) => b.at - a.at);
+        for (const r of rows.slice(0, PIC_MAX)) { state.thumbs[r.id] = URL.createObjectURL(r.blob); picSaved.add(r.id); }
+        if (rows.length > PIC_MAX) try { const st = picStore('readwrite'); for (const r of rows.slice(PIC_MAX)) st.delete(r.id); } catch (e) { /* 다음에 */ }
+        paintThumbs();
+        resolve();
+      };
+    };
+  } catch (e) { resolve(); }
+}).then(() => { picReady = true; });
+// 그림을 받아 저장할 차례에 넣음. 이미 화면에 뜬 그림은 브라우저 캐시에서 꺼내므로 다시 내려받지 않음
+function savePic(id, src) {
+  if (!picDb || !id || !src || isPic(src) || picSaved.has(id)) return;
+  picSaved.add(id);
+  picQueue.push([id, src]);
+  pumpPics();
+}
+function pumpPics() {
+  while (picBusy < 16 && picQueue.length) {
+    const [id, src] = picQueue.shift();
+    picBusy++;
+    fetch(src, { referrerPolicy: 'no-referrer', credentials: 'omit', priority: 'low' })
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+      .then((b) => { if (!/^image\//.test(b.type)) throw new Error(b.type); return b.size > PIC_BIG ? shrinkPic(b) : b; })
+      .then((blob) => new Promise((ok, no) => {
+        const t = picStore('readwrite').put({ id, blob, at: Date.now() });
+        t.onerror = () => no(t.error);
+        t.onsuccess = () => { if (!isPic(state.thumbs[id])) state.thumbs[id] = URL.createObjectURL(blob); ok(); };
+      }))
+      .catch(() => { picSaved.delete(id); })
+      .finally(() => { picBusy--; pumpPics(); });
+  }
+}
+// 사진 게시물 커버는 원본 크기(100KB 넘음)로 옴 → 카드에 쓰는 크기로 줄여 저장
+async function shrinkPic(b) {
+  const bmp = await createImageBitmap(b), k = Math.min(1, 360 / bmp.width), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
+  return new Promise((ok) => c.toBlob((x) => ok(x && x.size < b.size ? x : b), 'image/webp', .8));
+}
+// 새로 받은 주소를 넣고, 자리만 잡고 있던 그림을 채움
+function addThumbs(map) {
+  for (const [id, src] of Object.entries(map || {})) if (!isPic(state.thumbs[id])) state.thumbs[id] = src;
+  keepThumbs(); paintThumbs();
+}
+function paintThumbs() {
+  document.querySelectorAll('img.vthumb[data-vid]:not([src])').forEach((img) => { const s = state.thumbs[img.dataset.vid]; if (s) img.src = s; });
+}
+// 첫 화면에 나올 그림(제품마다 상위 영상)은 콘텐츠 데이터와 동시에 물어 미리 받아 둠 → 데이터가 그려질 때 그림도 같이
+function loadTopThumbs() {
+  if (state.thumbTop) return;
+  state.thumbTop = call('getTopThumbs')
+    .then((res) => picOpen.then(() => { addThumbs(res.thumbs); for (const id of Object.keys(res.thumbs || {})) savePic(id, state.thumbs[id]); }))
+    .catch(() => {})
+    .finally(() => { state.thumbTopDone = true; });
+}
 const videoIdOf = (url) => (String(url || '').match(/\/video\/(\d{8,})/) || [])[1] || '';
+// 첫 화면이 뜬 뒤 나머지 영상의 주소도 뒤에서 받아 둠(한 번에 300개씩) → 제품 상세·검색·기간을 바꿔도 묻지 않고 바로 그림을 부름
+async function backfillThumbs() {
+  if (state.thumbFill) return;
+  state.thumbFill = true;
+  await Promise.all([picOpen, state.thumbTop]);
+  await new Promise((ok) => setTimeout(ok, 3000));
+  const ids = new Map();
+  for (const t of (state.content && state.content.tabs) || []) for (const v of t.videos) { const id = videoIdOf(v.url); if (id && !state.thumbs[id] && !thumbGone.has(id)) ids.set(id, v); }
+  const urls = [...ids.values()].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 1500).map((v) => v.url);
+  try { for (let i = 0; i < urls.length; i += 300) addThumbs((await call('getVideoThumbs', urls.slice(i, i + 300), [], true)).thumbs); } catch (e) { /* 화면에 나올 때 물음 */ }
+}
 function thumbFor(r, big) {
   const id = videoIdOf(r.url);
   const src = id && state.thumbs[id];
-  return el('img', { class: 'vthumb' + (big ? ' big' : ''), 'data-vid': id || null, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', src: src || null,
-    onerror: (e) => { e.target.removeAttribute('src'); thumbBroken(id); } });
+  return el('img', { class: 'vthumb' + (big ? ' big' : ''), 'data-vid': id || null, alt: '', decoding: isPic(src) ? 'sync' : 'async', referrerpolicy: 'no-referrer', src: src || null,
+    onload: (e) => savePic(id, e.target.getAttribute('src')),
+    onerror: (e) => { const was = e.target.getAttribute('src'); e.target.removeAttribute('src'); thumbBroken(id, was); } });
 }
 function loadThumbs(rows, round = 0) {
   state.thumbRows = rows;
+  // 저장해 둔 그림을 꺼내는 중이거나 첫 화면 그림을 이미 묻는 중이면, 그 답을 보고 빠진 것만 물음
+  if (!picReady || (state.thumbTop && !state.thumbTopDone)) {
+    if (!state.thumbHold) state.thumbHold = Promise.all([picOpen, state.thumbTop]).then(() => { state.thumbHold = null; if (state.view === 'content') loadThumbs(state.thumbRows); });
+    return;
+  }
   const urls = [...new Map(rows.map((r) => [videoIdOf(r.url), r.url])).entries()].filter(([id]) => id && !state.thumbs[id] && !thumbGone.has(id)).map(([, u]) => u).slice(0, 300);   // 서버는 한 번에 300개까지
   if (!urls.length) return;
   if (state.thumbBusy) { state.thumbNext = rows; return; }   // 묻는 중에 화면이 바뀌면 끝나자마자 이어서
@@ -4103,9 +4200,8 @@ function loadThumbs(rows, round = 0) {
   for (const id of broken) state.thumbBroken[id] = 'asked';
   call('getVideoThumbs', urls, broken)
     .then((res) => {
-      Object.assign(state.thumbs, res.thumbs || {}); keepThumbs();
+      addThumbs(res.thumbs);
       for (const id of res.gone || []) thumbGone.add(id);   // 틱톡에서 지워진 영상: 더 묻지 않음
-      document.querySelectorAll('img.vthumb[data-vid]').forEach((img) => { const s = state.thumbs[img.dataset.vid]; if (s && !img.getAttribute('src')) img.src = s; });
       const wait = round < 40 ? (round ? 15 : 10) : 0;
       if (res.waiting && wait) state.thumbTimer = setTimeout(() => { if (state.view === 'content') loadThumbs(state.thumbRows || rows, round + 1); }, wait * 1000);
     })
@@ -4117,9 +4213,16 @@ function loadThumbs(rows, round = 0) {
     });
 }
 // 그림 주소가 만료돼 안 열리면: 그 영상만 한 번 다시 받게 함 (영상마다 한 번)
-function thumbBroken(id) {
+function thumbBroken(id, src) {
   if (!id) return;
   delete state.thumbs[id]; keepThumbs();
+  if (isPic(src)) {   // 저장해 둔 그림이 깨졌으면 지우고 서버에서 주소를 다시 받음
+    picSaved.delete(id);
+    try { picStore('readwrite').delete(id); } catch (e) { /* 다음에 */ }
+    clearTimeout(state.thumbBrokenTimer);
+    state.thumbBrokenTimer = setTimeout(() => { if (state.view === 'content' && state.thumbRows) loadThumbs(state.thumbRows); }, 300);
+    return;
+  }
   state.thumbBroken = state.thumbBroken || {};
   if (state.thumbBroken[id]) return;
   state.thumbBroken[id] = 'ask';

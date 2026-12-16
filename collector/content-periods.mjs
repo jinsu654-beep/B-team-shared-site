@@ -35,7 +35,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { ROOT, REGIONS, PROFILE_ROOT, openProfile, profileInUse } from "./regions.mjs";
-import { readPage, PAGE_SIZE, openVideoList, saveCovers } from "./video-list.mjs";
+import { readPage, PAGE_SIZE, openVideoList, saveCovers, readCovers } from "./video-list.mjs";
 
 const require = createRequire(path.join(ROOT, "package.json"));
 const { chromium } = require("playwright-core");
@@ -388,6 +388,12 @@ try {
         log(`✔ [${job.name}] '${r.tab}' 영상 ${r.videos}행${r.kept ? ` (+ 90일 전 ${r.kept}행 유지)` : ""} · 기간 ${r.periods}행${r.recent == null ? "" : ` · 최근 영상 ${r.recent}행`}${r.recentError ? ` · 최근 영상 저장 실패: ${r.recentError}` : ""}`);
         if (r.recentError) failed++;
         sent.add(job.product);
+        // today's cover addresses go along, so nobody waits for thumbs.mjs when opening the site (an address works for about a day)
+        if (!SAVED) try {
+          const have = readCovers(), ids = raw.map((x) => x[5].split("/").pop()).filter((id) => have[id]);
+          for (let i = 0; i < ids.length; i += 400) await common.callWebApp({ action: "thumbs", thumbs: Object.fromEntries(ids.slice(i, i + 400).map((id) => [id, have[id]])), failed: [] }, { tries: 2 });
+          log(`[${job.name}] 썸네일 주소 ${ids.length}개 보냄`);
+        } catch (err) { log(`[${job.name}] 썸네일 주소를 보내지 못함 (사이트가 물으면 다시 보냄): ${err.message}`); }
       } catch (err) { log(`✘ [${job.name}] ${err.message}`); failed++; }
       continue;
     }

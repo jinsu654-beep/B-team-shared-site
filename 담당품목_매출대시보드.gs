@@ -2731,7 +2731,8 @@ function thumbNeeds_(x, now) { return x && !x.url ? now - x.at >= THUMB_FAIL_MS 
 
 // broken = 사이트에서 그림이 안 열린 영상 ID → 그 주소는 새 주소를 받을 때까지 아무에게도 주지 않음
 var THUMB_BAD_KEY = 'THUMB_BAD';
-function getVideoThumbs(urls, broken) {
+// quiet = 지금 보는 화면이 아니라 미리 주소만 받아 두는 것 → 없는 커버를 수집 PC에 부탁하지 않음
+function getVideoThumbs(urls, broken, quiet) {
   requireCompany_();
   var now = Date.now(), store = thumbStore_(), out = {}, want = [], soon = [], gone = [], bad = {};
   var cache = CacheService.getScriptCache();
@@ -2751,8 +2752,36 @@ function getVideoThumbs(urls, broken) {
     else gone.push(id);
   });
   // 목록에 못 넣어도 이미 있는 커버는 보여 줌
-  try { thumbQueue_(THUMB_WANT_PROP, want, true); thumbQueue_(THUMB_BG_PROP, soon, false); } catch (e) { log_('경고', '콘텐츠', '썸네일 받을 목록을 저장하지 못했습니다: ' + errMsg_(e)); }
+  if (!quiet) try { thumbQueue_(THUMB_WANT_PROP, want, true); thumbQueue_(THUMB_BG_PROP, soon, false); } catch (e) { log_('경고', '콘텐츠', '썸네일 받을 목록을 저장하지 못했습니다: ' + errMsg_(e)); }
   return { thumbs: out, waiting: want.length, gone: gone };
+}
+
+// 콘텐츠 첫 화면에 나올 영상(제품마다 이번 달·30일·전체의 GMV 상위, 이번 달 조회 상위)의 커버. 사이트가 콘텐츠 데이터와 동시에 물음.
+// 영상 목록은 콘텐츠 캐시에서 고르고 15분 적어 둠. 캐시가 없으면 빈 답 → 화면이 그려진 뒤 getVideoThumbs 로 물음
+var THUMB_TOP_KEY = 'THUMB_TOP';
+function getTopThumbs() {
+  requireCompany_();
+  var cache = CacheService.getScriptCache(), urls = null;
+  try { urls = JSON.parse(cache.get(THUMB_TOP_KEY) || 'null'); } catch (e) {}
+  if (!Array.isArray(urls)) {
+    var d = bigCacheGet_(CONTENT_CACHE_KEY);
+    if (!d || !d.tabs) return { thumbs: {} };
+    urls = topThumbUrls_(d.tabs);
+    try { cache.put(THUMB_TOP_KEY, JSON.stringify(urls), 900); } catch (e) {}
+  }
+  return { thumbs: getVideoThumbs(urls).thumbs };
+}
+function topThumbUrls_(tabs) {
+  var last = '', seen = {}, out = [];
+  tabs.forEach(function (t) { (t.videos || []).forEach(function (v) { if (/^20\d\d-/.test(v.date || '') && v.date > last) last = v.date; }); });
+  var d30 = last ? new Date(Date.parse(last + 'T00:00:00Z') - 29 * 86400000).toISOString().slice(0, 10) : '', month = last.slice(0, 7) + '-01';
+  var top = function (list, k, n, from) {
+    return list.filter(function (v) { return !from || (v.date || '') >= from; }).sort(function (a, b) { return (b[k] || 0) - (a[k] || 0); }).slice(0, n);
+  };
+  var sets = tabs.map(function (t) { var l = t.videos || []; return top(l, 'gmv', 8, month).concat(top(l, 'gmv', 6, d30), top(l, 'gmv', 4, ''), top(l, 'views', 4, month)); });
+  // 제품마다 한 줄씩 돌아가며 담아, 300개를 넘어도 모든 제품의 상위 영상이 들어감
+  for (var i = 0; i < 22; i++) sets.forEach(function (s) { var v = s[i]; if (v && !seen[v.url] && out.length < 300) { seen[v.url] = true; out.push(v.url); } });
+  return out;
 }
 
 // 틱톡이 커버를 주지 않는 영상: 수집 PC가 영상에서 딴 작은 장면(JPEG, 10KB쯤)을 주소 대신 받음
