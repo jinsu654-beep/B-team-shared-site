@@ -63,6 +63,12 @@ try {
   }
 } catch {}
 
+/** Waits for p at most ms, then fails with `msg`. (Seller Center sometimes stops answering, and then the page waits for ever) */
+export function within(p, ms, msg) {
+  let t;
+  return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error(msg), { stuck: true })), ms); })]).finally(() => clearTimeout(t));
+}
+
 export const startUrl = (r) => `${r.origin}/insights/transaction-analysis?shop_region=${r.shopRegion}`;
 
 /**

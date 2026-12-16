@@ -34,7 +34,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { ROOT, REGIONS, PROFILE_ROOT, openProfile, profileInUse } from "./regions.mjs";
+import { ROOT, REGIONS, PROFILE_ROOT, openProfile, profileInUse, within } from "./regions.mjs";
 import { readPage, PAGE_SIZE, openVideoList, saveCovers, readCovers } from "./video-list.mjs";
 
 const require = createRequire(path.join(ROOT, "package.json"));
@@ -95,15 +95,25 @@ const monthEnd = (ym) => { const [y, m] = ym.split("-").map(Number); return ymd(
 const prevMonth = (ym) => { const [y, m] = ym.split("-").map(Number); return ymd(Date.UTC(y, m - 2, 1)).slice(0, 7); };
 
 // ---- 1. TikTok: All videos ----
-// all jobs of one region share one browser session
+// all jobs of one region share one browser session. A product that cannot be read is tried once more in a newly opened
+// browser. The products already read are always returned: one country that hangs must not throw away the others
+const REGION_MS = 32 * 60_000;   // stop reading before withLock's 40 minutes end the whole program (normally up to 15 minutes)
 async function collectRegion(key, jobs) {
   const r = REGIONS[key];
   if (profileInUse(r)) throw new Error(`${r.label} Chrome 프로필이 다른 작업에서 열려 있습니다. 잠시 뒤 다시 실행하세요.`);
   if (!fs.existsSync(r.profile)) throw new Error(`${r.label} 로그인 정보가 없습니다. 로그인_${r.label}.cmd 를 먼저 실행하세요.`);
-  const context = await openProfile(r);
+  const until = Date.now() + REGION_MS;
+  let context = null, page, api, tz;
+  const close = async () => { if (context) await within(context.close(), 20_000, "").catch(() => {}); context = null; };
+  const open = async () => {
+    await close();
+    for (let i = 0; i < 20 && profileInUse(r); i++) await new Promise((ok) => setTimeout(ok, 1000));
+    context = await within(openProfile(r), 60_000, "브라우저가 열리지 않음");
+    page = context.pages()[0] ?? (await context.newPage());
+    ({ api, tz } = await within(openVideoList(page, r), 4 * 60_000, "셀러센터 화면이 열리지 않음"));
+  };
   try {
-    const page = context.pages()[0] ?? (await context.newPage());
-    const { api, tz } = await openVideoList(page, r);
+    await open();
     const today = ymd(Date.now() + tz * 1000);
     const first = addDays(today, -(DAYS - 1));
     const start = Date.parse(first + "T00:00:00Z") / 1000 - tz;
@@ -112,12 +122,17 @@ async function collectRegion(key, jobs) {
     let bad = 0;
     for (const job of jobs) {
       log(`[${job.name}] 게시일 ${first} ~ ${today} (GMT${tz / 3600 >= 0 ? "+" : ""}${tz / 3600}) · 제품 ${job.product}`);
-      try {
+      for (let attempt = 1; attempt <= 2; attempt++) try {
+        if (attempt > 1) {
+          if (Date.now() > until) throw Object.assign(new Error(`${r.label} 수집이 ${REGION_MS / 60_000}분을 넘어 멈춤`), { late: true });
+          await open();
+        }
         // one post date at a time: a day's list is short enough to page through reliably (a 90-day list
         // of ~20k videos, many with equal GMV, shifts between pages); a day is re-read until its count matches
         const byId = new Map();
         let hidden = 0;
         for (let d = first; d <= today; d = addDays(d, 1)) {
+          if (Date.now() > until) throw Object.assign(new Error(`${r.label} 수집이 ${REGION_MS / 60_000}분을 넘어 멈춤`), { late: true });
           const pStart = Date.parse(d + "T00:00:00Z") / 1000 - tz;
           // the total counts a few videos the list never returns (deleted/private), so read every page
           // and re-read the day once if anything is missing
@@ -142,20 +157,21 @@ async function collectRegion(key, jobs) {
         for (const v of uniq) v.date = ymd(v.create + tz * 1000);
         out.set(job.name, { today, first, tz, videos: uniq });
         bad = 0;
+        break;
       } catch (err) {
+        if (attempt === 1 && !err.late) { log(`${err.message.startsWith("[") ? "" : `[${job.name}] `}${err.message} → 브라우저를 새로 열어 다시 읽음`); continue; }
         // the products already read are kept; after two failures in a row the rest of this country is left out
         log(`✘ ${err.message.startsWith("[") ? "" : `[${job.name}] `}${err.message}`);
-        failed++;
-        if (++bad >= 2) {
+        if (++bad >= 2 || err.late) {
           const rest = jobs.slice(jobs.indexOf(job) + 1);
-          if (rest.length) { log(`✘ ${r.label}: 연속으로 읽지 못해 나머지 ${rest.length}개 제품은 건너뜀 (${rest.map((x) => x.name).join(", ")})`); failed += rest.length; }
-          break;
+          if (rest.length) { log(`✘ ${r.label}: 연속으로 읽지 못해 나머지 ${rest.length}개 제품은 건너뜀 (${rest.map((x) => x.name).join(", ")})`); }
+          return out;
         }
       }
     }
     return out;
   } finally {
-    await context.close().catch(() => {});
+    await close();
   }
 }
 
@@ -345,18 +361,33 @@ let failed = 0;
 const byRegion = new Map();
 for (const j of JOBS) byRegion.set(j.region, [...(byRegion.get(j.region) || []), j]);
 const collected = new Map();
+// countries not read in full are tried once more after the others (Seller Center is often back by then)
+const again = [];
+async function readRegion(key, jobs) {
+  // --dashboard: the countries' browser profiles are shared with the daily collector, so take its lock
+  // one country at a time (waits up to an hour for a run in progress)
+  const got = DASH ? await common.withLock(() => collectRegion(key, jobs), { waitMs: 60 * 60_000 }) : await collectRegion(key, jobs);
+  if (got?.busy) throw Object.assign(new Error("다른 수집이 1시간 넘게 브라우저를 쓰고 있어 이번에는 건너뜁니다."), { final: true });
+  for (const [name, d] of got) collected.set(name, d);
+}
 for (const [key, jobs] of byRegion) {
   if (SAVED) {
     for (const job of jobs) { try { collected.set(job.name, savedData(job)); } catch (err) { log(`✘ ${err.message}`); failed++; } }
     continue;
   }
-  try {
-    // --dashboard: the countries' browser profiles are shared with the daily collector, so take its lock
-    // one country at a time (waits up to an hour for a run in progress)
-    const got = DASH ? await common.withLock(() => collectRegion(key, jobs), { waitMs: 60 * 60_000 }) : await collectRegion(key, jobs);
-    if (got?.busy) throw new Error("다른 수집이 1시간 넘게 브라우저를 쓰고 있어 이번에는 건너뜁니다.");
-    for (const [name, d] of got) collected.set(name, d);
-  } catch (err) { log(`✘ ${REGIONS[key].label}: ${err.message}`); failed += jobs.length; }
+  let final = false;
+  try { await readRegion(key, jobs); } catch (err) { log(`✘ ${REGIONS[key].label}: ${err.message}`); final = err.final || /로그인/.test(err.message); }
+  if (!final && jobs.some((x) => !collected.has(x.name))) again.push(key);
+}
+for (const key of again) {
+  const jobs = byRegion.get(key).filter((x) => !collected.has(x.name));
+  log(`${REGIONS[key].label}: 읽지 못한 ${jobs.length}개 제품을 한 번 더 읽음 (${jobs.map((x) => x.name).join(", ")})`);
+  try { await readRegion(key, jobs); } catch (err) { log(`✘ ${REGIONS[key].label}: ${err.message}`); }
+}
+if (!SAVED) {
+  const miss = JOBS.filter((x) => !collected.has(x.name));
+  failed += miss.length;
+  if (miss.length) log(`✘ 이번에 읽지 못한 제품 ${miss.length}개: ${miss.map((x) => x.name).join(", ")} (읽은 제품은 그대로 저장)`);
 }
 let context = null;
 const sent = new Set();

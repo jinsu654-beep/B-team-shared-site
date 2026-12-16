@@ -2,9 +2,10 @@
 // Used by content-periods.mjs (the whole list of 90 days) and thumbs.mjs (one post date at a time, only for covers).
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, signedIn } from "./regions.mjs";
+import { ROOT, signedIn, within } from "./regions.mjs";
 
 const API_RE = /\/api\/v1\/oec\/affiliate\/compass\/transaction\/detail_list\/get/;
+const ASK_MS = 45_000;   // one request of the list normally takes 1 to 3 seconds
 export const PAGE_SIZE = 200; // the API accepts up to 500; a page can hold fewer rows than asked (hidden videos)
 
 /** Opens the page and returns { api, tz }: the address of its own list request and the shop's time zone (seconds) */
@@ -25,7 +26,7 @@ export async function openVideoList(page, r) {
 }
 
 /** One page of the list, run inside the page. Metrics over mStart..mEnd, videos posted in pStart..pEnd, highest GMV first */
-const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, page, size, play }) => {
+const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, page, size, play, askMs }) => {
   const body = { params: { detail_list_type: 3, video_list_params_v2: [{
     time_descriptor: { granularity_type: 1, timezone_offset: tz, start_time: mStart, end_time: mEnd, time_option_type: 1 }, // 1 = custom range (3 only accepts 7 days)
     metric_types: [1, 2, 5, 14, 15, 16, 7, 8, 9, 18, 19, 17, 3, 21, 22, 20, 11, 12, 13],
@@ -33,8 +34,11 @@ const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, page, size
     sorter: { sort_type: 1, order_type: 1 },
     filter: { video_post_date: { start_time: pStart, end_time: pEnd, timezone_offset: tz }, product_id: pid } }] },
     module_type: 501, locale: "en" };
-  const res = await fetch(api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "include" });
-  const text = await res.text();
+  let res, text;
+  try {
+    res = await fetch(api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "include", signal: AbortSignal.timeout(askMs) });
+    text = await res.text();
+  } catch (e) { return { bad: e.name === "TimeoutError" ? `${askMs / 1000}초 동안 답이 없음` : e.message }; }
   let j;
   try { j = JSON.parse(text); } catch { return { bad: `HTTP ${res.status}: ${(text.match(/<title>([^<]*)/i) || [])[1] || text.replace(/<[^>]*>/g, " ").trim().slice(0, 80) || "empty answer"}` }; }
   if (j.code !== 0) return { error: j.message || `code ${j.code}` };
@@ -55,10 +59,12 @@ const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, page, size
 /**
  * Reads one page of the list. Seller Center sometimes answers once with a web page instead of data, or the connection drops:
  * the same page is asked again after a pause, and after three pauses it counts as failed. → { total, rows } or { error }
+ * A request without an answer is given up after ASK_MS. When the browser page itself no longer reacts, asking again there is
+ * no use: { error, stuck: true } at once, and the caller opens the browser anew
  */
 export async function readPage(page, args, { pauses = [10_000, 30_000, 90_000], log = () => {} } = {}) {
   for (let i = 0; ; i++) {
-    const seg = await page.evaluate(FETCH_PAGE, args).catch((e) => ({ bad: e.message.split("\n")[0] }));
+    const seg = await within(page.evaluate(FETCH_PAGE, { ...args, askMs: ASK_MS }), ASK_MS + 15_000, "page stuck").catch((e) => (e.stuck ? { error: "셀러센터 화면이 응답하지 않음", stuck: true } : { bad: e.message.split("\n")[0] }));
     if (!seg.bad) return seg;
     if (i >= pauses.length || page.isClosed()) return { error: `셀러센터가 데이터 대신 다른 응답을 보냄 (${seg.bad})` };
     log(`셀러센터 응답 이상 (${seg.bad}) — ${pauses[i] / 1000}초 뒤 다시 시도 (${i + 1}/${pauses.length})`);

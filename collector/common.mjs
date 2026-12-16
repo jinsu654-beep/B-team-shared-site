@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { spawnSync } from "node:child_process";
-import { ROOT, REGIONS, openProfile, openAnalytics, loginMarker, profileInUse, readAccount } from "./regions.mjs";
+import { ROOT, REGIONS, openProfile, openAnalytics, loginMarker, profileInUse, readAccount, within } from "./regions.mjs";
 import { egoRunInShop } from "./ego.mjs";
 
 export const DATA = path.join(ROOT, "data");
@@ -98,15 +98,17 @@ export async function runInShop(key, src, arg, { maxMs, account = false } = {}) 
     throw new Error(`${r.label}(${r.browserName}) 브라우저가 다른 작업(다마고치 동기화 등)에서 아직 열려 있어 건너뜀 — 그 작업이 끝난 뒤 '매출 업데이트'를 다시 눌러 주세요`);
   }
   const context = await openProfile(r);
+  // a page that stops answering must not hold up the other countries (until withLock ends the whole program)
+  const stuck = `${r.label} 셀러센터 화면이 응답하지 않아 이번엔 건너뜀 — 잠시 뒤 다시 업데이트해 주세요`;
   try {
     const page = context.pages()[0] ?? (await context.newPage());
-    if (!(await openAnalytics(page, r))) return { login: false };
-    const value = await page.evaluate(`(${src})(${JSON.stringify(arg)})`);
+    if (!(await within(openAnalytics(page, r), 5 * 60_000, stuck))) return { login: false };
+    const value = await within(page.evaluate(`(${src})(${JSON.stringify(arg)})`), maxMs ?? 30 * 60_000, stuck);
     // 관리자 페이지에 '누가 로그인돼 있는지' 보여 주려고 계정도 읽음 (실패해도 수집에는 영향 없음)
-    if (account && value && typeof value === "object") value.account = await readAccount(context, r, key);
+    if (account && value && typeof value === "object") value.account = await within(readAccount(context, r, key), 60_000, stuck).catch(() => null);
     return { login: true, value };
   } finally {
-    await context.close().catch(() => {});
+    await within(context.close(), 20_000, stuck).catch(() => {});
   }
 }
 
@@ -119,7 +121,7 @@ export async function collectRegion(key, pids, days) {
   if (fs.existsSync(m) && Date.now() - fs.statSync(m).mtimeMs < 5 * 60_000) {
     throw new LoginNeeded(`${r.label}(${r.browserName}) 로그인 창이 수집 PC에 열려 있어 이번엔 건너뜀 — 로그인을 마치면 자동으로 업데이트됩니다`);
   }
-  const res = await runInShop(key, PAYLOAD, { shopRegion: r.shopRegion, sellerId: r.sellerId, tz: r.tz, products: pids, days }, { account: true });
+  const res = await runInShop(key, PAYLOAD, { shopRegion: r.shopRegion, sellerId: r.sellerId, tz: r.tz, products: pids, days }, { account: true, maxMs: 8 * 60_000 });   // normally under a minute per country
   if (!res.login) throw new LoginNeeded(needLogin);
   return res.value;
 }
