@@ -131,6 +131,7 @@ export function saveMore(pid, d) {
 export function readMore(pid) {
   try { const d = JSON.parse(fs.readFileSync(moreFile(pid), "utf8")); return Array.isArray(d.videos) ? d : null; } catch { return null; }
 }
+const seoulStamp = (d) => d.toLocaleString("sv-SE", { timeZone: "Asia/Seoul" }).replace(/\D/g, "");   // 20261216153517
 /** One packed text (gzip, base64) with the newest 90 days and the older videos → { at, n, data } or null */
 export function packMore(pid) {
   const now = readMore(pid), old = readOld(pid), all = new Map();
@@ -138,7 +139,9 @@ export function packMore(pid) {
   for (const v of [...now.videos, ...(old?.videos ?? [])]) if (!all.has(v.id) && moreOk(v)) all.set(v.id, v);
   const rows = [...all.values()].sort((a, b) => b.date.localeCompare(a.date) || b.gmv - a.gmv)
     .map((v) => [`${v.handle}/${v.id}`, v.date, v.views, Number(v.gmv.toFixed(2)), v.sold, v.title || "", ...(v.x || [])]);
-  return { at: now.at, n: rows.length, data: gzipSync(JSON.stringify({ first: now.first, at: now.at, f: MORE, v: rows })).toString("base64") };
+  // the later of the two readings: browsers keep the pack and only take it again when this changes
+  const oldAt = old?.at ? seoulStamp(new Date(old.at)) : "", at = oldAt > now.at ? oldAt : now.at;
+  return { at, n: rows.length, data: gzipSync(JSON.stringify({ first: now.first, at, f: MORE, v: rows })).toString("base64") };
 }
 
 // ---- videos older than the 90 days of the daily update (content-old.mjs): data/content-old/<product>.json ----
@@ -154,7 +157,7 @@ export function readOld(pid) {
 export function packCovers(pid) {
   const have = readCovers(), ids = new Set([...(readMore(pid)?.videos ?? []), ...(readOld(pid)?.videos ?? [])].map((v) => v.id));
   const rows = [...ids].filter((id) => /^https:/.test(have[id] || "") && coverLeft(have[id]) > 3600_000).map((id) => [id, have[id]]);
-  const at = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" }).replace(/\D/g, "");
+  const at = seoulStamp(new Date());
   return rows.length ? { kind: "covers", at, n: rows.length, data: gzipSync(JSON.stringify(rows), { level: 9 }).toString("base64") } : null;
 }
 

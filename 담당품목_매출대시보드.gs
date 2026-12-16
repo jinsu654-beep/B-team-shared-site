@@ -2715,6 +2715,26 @@ function vmoreRow_(sh, pid) {
   var i = sh.getRange(2, 1, last - 1, 1).getDisplayValues().map(function (r) { return r[0]; }).indexOf(pid);
   return i < 0 ? 0 : i + 2;
 }
+// 이미 압축된 글자라 다시 압축하지 않고 나눠 담기만 함. 저장할 때 바로 담아 두어(6시간) 사이트가 시트를 열지 않게 함
+function vmoreCachePut_(pid, at, data) {
+  try {
+    var key = 'VMORE_' + pid, n = Math.ceil(data.length / 90000), s = at + Math.floor(Math.random() * 100000), put = {};
+    for (var i = 0; i < n; i++) put[key + '#' + s + '#' + i] = data.slice(i * 90000, (i + 1) * 90000);
+    put[key] = JSON.stringify({ n: n, s: s, at: at });
+    CacheService.getScriptCache().putAll(put, 21600);
+  } catch (e) { bigCacheDrop_('VMORE_' + pid); }
+}
+function vmoreCacheGet_(pid, have) {
+  try {
+    var key = 'VMORE_' + pid, c = CacheService.getScriptCache(), m = JSON.parse(c.get(key) || 'null'), keys = [];
+    if (!m || !m.at) return null;
+    if (have && have === m.at) return { at: m.at, same: true };
+    for (var i = 0; i < m.n; i++) keys.push(key + '#' + m.s + '#' + i);
+    var got = c.getAll(keys);
+    if (keys.some(function (k) { return !got[k]; })) return null;   // 조각이 하나라도 빠지면 시트에서 다시
+    return { at: m.at, data: keys.map(function (k) { return got[k]; }).join('') };
+  } catch (e) { return null; }
+}
 function saveVideoMore_(b) {
   var pid = String(b.product || ''), at = String(b.at || ''), data = String(b.data || '');
   if (!/^\d{15,22}$/.test(pid) || !/^\d{14}$/.test(at)) throw new Error('videoMore: 제품 PID 또는 수집 시각이 없습니다.');
@@ -2731,23 +2751,25 @@ function saveVideoMore_(b) {
   while (row.length < W) row.push('');   // 지난번이 더 길었으면 남은 칸을 비움
   sh.getRange(r, 1, 1, W).setNumberFormat('@').setValues([row]);
   SpreadsheetApp.flush();
-  bigCacheDrop_('VMORE_' + pid);
+  vmoreCachePut_(pid, at, data);
   return { ok: true, n: Number(b.n) || 0 };
 }
 // 사이트: 제품 하나의 자세한 지표 { at, data } (아직 없으면 null). covers=true 면 썸네일 주소 묶음
-function getVideoMore(pid, covers) {
+// have: 브라우저가 이미 가진 것의 수집 시각. 그대로면 내용 없이 { at, same: true } 만 줌
+function getVideoMore(pid, covers, have) {
   requireCompany_();
   pid = String(pid || '');
   if (!/^\d{15,22}$/.test(pid)) return null;
   if (covers) pid += ':c';
-  var key = 'VMORE_' + pid, hit = bigCacheGet_(key);
+  have = String(have || '');
+  var hit = vmoreCacheGet_(pid, have);
   if (hit) return hit;
   var sh = vmoreTab_(false), r = sh ? vmoreRow_(sh, pid) : 0;
   if (!r) return null;
   var v = sh.getRange(r, 1, 1, sh.getLastColumn()).getValues()[0];
   var out = { at: String(v[1]), data: v.slice(3).map(function (x) { return String(x).slice(1); }).join('') };
-  bigCachePut_(key, out, 1800);
-  return out;
+  if (!vmoreCacheGet_(pid)) vmoreCachePut_(pid, out.at, out.data);   // 읽는 사이에 새로 저장된 것이 있으면 그대로 둠
+  return have && have === out.at ? { at: out.at, same: true } : out;
 }
 
 // ===== 콘텐츠 영상 썸네일 =====

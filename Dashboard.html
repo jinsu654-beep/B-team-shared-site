@@ -2914,7 +2914,8 @@ function keepMemos(d, t0) {
 }
 // 콘텐츠 데이터를 새로 받으면: 이미 받아 둔 최근 영상을 붙이고, 최근 영상도 뒤에서 다시 받음
 function setContent(d) {
-  state.more = {};   // 자세한 지표도 새 수집 것으로 다시 받음
+  for (const x of Object.values(state.more || {})) x.stale = true;
+  moreWarm.clear();   // 자세한 지표는 가진 것을 보여 주면서 새 수집 것이 있는지 다시 물음
   state.content = d; state.contentErr = null;
   if (state.recent) applyRecent();
   loadRecent();
@@ -3036,25 +3037,69 @@ function vidCard(r, rank, key, opt = {}) {
   return vwrap(card, cardMarks(r.url, favInfo(r), prodName(r.tab) + ' · ' + who + ' · ' + day), r, who + ' · ' + day, more);
 }
 // ── 자세한 지표: 셀러센터 All videos 의 나머지 숫자와 콘텐츠 기준에 못 미친 영상(판매 1개 이상 또는 조회 1,000 이상).
-// 제품 하나에 수천 개라 열어 볼 때만 제품별로 받음. state.more[pid] = { by: Map(영상 번호 → 영상), list, none } · 받는 중이면 moreBusy[pid]
+// 제품 하나에 수천 개라 제품 상세를 열 때 제품별로 미리 받음(warmMore). state.more[pid] = { by: Map(영상 번호 → 영상), list, at, stale } · 받는 중이면 moreBusy[pid]
+// 받은 것은 브라우저(IndexedDB)에도 두었다가 다음에는 그것부터 바로 보여 주고, 서버에는 새 수집 것이 있는지만 물음(그대로면 내용을 다시 받지 않음)
+const moreDb = new Promise((resolve) => {
+  setTimeout(() => resolve(null), 1000);   // 저장소가 늦거나 막혀 있으면 서버에서만 받음
+  try {
+    const q = indexedDB.open('bteam-more', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('packs', { keyPath: 'pid' });
+    q.onerror = q.onblocked = () => resolve(null);
+    q.onsuccess = () => resolve(q.result);
+  } catch (e) { resolve(null); }
+});
+const morePack = async (mode, act) => {   // 저장소가 안 되면 조용히 null
+  const db = await moreDb;
+  if (!db) return null;
+  return new Promise((ok) => { try { const q = act(db.transaction('packs', mode).objectStore('packs')); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); } catch (e) { ok(null); } });
+};
 async function unpackMore(data) {
   const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
   return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
 }
+async function openPack(pid, pack) {
+  const d = await unpackMore(pack.data), list = d.v.map((x) => {
+    const i = x[0].lastIndexOf('/'), id = x[0].slice(i + 1), creator = x[0].slice(0, i), v = { id, pid, creator, url: 'https://www.tiktok.com/@' + creator + '/video/' + id, date: x[1], views: x[2], gmv: x[3], sold: x[4], title: x[5], memo: '', m: null };
+    if (x.length > 6) { v.m = {}; d.f.forEach((k, j) => { v.m[k] = x[6 + j]; }); }
+    return v;
+  });
+  return (state.more[pid] = { by: new Map(list.map((v) => [v.id, v])), list, at: pack.at });
+}
 function loadMore(pid) {
   state.more = state.more || {}; state.moreBusy = state.moreBusy || {};
-  if (state.more[pid]) return Promise.resolve(state.more[pid]);
+  const x = state.more[pid];
+  if (x) { if (x.stale) checkMore(pid); return Promise.resolve(x); }
   if (state.moreBusy[pid]) return state.moreBusy[pid];
-  const p = call('getVideoMore', pid).then(async (r) => {
+  const p = (async () => {
+    const kept = await morePack('readonly', (s) => s.get(pid));
+    if (kept) try { const y = await openPack(pid, kept); checkMore(pid); return y; } catch (e) { /* 저장한 것이 깨졌으면 서버에서 */ }
+    const r = await call('getVideoMore', pid);
     if (!r || !r.data) return { by: new Map(), list: [], none: true };   // 적어 두지 않음 → 다음에 다시 물음
-    const d = await unpackMore(r.data), list = d.v.map((x) => {
-      const i = x[0].lastIndexOf('/'), id = x[0].slice(i + 1), creator = x[0].slice(0, i), v = { id, pid, creator, url: 'https://www.tiktok.com/@' + creator + '/video/' + id, date: x[1], views: x[2], gmv: x[3], sold: x[4], title: x[5], memo: '', m: null };
-      if (x.length > 6) { v.m = {}; d.f.forEach((k, j) => { v.m[k] = x[6 + j]; }); }
-      return v;
-    });
-    return (state.more[pid] = { by: new Map(list.map((v) => [v.id, v])), list, at: d.at });
-  }).finally(() => { delete state.moreBusy[pid]; });
+    const y = await openPack(pid, r);
+    morePack('readwrite', (s) => s.put({ pid, at: r.at, data: r.data }));
+    return y;
+  })().finally(() => { delete state.moreBusy[pid]; });
   return (state.moreBusy[pid] = p);
+}
+// 가진 것보다 새 수집 것이 있으면 바꾸고 화면도 다시 그림. 실패하면 가진 것을 그대로 쓰고 다음에 다시 물음
+const moreCheck = {};
+function checkMore(pid) {
+  if (moreCheck[pid]) return;
+  const x = state.more[pid];
+  moreCheck[pid] = true; x.stale = false;
+  call('getVideoMore', pid, false, x.at).then(async (r) => {
+    if (!r || !r.data || r.at <= x.at) return;
+    await openPack(pid, r);
+    morePack('readwrite', (s) => s.put({ pid, at: r.at, data: r.data }));
+    if (state.below && state.view === 'content' && state.contentTab && !document.querySelector('dialog[open]')) drawContent();
+  }).catch(() => { x.stale = true; }).finally(() => { delete moreCheck[pid]; });
+}
+// 제품 상세를 열면 버튼을 누르기 전에 미리 받아 둠. 못 받아도 버튼을 누를 때 다시
+const moreWarm = new Set();   // 제품마다 한 번 (콘텐츠 데이터를 새로 받으면 다시)
+function warmMore(pid) {
+  if (!pid || moreWarm.has(pid)) return;
+  moreWarm.add(pid);
+  loadMore(pid).catch(() => {});
 }
 function openMore(r) {
   const cur = r.tab.currency, id = videoIdOf(r.url), body = el('div', { role: 'status' }, el('p', { class: 'meta', style: 'margin:20px 0', text: '지표를 불러오는 중…' }));
@@ -4291,6 +4336,7 @@ function drawContentBody() {
     const cf = state.contentMark === 'fav' && state.cnotes ? catFilter(favRows.map((v) => favOf(v.url))) : null;   // 즐겨찾기 페이지와 같은 카테고리 분류
     const mark = state.contentMark || '';   // '' 전체 영상 · 'fav' 즐겨찾기 · 'done' 피드백 완료 (둘은 기간과 관계없이 모두)
     if (mark) rows.splice(0, rows.length, ...(mark === 'fav' ? (cf ? ((pick) => favRows.filter((v) => pick.has(favOf(v.url))))(new Set(cf.list)) : favRows) : doneRows));
+    warmMore(selTab.pid);
     // 콘텐츠 기준에 못 미친 영상도 보기 (즐겨찾기 · 피드백 완료는 원래 모두 보임)
     const below = Boolean(state.below && !mark && selTab.pid), extra = below ? moreRows(selTab, rows, inCur) : [];
     if (below && !(state.more && state.more[selTab.pid]) && !(state.moreErr || {})[selTab.pid]) wantBelow(selTab.pid);
