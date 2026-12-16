@@ -658,6 +658,11 @@ function doPost(e) {
       return json_({ ok: true, days: NEW_PRODUCT_DAYS, update: offer, logins: logins, thumbs: thumbWant, auto: auto, content: contentReq, resend: resend, pending: allProducts_().filter(function (p) { return p.status === STATUS.PENDING; })
         .map(function (p) { return { pid: p.pid, country: p.country, name: p.name }; }) });
     }
+    if (body.action === 'videoMore') {
+      var lockV = LockService.getScriptLock();
+      if (!lockV.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
+      try { return json_(saveVideoMore_(body)); } finally { lockV.releaseLock(); }
+    }
     if (body.action === 'thumbs') {
       var lockT = LockService.getScriptLock();
       if (!lockT.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 작업이 진행 중입니다.' });
@@ -2689,6 +2694,60 @@ function writeContentSummary_() {
   sh.setColumnWidth(11, 360);
 }
 
+// ===== 영상마다 자세한 지표 =====
+// 셀러센터 All videos 화면의 나머지 숫자(주문·좋아요·노출·클릭·환불·커미션 …)와, 콘텐츠 기준에 못 미쳐도 판매가 1개 이상이거나
+// 조회수 1,000 이상인 영상. 제품 하나에 수천 개라 첫 화면 데이터와 섞지 않고, 사이트에서 열어 볼 때만 제품 하나씩 받음.
+// 수집 PC가 줄여서(gzip → base64) 보낸 글자를 풀지 않고 그대로 저장했다가 그대로 화면에 줌 (푸는 것은 화면에서).
+// 대시보드 시트가 무거워지지 않게 따로 만든 구글 시트에 제품마다 한 줄: PID | 수집 시각 | 영상 수 | 내용(한 칸에 4만 5천 자씩)
+var VMORE_PROP = 'VIDEO_MORE_BOOK', VMORE_CHUNK = 45000, VMORE_MAX = 8000000;
+function vmoreTab_(make) {
+  var id = PropertiesService.getScriptProperties().getProperty(VMORE_PROP);
+  if (id) return SpreadsheetApp.openById(id).getSheets()[0];
+  if (!make) return null;
+  var ss = SpreadsheetApp.create('B팀 대시보드 영상 지표 (지우지 마세요)'), sh = ss.getSheets()[0];
+  sh.appendRow(['제품 PID', '수집 시각', '영상 수', '내용']);
+  PropertiesService.getScriptProperties().setProperty(VMORE_PROP, ss.getId());
+  return sh;
+}
+function vmoreRow_(sh, pid) {
+  var last = sh.getLastRow();
+  if (last < 2) return 0;
+  var i = sh.getRange(2, 1, last - 1, 1).getDisplayValues().map(function (r) { return r[0]; }).indexOf(pid);
+  return i < 0 ? 0 : i + 2;
+}
+function saveVideoMore_(b) {
+  var pid = String(b.product || ''), at = String(b.at || ''), data = String(b.data || '');
+  if (!/^\d{15,22}$/.test(pid) || !/^\d{14}$/.test(at)) throw new Error('videoMore: 제품 PID 또는 수집 시각이 없습니다.');
+  if (!data || data.length > VMORE_MAX || !/^[A-Za-z0-9+\/]+=*$/.test(data)) throw new Error('videoMore: 내용이 올바르지 않습니다.');
+  var sh = vmoreTab_(true), r = vmoreRow_(sh, pid);
+  if (r && String(sh.getRange(r, 2).getDisplayValue()) > at) return { ok: true, stale: true };   // 다른 PC가 더 새로 보낸 것이 있음
+  var row = [pid, at, String(Number(b.n) || 0)];
+  for (var i = 0; i < data.length; i += VMORE_CHUNK) row.push('d' + data.slice(i, i + VMORE_CHUNK));   // 앞의 d: 시트가 수식·숫자로 바꾸지 못하게
+  if (!r) r = Math.max(sh.getLastRow(), 1) + 1;
+  if (sh.getMaxRows() < r) sh.insertRowsAfter(sh.getMaxRows(), r - sh.getMaxRows());
+  if (sh.getMaxColumns() < row.length) sh.insertColumnsAfter(sh.getMaxColumns(), row.length - sh.getMaxColumns());
+  var W = sh.getMaxColumns();
+  while (row.length < W) row.push('');   // 지난번이 더 길었으면 남은 칸을 비움
+  sh.getRange(r, 1, 1, W).setNumberFormat('@').setValues([row]);
+  SpreadsheetApp.flush();
+  bigCacheDrop_('VMORE_' + pid);
+  return { ok: true, n: Number(b.n) || 0 };
+}
+// 사이트: 제품 하나의 자세한 지표 { at, data } (아직 없으면 null)
+function getVideoMore(pid) {
+  requireCompany_();
+  pid = String(pid || '');
+  if (!/^\d{15,22}$/.test(pid)) return null;
+  var key = 'VMORE_' + pid, hit = bigCacheGet_(key);
+  if (hit) return hit;
+  var sh = vmoreTab_(false), r = sh ? vmoreRow_(sh, pid) : 0;
+  if (!r) return null;
+  var v = sh.getRange(r, 1, 1, sh.getLastColumn()).getValues()[0];
+  var out = { at: String(v[1]), data: v.slice(3).map(function (x) { return String(x).slice(1); }).join('') };
+  bigCachePut_(key, out, 1800);
+  return out;
+}
+
 // ===== 콘텐츠 영상 썸네일 =====
 // 틱톡은 구글 서버에는 영상 커버를 주지 않아서, 수집 PC가 대신 가져옴:
 //  1. 사이트가 썸네일을 물으면(getVideoThumbs) 없는 영상은 '받을 목록'(THUMB_WANT)의 맨 앞에 넣음 = 지금 보고 있는 화면 먼저
@@ -2701,7 +2760,7 @@ var THUMB_SOON_MS = 12 * 3600 * 1000;   // 만료가 이만큼 남으면 미리 
 var THUMB_FAIL_MS = 6 * 3600 * 1000;    // 지워진 영상은 6시간 동안 다시 묻지 않음
 var THUMB_WANT_PROP = 'THUMB_WANT', THUMB_BG_PROP = 'THUMB_BG';
 var THUMB_WANT_MAX = 180, THUMB_PROP_MAX = 8500;   // 스크립트 속성 하나는 9KB까지라 '핸들/영상ID'로 짧게 적음
-var THUMB_ROWS_MAX = 5000, THUMB_ROWS_KEEP = 4000;
+var THUMB_ROWS_MAX = 9000, THUMB_ROWS_KEEP = 8000;   // 90일 지난 영상의 커버도 매일 새로 받아 둠
 
 var videoIdFrom_ = function (u) {
   var m = String(u || '').match(/^https:\/\/(?:www\.|m\.)?tiktok\.com\/@[\w.\-]+\/video\/(\d{8,})/);

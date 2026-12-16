@@ -2,6 +2,7 @@
 // Used by content-periods.mjs (the whole list of 90 days) and thumbs.mjs (one post date at a time, only for covers).
 import fs from "node:fs";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { ROOT, signedIn, within } from "./regions.mjs";
 
 const API_RE = /\/api\/v1\/oec\/affiliate\/compass\/transaction\/detail_list\/get/;
@@ -43,6 +44,7 @@ const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, page, size
   try { j = JSON.parse(text); } catch { return { bad: `HTTP ${res.status}: ${(text.match(/<title>([^<]*)/i) || [])[1] || text.replace(/<[^>]*>/g, " ").trim().slice(0, 80) || "empty answer"}` }; }
   if (j.code !== 0) return { error: j.message || `code ${j.code}` };
   const s = j.data?.video_list_segments_v2?.[0] || {};
+  const n = (m) => Number(m?.amount ?? m?.value ?? 0) || 0;
   return {
     total: Number(s.total || 0),
     rows: (s.video_performances || []).map((v) => ({
@@ -50,6 +52,11 @@ const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, page, size
       views: Number(v.video_metrics?.video_views_cnt?.value || 0), gmv: Number(v.video_metrics?.video_gmv?.amount || 0),
       sold: Number(v.video_metrics?.video_items_sold_cnt?.value || 0),
       cover: v.video_info.cover?.thumb_url_list?.[0] || "",
+      title: String(v.video_info.title || "").replace(/\s+/g, " ").trim().slice(0, 150),
+      // the other numbers of the page, in the order of MORE
+      x: ((m) => [n(m.video_orders_cnt), n(m.video_likes_cnt), n(m.video_comments_cnt), n(m.video_shares_cnt), n(m.video_product_impressions_cnt), n(m.video_product_clicks_cnt),
+        n(m.video_refunded_gmv), n(m.video_refunded_items_cnt), n(m.video_estimated_commission), n(m.video_finish_rate), n(m.video_average_gmv_per_buyer),
+        Math.round(Number(v.video_info.play_info?.duration || 0) / 1000), Number(v.creator_base?.follower_cnt || 0)])(v.video_metrics || {}),
       // a few live videos come without a cover: the address of the video itself, for takeFrame (thumbs.mjs)
       ...(play && !v.video_info.cover?.thumb_url_list?.[0] && Number(v.video_info.create_time) > 1e9 ? { play: v.video_info.play_info?.play_urls?.[0] || "" } : {}),
     })),
@@ -104,6 +111,34 @@ export async function takeFrame(page, url) {
     if (img.startsWith("data:image/jpeg") && img.length < 20_000) return img;
   }
   return "";
+}
+
+// ---- every number of the page, for the site's 「자세한 지표」 and 「기준 미달 영상도 보기」 ----
+/** Names of the numbers in v.x (the first nine can be added up over periods; finish and perBuyer are averages) */
+export const MORE = ["orders", "likes", "comments", "shares", "impressions", "clicks", "refundGmv", "refundItems", "commission", "finish", "perBuyer", "seconds", "followers"];
+export const MORE_SUMS = 9;
+const MORE_DIR = path.join(ROOT, "data", "content-more");
+const moreFile = (pid) => path.join(MORE_DIR, `${pid}.json`);
+/** Worth keeping with all numbers: a sale, or 1,000 views */
+export const moreOk = (v) => Boolean(v.handle) && (v.sold > 0 || v.views >= 1000);
+/** The daily update's videos of a product: data/content-more/<product>.json (always the newest only; they are too many to keep every day's) */
+export function saveMore(pid, d) {
+  fs.mkdirSync(MORE_DIR, { recursive: true });
+  const tmp = `${moreFile(pid)}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(d));
+  fs.renameSync(tmp, moreFile(pid));
+}
+export function readMore(pid) {
+  try { const d = JSON.parse(fs.readFileSync(moreFile(pid), "utf8")); return Array.isArray(d.videos) ? d : null; } catch { return null; }
+}
+/** One packed text (gzip, base64) with the newest 90 days and the older videos → { at, n, data } or null */
+export function packMore(pid) {
+  const now = readMore(pid), old = readOld(pid), all = new Map();
+  if (!now) return null;
+  for (const v of [...now.videos, ...(old?.videos ?? [])]) if (!all.has(v.id) && moreOk(v)) all.set(v.id, v);
+  const rows = [...all.values()].sort((a, b) => b.date.localeCompare(a.date) || b.gmv - a.gmv)
+    .map((v) => [`${v.handle}/${v.id}`, v.date, v.views, Number(v.gmv.toFixed(2)), v.sold, v.title || "", ...(v.x || [])]);
+  return { at: now.at, n: rows.length, data: gzipSync(JSON.stringify({ first: now.first, at: now.at, f: MORE, v: rows })).toString("base64") };
 }
 
 // ---- videos older than the 90 days of the daily update (content-old.mjs): data/content-old/<product>.json ----

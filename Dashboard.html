@@ -594,6 +594,25 @@
   .chat-pic:hover { background: var(--line); } .chat-pic[hidden] { display: none; }
   .chat-pic svg { width: 20px; height: 20px; stroke-width: 2; }
   .chat.drop::after { content: '여기에 놓으면 이미지가 붙습니다'; position: absolute; z-index: 2; inset: 8px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--blue); border-radius: 16px; background: rgba(255,255,255,.94); color: var(--blue-strong); font-weight: 700; pointer-events: none; }
+  /* 영상의 자세한 지표 */
+  .vmore-btn { display: flex; align-items: center; justify-content: center; gap: 2px; min-height: 32px; margin: 0 8px 8px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: var(--blue-strong); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .vmore-btn:hover { background: var(--blue-soft); } .vmore-btn svg { width: 13px; height: 13px; }
+  .vmore-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: -2px; }
+  .vmore { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); margin: auto; padding: 22px; border: 0; border-radius: 24px; background: #fff; color: var(--ink); box-shadow: 0 24px 70px rgba(20,40,80,.28); overflow-y: auto; }
+  .vmore::backdrop { background: rgba(20,30,50,.42); }
+  .vmore-top { display: grid; grid-template-columns: 84px minmax(0, 1fr) 44px; gap: 14px; align-items: start; }
+  .vmore-top .bimg { position: relative; aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden; background: var(--surface-2); }
+  .vmore-top h2 { margin: 0 0 4px; font-size: 18px; } .vmore-top p { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .vmore-top .cap { margin-top: 8px; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .vmore-x { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -8px -8px 0 0; border: 0; border-radius: 50%; background: none; color: var(--ink-2); cursor: pointer; }
+  .vmore-x:hover { background: var(--surface-2); } .vmore-x svg { width: 20px; height: 20px; }
+  .vmore h3 { margin: 18px 0 8px; font-size: 13px; color: var(--muted); }
+  .vmore dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin: 0; }
+  .vmore dl > div { padding: 10px 12px; border-radius: 14px; background: var(--surface-2); min-width: 0; }
+  .vmore dt { font-size: 12px; color: var(--muted); } .vmore dd { margin: 2px 0 0; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .vmore-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; }
+  .vmore-foot .meta { flex: 1 1 240px; } .vmore-foot a { display: inline-flex; align-items: center; text-decoration: none; }
+  .ghost[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-strong); border-color: color-mix(in srgb, var(--blue) 45%, transparent); }
   .cview { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 24px; border: 0; background: none; }
   .cview[open] { display: flex; align-items: center; justify-content: center; }
   .cview::backdrop { background: rgba(0,0,0,.82); }
@@ -811,7 +830,7 @@
     .cmenu button:not(.primary), .cmenu .minput button.primary, .cmenu .minput input { min-height: 44px; }
     .mark-btn { width: 34px; height: 34px; }
     .mark-btn::after { content: ''; position: absolute; inset: -5px; }   /* 보이는 크기는 작게, 누르는 자리는 44px */
-    .vmarks { gap: 10px; }
+    .vmarks { gap: 10px; } .vmore-btn { min-height: 40px; }
     .cat-chip { margin-bottom: 5px; }
     .bold-btn { width: 44px; height: 44px; }
     .chat-form textarea { min-height: 44px; border-radius: 22px; padding-top: 10px; padding-bottom: 10px; }
@@ -2875,6 +2894,7 @@ function keepMemos(d, t0) {
 }
 // 콘텐츠 데이터를 새로 받으면: 이미 받아 둔 최근 영상을 붙이고, 최근 영상도 뒤에서 다시 받음
 function setContent(d) {
+  state.more = {};   // 자세한 지표도 새 수집 것으로 다시 받음
   state.content = d; state.contentErr = null;
   if (state.recent) applyRecent();
   loadRecent();
@@ -2992,12 +3012,84 @@ function vidCard(r, rank, key, opt = {}) {
       el('div', { class: 'vby' }, el('span', { class: 'who', text: who }), el('span', { class: 'day' + (key === 'date' ? ' on' : ''), text: day })),
       el('div', { class: 'vstats' }, stat('gmv', 'GMV'), stat('views', '조회'), stat('sold', '판매')),
       opt.by || null));
-  return vwrap(card, cardMarks(r.url, favInfo(r), prodName(r.tab) + ' · ' + who + ' · ' + day), r, who + ' · ' + day);
+  const more = videoIdOf(r.url) && r.tab.pid ? el('button', { class: 'vmore-btn', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': '자세한 지표 · ' + who + ' · ' + day, onclick: () => openMore(r) }, '자세한 지표', svgChevron()) : null;
+  return vwrap(card, cardMarks(r.url, favInfo(r), prodName(r.tab) + ' · ' + who + ' · ' + day), r, who + ' · ' + day, more);
+}
+// ── 자세한 지표: 셀러센터 All videos 의 나머지 숫자와 콘텐츠 기준에 못 미친 영상(판매 1개 이상 또는 조회 1,000 이상).
+// 제품 하나에 수천 개라 열어 볼 때만 제품별로 받음. state.more[pid] = { by: Map(영상 번호 → 영상), list, none } · 받는 중이면 moreBusy[pid]
+async function unpackMore(data) {
+  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+  return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
+function loadMore(pid) {
+  state.more = state.more || {}; state.moreBusy = state.moreBusy || {};
+  if (state.more[pid]) return Promise.resolve(state.more[pid]);
+  if (state.moreBusy[pid]) return state.moreBusy[pid];
+  const p = call('getVideoMore', pid).then(async (r) => {
+    if (!r || !r.data) return { by: new Map(), list: [], none: true };   // 적어 두지 않음 → 다음에 다시 물음
+    const d = await unpackMore(r.data), list = d.v.map((x) => {
+      const i = x[0].lastIndexOf('/'), id = x[0].slice(i + 1), creator = x[0].slice(0, i), v = { id, pid, creator, url: 'https://www.tiktok.com/@' + creator + '/video/' + id, date: x[1], views: x[2], gmv: x[3], sold: x[4], title: x[5], memo: '', m: null };
+      if (x.length > 6) { v.m = {}; d.f.forEach((k, j) => { v.m[k] = x[6 + j]; }); }
+      return v;
+    });
+    return (state.more[pid] = { by: new Map(list.map((v) => [v.id, v])), list, at: d.at });
+  }).finally(() => { delete state.moreBusy[pid]; });
+  return (state.moreBusy[pid] = p);
+}
+function openMore(r) {
+  const cur = r.tab.currency, id = videoIdOf(r.url), body = el('div', { role: 'status' }, el('p', { class: 'meta', style: 'margin:20px 0', text: '지표를 불러오는 중…' }));
+  const info = el('p', { text: r.date ? r.date + ' 게시' : '' }), cap = el('p', { class: 'cap', hidden: true });
+  const d = el('dialog', { class: 'vmore', 'aria-label': '자세한 지표 · @' + (r.creator || '') },
+    el('div', { class: 'vmore-top' }, el('div', { class: 'bimg' }, thumbFor(r, true)),
+      el('div', {}, el('h2', { text: '@' + (r.creator || '') }), el('p', { text: (r.tab.country ? r.tab.country + ' · ' : '') + prodName(r.tab) }), info, cap),
+      el('button', { class: 'vmore-x', type: 'button', 'aria-label': '닫기', onclick: () => d.close() }, svgIcon(X_ICON))),
+    body,
+    el('div', { class: 'vmore-foot' }, el('span', { class: 'meta', text: '게시일부터 마지막 콘텐츠 수집까지 쌓인 숫자입니다.' }), el('a', { class: 'ghost', href: r.url, target: '_blank', rel: 'noopener', text: '틱톡에서 보기 ↗' })));
+  d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d); d.showModal();
+  const show = () => {
+    body.replaceChildren(el('p', { class: 'meta', style: 'margin:20px 0', text: '지표를 불러오는 중…' }));
+    loadMore(r.tab.pid).then((x) => {
+      const v = x.by.get(id), m = v && v.m;
+      if (!m) { body.replaceChildren(el('p', { class: 'meta', style: 'margin:20px 0', text: x.none || v ? '이 제품의 자세한 지표는 아직 수집되지 않았습니다. 다음 「콘텐츠 업데이트」부터 보입니다.' : '이 영상의 자세한 지표가 없습니다. 판매가 없고 조회수가 1,000보다 적은 영상은 수집하지 않습니다.' })); return; }
+      const n = (k) => fmtInt.format(k || 0), $ = (k) => money2(k, cur), pct = (a, b, dg = 2) => (b ? (a / b * 100).toFixed(dg) + '%' : '—');
+      const part = (name, rows) => [el('h3', { text: name }), el('dl', {}, rows.map(([k, t, tip]) => el('div', { title: tip || null }, el('dt', { text: k }), el('dd', { text: t }))))];
+      const s = m.seconds;
+      info.textContent = [v.date + ' 게시', s ? '길이 ' + (s >= 60 ? Math.floor(s / 60) + '분 ' : '') + (s % 60) + '초' : '', m.followers ? '팔로워 ' + fmtInt.format(m.followers) + '명' : ''].filter(Boolean).join(' · ');
+      if (v.title) { cap.textContent = v.title; cap.title = v.title; cap.hidden = false; }
+      body.replaceChildren(
+        ...part('매출', [['GMV', $(v.gmv)], ['판매 수', n(v.sold)], ['주문 수', n(m.orders)], ['주문당 금액', m.orders ? $(v.gmv / m.orders) : '—', 'GMV ÷ 주문 수 (AOV)'], ['고객당 GMV', m.perBuyer ? $(m.perBuyer) : '—'],
+          ['환불 금액', $(m.refundGmv)], ['환불 수', n(m.refundItems)], ['예상 커미션', m.commission ? $(m.commission) : '—']]),
+        ...part('상품 클릭', [['상품 노출', n(m.impressions)], ['상품 클릭', n(m.clicks)], ['클릭률 (CTR)', pct(m.clicks, m.impressions), '상품 클릭 ÷ 상품 노출'], ['GPM', m.impressions ? $(v.gmv / m.impressions * 1000) : '—', '상품 노출 1,000회당 GMV']]),
+        ...part('반응', [['조회수', n(v.views)], ['완료율', m.finish ? (m.finish * 100).toFixed(2) + '%' : '—', '영상을 끝까지 본 비율'], ['좋아요', n(m.likes)], ['댓글', n(m.comments)], ['공유', n(m.shares)], ['참여율', pct(m.likes + m.comments + m.shares, v.views), '(좋아요 + 댓글 + 공유) ÷ 조회수']]));
+    }).catch((e) => body.replaceChildren(el('div', { class: 'msg bad', style: 'margin:20px 0 0', text: '지표를 불러오지 못했습니다: ' + errText(e) }), el('button', { class: 'ghost', type: 'button', style: 'margin-top:10px', text: '다시 시도', onclick: show })));
+  };
+  show();
+}
+// 「기준 미달 영상도 보기」: 제품 상세에서 켜면 콘텐츠 기준에 못 미친 영상도 같이 보여 줌
+function moreRows(tab, have, inCur) {
+  const x = state.more && state.more[tab.pid];
+  if (!x) return [];
+  const seen = new Set(have.map((v) => videoIdOf(v.url)));
+  return x.list.filter((v) => !seen.has(v.id) && inCur(v, tab)).map((v) => Object.assign({ tab }, v));
+}
+function toggleBelow(pid) {
+  state.below = !state.below; state.moreErr = {}; state.memoFocus = 'below-btn';
+  drawContent();
+  if (state.below) wantBelow(pid);
+}
+function wantBelow(pid) {
+  if ((state.more && state.more[pid]) || (state.moreBusy && state.moreBusy[pid] && state.moreWait === pid)) return;
+  state.moreWait = pid;
+  const note = (t) => { state.moreErr = Object.assign({}, state.moreErr, { [pid]: t }); };
+  loadMore(pid).then((x) => note(x.none ? '이 제품은 아직 수집되지 않았습니다. 다음 「콘텐츠 업데이트」부터 보입니다.' : '')).catch((e) => note('불러오지 못했습니다: ' + errText(e)))
+    .then(() => { state.moreWait = ''; if (state.below && state.view === 'content' && state.contentTab) drawContent(); });
 }
 // 카드 틀: 왼쪽 영상(썸네일·숫자·✓★), 오른쪽 메모. 메모를 쓰고 고칠 때는 메모 칸만 다시 그림 (redrawNotes)
-function vwrap(card, marks, r, label) {
+function vwrap(card, marks, r, label, more) {
   const side = el('div', { class: 'vside' }, noteSide(r, label));
-  const w = el('div', { class: 'vwrap', 'data-note': normUrl(r.url) }, el('div', { class: 'vmain' }, card, marks), side);
+  const w = el('div', { class: 'vwrap', 'data-note': normUrl(r.url) }, el('div', { class: 'vmain' }, card, marks, more), side);
   w._side = () => side.replaceChildren(...noteSide(r, label));
   return w;
 }
@@ -4070,6 +4162,8 @@ function drawContentBody() {
     const sortKey = (isDone ? state.doneSort : state.favSort) || 'at';
     const byUrl = new Map();
     tabs.filter((t) => !t.error).forEach((t) => allVids(t).forEach((v) => { const u = normUrl(v.url); if (!byUrl.has(u)) byUrl.set(u, Object.assign({ tab: t }, v)); }));
+    // 「기준 미달 영상도 보기」에서 방금 표시한 영상 (다음 수집부터는 시트에도 들어옴)
+    for (const t of tabs) for (const v of ((state.more || {})[t.pid] || { list: [] }).list) { const u = normUrl(v.url); if (!byUrl.has(u)) byUrl.set(u, Object.assign({ tab: t }, v)); }
     const marks = (state.cnotes && state.cnotes[MARKS[kind].list]) || [];
     const build = (list) => {
       const have = [], gone = [];
@@ -4131,8 +4225,16 @@ function drawContentBody() {
     const cf = state.contentMark === 'fav' && state.cnotes ? catFilter(favRows.map((v) => favOf(v.url))) : null;   // 즐겨찾기 페이지와 같은 카테고리 분류
     const mark = state.contentMark || '';   // '' 전체 영상 · 'fav' 즐겨찾기 · 'done' 피드백 완료 (둘은 기간과 관계없이 모두)
     if (mark) rows.splice(0, rows.length, ...(mark === 'fav' ? (cf ? ((pick) => favRows.filter((v) => pick.has(favOf(v.url))))(new Set(cf.list)) : favRows) : doneRows));
+    // 콘텐츠 기준에 못 미친 영상도 보기 (즐겨찾기 · 피드백 완료는 원래 모두 보임)
+    const below = Boolean(state.below && !mark && selTab.pid), extra = below ? moreRows(selTab, rows, inCur) : [];
+    if (below && !(state.more && state.more[selTab.pid]) && !(state.moreErr || {})[selTab.pid]) wantBelow(selTab.pid);
+    rows.push(...extra);
+    const belowBtn = !mark && selTab.pid ? el('button', { class: 'ghost sm', type: 'button', id: 'below-btn', 'aria-pressed': String(Boolean(state.below)), title: '콘텐츠 기준에 못 미쳐도 판매가 1개 이상이거나 조회수가 1,000 이상인 영상을 같이 보여 줍니다',
+      onclick: () => toggleBelow(selTab.pid) }, state.below ? '기준 미달 영상 숨기기' : '기준 미달 영상도 보기') : null;
+    const belowNote = !below ? null : el('div', { class: 'notice soft', role: 'status', text: state.more && state.more[selTab.pid] ? '콘텐츠 기준에 못 미친 영상 ' + fmtInt.format(extra.length) + '개를 같이 보여 줍니다 (판매 1개 이상 또는 조회수 1,000 이상).'
+      : (state.moreErr || {})[selTab.pid] ? '기준 미달 영상: ' + state.moreErr[selTab.pid] : '기준 미달 영상을 불러오는 중…' });
     sortVideos(rows, sortKey);
-    const g = gallery([selTab.key, mark || cr.text, sortKey, cf ? state.favCat + '/' + state.favSub : ''].join('|'), rows, (x, i) => vidCard(x, i + 1, sortKey, { by: mark ? markLine(mark, mark === 'fav' ? favOf(x.url) : doneOf(x.url)) : null }));
+    const g = gallery([selTab.key, mark || cr.text, sortKey, extra.length ? 'below' : '', cf ? state.favCat + '/' + state.favSub : ''].join('|'), rows, (x, i) => vidCard(x, i + 1, sortKey, { by: mark ? markLine(mark, mark === 'fav' ? favOf(x.url) : doneOf(x.url)) : null }));
     shown.push(...g.shown);
     const favSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '보기' },
       [['', '전체 영상'], ['done', '✓ 피드백 완료 ' + doneRows.length], ['fav', '★ 즐겨찾기 ' + favRows.length]].map(([k, label]) =>
@@ -4147,10 +4249,10 @@ function drawContentBody() {
             el('div', { class: 'meta', text: [selTab.product ? '콘텐츠 탭 ' + selTab.key : '', selTab.pid ? 'PID ' + selTab.pid : '', '콘텐츠 시트 영상 ' + fmtInt.format(selTab.videos.length) + '개'].filter(Boolean).join(' · ') }))),
         actions(sheetLink)),
       state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
-      favErr, undoBar(), mark ? null : recentNote, mark ? null : oldNote,
+      favErr, undoBar(), mark ? null : recentNote, mark || below ? null : oldNote, belowNote,
       el('div', { class: 'ctools' },
         el('div', { class: 'cperiod' }, state.cnotes ? favSeg : null, mark ? null : mNav,
-          el('span', { class: 'meta', text: mark ? (mark === 'fav' ? '즐겨찾기는' : '피드백 완료는') + ' 기간과 관계없이 모두 · 영상 ' + rows.length + '개' : (cr.by && cr.by[selTab.country || ''] && cr.by[selTab.country || ''].end ? cr.label + ' · ' + cr.span(cr.by[selTab.country || '']) : periodText) + ' · 영상 ' + fmtInt.format(rows.length) + '개' })),
+          el('span', { class: 'meta', text: mark ? (mark === 'fav' ? '즐겨찾기는' : '피드백 완료는') + ' 기간과 관계없이 모두 · 영상 ' + rows.length + '개' : (cr.by && cr.by[selTab.country || ''] && cr.by[selTab.country || ''].end ? cr.label + ' · ' + cr.span(cr.by[selTab.country || '']) : periodText) + ' · 영상 ' + fmtInt.format(rows.length) + '개' }), belowBtn),
         sortSeg('csort', sortKey, (k) => { state.contentSort = k; drawContent(); })),
       cf ? cf.bar : null, cf ? cf.sub : null,
       ...(rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: cf && cf.name && favRows.length ? '이 제품의 「' + cf.name + '」 카테고리에는 아직 영상이 없습니다.' : mark === 'done' ? '이 제품에는 아직 피드백을 완료한 영상이 없습니다. 「전체 영상」에서 카드의 ✓를 누르세요.' : mark ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드의 ☆를 누르세요.'

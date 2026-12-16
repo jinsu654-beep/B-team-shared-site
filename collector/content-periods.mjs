@@ -35,7 +35,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { ROOT, REGIONS, PROFILE_ROOT, openProfile, profileInUse, within } from "./regions.mjs";
-import { readPage, PAGE_SIZE, openVideoList, saveCovers, readCovers, readOld } from "./video-list.mjs";
+import { readPage, PAGE_SIZE, openVideoList, saveCovers, readCovers, readOld, saveMore, packMore, moreOk } from "./video-list.mjs";
 
 const require = createRequire(path.join(ROOT, "package.json"));
 const { chromium } = require("playwright-core");
@@ -405,9 +405,21 @@ try {
     // videos older than the 90 days, read once a week by content-old.mjs (the tab keeps its own older rows when there is no file)
     const old = DASH ? readOld(job.product) : null, inRaw = new Set(raw.map((x) => x[5].split("/").pop()));
     const oldRaw = old ? rawRows(job, old.videos.filter((v) => v.date < d.first && !inRaw.has(v.id))) : [];
+    // marked by the team but below the minimums and older than 90 days: they stay on the site with the newest numbers
+    const marks = new Set((job.keep || []).map(String)), oldIn = new Set(oldRaw.map((x) => x[5].split("/").pop()));
+    if (old) recent.push(...old.videos.filter((v) => marks.has(v.id) && v.date < d.first && !oldIn.has(v.id) && !inRaw.has(v.id) && !recent.some((x) => x[4].endsWith(`/${v.id}`)))
+      .map((v) => [v.date, v.views, v.gmv, v.sold, `https://www.tiktok.com/@${v.handle}/video/${v.id}`]));
     if (!SAVED) {
+      // every video with a sale or 1,000 views, with all its numbers (the data/content files keep only the main ones)
+      const inRecent = new Set(recent.map((x) => x[4].split("/").pop()));
+      try {
+        saveMore(job.product, { job: job.name, at: stamp, first: d.first, videos: d.videos.filter((v) => moreOk(v) || (v.handle && inRecent.has(v.id)))
+          .map((v) => ({ id: v.id, handle: v.handle, date: postDay(v, d.tz), views: v.views, gmv: v.gmv, sold: v.sold, title: v.title, x: v.x })) });
+      } catch (err) { log(`[${job.name}] 자세한 지표 저장 안 됨: ${err.message}`); }
+      for (const v of d.videos) { delete v.title; delete v.x; }
       // covers of the videos the site shows (data/covers.json → thumbs.mjs); not kept in the data/content files
       const shown = new Set([...raw.map((x) => x[5]), ...recent.map((x) => x[4])].map((u) => u.split("/").pop()));
+      for (const v of d.videos) if (moreOk(v)) shown.add(v.id);
       try { saveCovers(Object.fromEntries(d.videos.filter((v) => v.cover && shown.has(v.id)).map((v) => [v.id, v.cover]))); } catch (err) { log(`[${job.name}] 썸네일 주소 저장 안 됨: ${err.message}`); }
       for (const v of d.videos) delete v.cover;
     }
@@ -427,6 +439,11 @@ try {
         log(`✔ [${job.name}] '${r.tab}' 영상 ${r.videos - oldRaw.length}행${oldRaw.length ? ` · 90일 지난 영상 ${oldRaw.length}행` : ""}${r.kept ? ` (+ 90일 전 ${r.kept}행 유지)` : ""} · 기간 ${r.periods}행${r.recent == null ? "" : ` · 최근 영상 ${r.recent}행`}${r.recentError ? ` · 최근 영상 저장 실패: ${r.recentError}` : ""}`);
         if (r.recentError) failed++;
         sent.add(job.product);
+        // all numbers of every video with a sale or 1,000 views (the site reads them when someone opens them)
+        try {
+          const more = packMore(job.product);
+          if (more) { await common.callWebApp({ action: "videoMore", product: job.product, ...more }, { tries: 3 }); log(`[${job.name}] 자세한 지표 ${more.n}개 보냄 (${Math.round(more.data.length / 1024)}KB)`); }
+        } catch (err) { log(`[${job.name}] 자세한 지표를 보내지 못함 (다음에 다시 보냄): ${err.message}`); }
         // today's cover addresses go along, so nobody waits for thumbs.mjs when opening the site (an address works for about a day)
         if (!SAVED) try {
           const have = readCovers(), ids = raw.map((x) => x[5].split("/").pop()).filter((id) => have[id]);
