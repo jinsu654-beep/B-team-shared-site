@@ -2,7 +2,8 @@
 //   1. updates every product's invitation tab with collector/invitations.mjs --sync (only what changed:
 //      gone rows deleted, changed cells and 수락여부 fixed, new invitations added; team columns kept), and
 //   2. writes each product's totals into the weekly tracking tab (제품주간트래킹):
-//      B 총 초대수(누적) and C 수락수(누적) on this week's Monday row of the product's block.
+//      B 총 초대수(누적) and C 수락수(누적) on this week's Monday row of the product's block, counted from the
+//      invitation tab up to that row's Saturday (Monday - 2), the same as the dashboard's Monday fill.
 //      Formula cells (수락률, 전주대비 …) are never written; a missing Monday row is added below the
 //      block's last week with the row above's formulas moved down one row.
 //      Jobs with "weeklySales": { "pid", "contentTab" } also get G 콘텐츠 게시 수 and I 주간 매출 on that row
@@ -18,7 +19,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { ROOT, PROFILE_ROOT } from "./regions.mjs";
-import { shopGmv, contentPosts, weekRange } from "./weekly-sales.mjs";
+import { shopGmv, contentPosts, inviteTotals, weekRange } from "./weekly-sales.mjs";
 
 const require = createRequire(path.join(ROOT, "package.json"));
 const { chromium } = require("playwright-core");
@@ -32,7 +33,9 @@ const ONLY = opt("only");
 const GOOGLE_PROFILE = path.join(PROFILE_ROOT, "google-chrome"); // same path as collector/login-google.mjs
 const SUM_DIR = path.join(ROOT, "data", "invitations");
 fs.mkdirSync(SUM_DIR, { recursive: true });
-const log = (line) => console.log(`[${new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" })}] ${line}`);
+// Playwright request errors end with a "Call log:" that lists the request's headers, sign-in cookies included: never print it
+const noCallLog = (s) => String(s).replace(/\s*Call log:[\s\S]*$/, "");
+const log = (line) => console.log(`[${new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" })}] ${noCallLog(line)}`);
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
 if (!fs.existsSync(JOBS_FILE)) {
@@ -174,7 +177,20 @@ async function addWeekRow(page, last, letters) {
   return { row: newRow, date: addDays(last.date, 7) };
 }
 
+// The Google Chrome window sometimes closes by itself a few seconds after it opens. Writing a row again is harmless
+// (same cells, same numbers; a week row already added is found), so start over.
+const closed = (e) => /has been closed|context disposed|Target closed/i.test(e.message);
 async function writeTracking(results) {
+  for (let i = 1; ; i++) {
+    try { return await writeTrackingOnce(results); }
+    catch (e) {
+      if (!closed(e) || i >= 6) throw e;
+      log(`  브라우저가 닫혀 다시 시도합니다 (${i}/5)`);
+      await new Promise((r) => setTimeout(r, 20_000));
+    }
+  }
+}
+async function writeTrackingOnce(results) {
   if (!T.sheet || !T.gid) throw new Error("invitation-jobs.json 의 tracking.sheet / tracking.gid 가 없습니다");
   if (!fs.existsSync(GOOGLE_PROFILE)) throw new Error("구글 시트 로그인 정보가 없습니다. 로그인_구글시트.cmd 를 먼저 실행하세요.");
   const context = await chromium.launchPersistentContext(GOOGLE_PROFILE, {
@@ -190,7 +206,7 @@ async function writeTracking(results) {
     const tabName = await page.evaluate(() => document.querySelector(".docs-sheet-active-tab .docs-sheet-tab-name")?.textContent);
     log(`주간 트래킹: '${tabName}' 탭, ${WEEK} 주`);
     const done = [];
-    for (const { job, sum, sales } of results.filter((x) => x.job.trackingTitle)) { // jobs without a block: invitation tab only
+    for (const { job, sales } of results.filter((x) => x.job.trackingTitle)) { // jobs without a block: invitation tab only
       let layout = await readLayout(page);
       let block = findBlock(layout, job.trackingTitle);
       let target = block.weeks.find((w) => w.date === WEEK);
@@ -210,6 +226,10 @@ async function writeTracking(results) {
         if (!target) throw new Error(`'${job.trackingTitle}' 블록에 ${WEEK} 행을 만들지 못했습니다`);
       }
       if (ADD_UNTIL) { log(`  '${job.trackingTitle}' 블록: ${WEEK} 행 ${target.row}행`); continue; }
+      let sum;
+      try { sum = await inviteTotals(context, job.sheet, job.gid, weekRange(WEEK).to); }
+      catch (e) { if (closed(e)) throw e; log(`✘ ${job.trackingTitle} 초대·수락: ${e.message}`); failed.push(job.name); continue; }
+      log(`  ${job.name}: ${weekRange(WEEK).to}까지 ${sum.invited}/${sum.accepted}` + (sum.later ? ` (그 뒤 요청 ${sum.later}행은 다음 주 줄)` : "") + (sum.noDate ? ` · 요청일 없는 ${sum.noDate}행 제외` : ""));
       await goCell(page, `B${target.row}`);
       await pasteHere(page, `${sum.invited}\t${sum.accepted}`);
       let ws = null;
@@ -224,7 +244,7 @@ async function writeTracking(results) {
           await goCell(page, `I${target.row}`);
           await pasteHere(page, String(sales.gmv));
           ws = { posts, gmv: sales.gmv };
-        } catch (e) { log(`✘ ${job.trackingTitle} 게시 수·매출: ${e.message}`); salesFailed.push(job.name); }
+        } catch (e) { if (closed(e)) throw e; log(`✘ ${job.trackingTitle} 게시 수·매출: ${e.message}`); salesFailed.push(job.name); }
       }
       done.push({ job, sum, row: target.row, ws });
     }

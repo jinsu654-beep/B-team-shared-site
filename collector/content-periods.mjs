@@ -59,7 +59,8 @@ const OUT_DIR = path.join(ROOT, "data", "content");
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const kst = () => new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" });
 const stamp = kst().replace(/[: ]/g, "").replace(/-/g, "");
-const log = (line) => console.log(`[${kst()}] ${line}`);
+// 요청 오류 문구 끝의 "Call log:" 에는 로그인 쿠키가 들어 있어 로그에 남기지 않음
+const log = (line) => console.log(`[${kst()}] ${String(line).replace(/\s*Call log:[\s\S]*$/, "")}`);
 
 // --dashboard: jobs = every product of the dashboard (상태 '사용') with its content tab; the web app writes the tab
 const common = DASH ? await import("./common.mjs") : null;
