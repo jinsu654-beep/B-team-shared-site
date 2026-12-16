@@ -395,6 +395,14 @@
   /* 기간 · 정렬 줄 */
   .ctools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-s) var(--gap-m); padding: 8px 12px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
   .ctools .cperiod { margin-top: 0; }
+  .ctools-r { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; margin-left: auto; }
+  /* 영상 검색: 줄 가운데 (왼쪽 기간 · 가운데 검색 · 오른쪽 정렬) */
+  @media (min-width: 721px) { .ctools.find { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, min(32%, 420px)) minmax(max-content, 1fr); } .ctools.find > .seg { justify-self: end; } }
+  .vsearch { position: relative; min-width: 0; }
+  .vsearch svg { position: absolute; left: 13px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  .vsearch input { width: 100%; min-height: 38px; padding: 0 12px 0 37px; border: 1px solid #c3c8d4; border-radius: 999px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; }
+  .vsearch input::placeholder { color: var(--muted); opacity: 1; }
+  .vsearch input:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 40%, transparent); outline-offset: 0; border-color: var(--blue); border-radius: 999px; }
   /* 베스트 영상: 한 번에 한 줄, 양 끝 화살표로 넘김 */
   .bnav { display: flex; align-items: center; gap: var(--gap-s); }   /* 베스트 영상: 제목 줄 오른쪽에 n–m / 전체 + 화살표 */
   .btrack { display: grid; grid-template-columns: repeat(var(--per, 5), minmax(0, 1fr)); gap: var(--gap-m); min-width: 0; }
@@ -728,7 +736,10 @@
     .ctools { flex-direction: column; align-items: stretch; }
     .title-row + .ctools { margin-top: var(--gap-m); }
     .prod-sel { flex: 1 1 100%; max-width: none; }
-    .ctools > .seg { display: flex; } .ctools > .seg label { flex: 1; padding: 0 4px; }
+    .ctools > .seg, .ctools-r > .seg { display: flex; } .ctools > .seg label, .ctools-r > .seg label { flex: 1; padding: 0 4px; }
+    .ctools-r { flex-direction: column; align-items: stretch; margin-left: 0; }
+    .ctools-r .prod-sel { flex: none; width: 100%; }
+    .vsearch input { min-height: 44px; font-size: 16px; }
     .vgrid { grid-template-columns: minmax(0, 1fr); gap: 10px; }   /* 영상 왼쪽 · 메모 오른쪽이라 한 줄에 하나 */
     /* 알림: 글을 넓게, 버튼은 그 아래 줄에 */
     .alert { flex-wrap: wrap; }
@@ -887,10 +898,10 @@
       <button class="dtab" id="tab-content" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z"/></svg>콘텐츠 대시보드</button>
     </nav>
     <div class="seg" id="period-seg" role="radiogroup" aria-label="기간">
-      <label><input type="radio" name="period" value="1"> 당일</label>
       <button class="cal-btn" id="cal-btn" type="button" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="날짜·기간 직접 고르기" title="날짜·기간 직접 고르기">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 10h18M8 2.5v4M16 2.5v4"/></svg><span id="cal-text"></span>
       </button>
+      <label><input type="radio" name="period" value="1"> 당일</label>
       <label><input type="radio" name="period" value="7"> 7일</label>
       <label><input type="radio" name="period" value="30"> 30일</label>
       <label><input type="radio" name="period" value="60"> 60일</label>
@@ -2619,6 +2630,32 @@ function drawProductChart(p) {
 
 // ===== 콘텐츠 대시보드 (콘텐츠 시트의 제품 탭들) =====
 // 기간은 화면 오른쪽 위(매출 대시보드와 같은 선택). 기준일 = 영상 게시일 중 가장 최근 날짜.
+// 영상 검색: 크리에이터 이름 일부, 영상 주소 끝의 번호(4자리 이상이면 일부도), 붙여 넣은 영상 주소. 기간과 관계없이 가진 영상 모두에서 찾음
+const urlCreator = (url) => (String(url || '').match(/\/@([^/?#]+)/) || [])[1] || '';
+function videoMatcher(text) {
+  const s = String(text || '').toLowerCase().replace(/\s+/g, '');
+  const id = (s.match(/\/(?:video|photo)\/(\d+)/) || [])[1];
+  if (id) return (v) => videoIdOf(v.url) === id;
+  if (/tiktok\.com\/@/.test(s)) return (v) => urlCreator(v.url).toLowerCase() === urlCreator(s);   // 프로필 주소: 그 크리에이터만
+  const name = s.replace(/^@/, ''), num = /^\d{4,}$/.test(name);
+  if (!name) return () => false;
+  return (v) => (String(v.creator || '') + ' ' + urlCreator(v.url)).toLowerCase().includes(name) || (num && videoIdOf(v.url).includes(name));
+}
+// 다시 그려도 같은 입력 칸을 씀 (쓰던 글자와 한글 조합이 끊기지 않게). 글자를 멈추면 바로 찾음
+const vsearch = { el: null, input: null, timer: 0 };
+function searchBox() {
+  if (!vsearch.el) {
+    const apply = () => { clearTimeout(vsearch.timer); if (state.q === vsearch.input.value) return; state.q = vsearch.input.value; drawContent(); };
+    const later = (e) => { clearTimeout(vsearch.timer); if (!e.isComposing) vsearch.timer = setTimeout(apply, vsearch.input.value ? 250 : 0); };
+    vsearch.input = el('input', { type: 'search', id: 'vsearch', placeholder: '크리에이터 · 영상 번호 검색', 'aria-label': '영상 검색: 크리에이터 이름 또는 영상 주소 끝의 번호',
+      title: '크리에이터 이름, 영상 주소 끝의 번호, 영상 주소로 찾기', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search',
+      oninput: later, oncompositionend: later, onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) apply(); } });
+    vsearch.el = el('div', { class: 'vsearch', role: 'search' }, svgIcon(SEARCH), vsearch.input);
+  }
+  if (vsearch.input.value !== (state.q || '')) vsearch.input.value = state.q || '';
+  return vsearch.el;
+}
+function clearSearch() { clearTimeout(vsearch.timer); state.q = ''; if (vsearch.input) vsearch.input.value = ''; }
 // 첫 화면: 베스트 영상(모든 제품, GMV·조회·판매·최신순, 양 끝 화살표로 넘김, 접기/펼치기) + 제품 카드(그 기간 베스트 영상 썸네일 · 상세보기).
 // 상세보기: 그 제품의 영상 카드 전체. 합계 칸 없이 영상 자체에 집중 (카드마다 GMV·조회·판매·게시일 모두 표시). 서버는 5분 동안 캐시, '새로 고침'은 바로 다시 읽음
 const CONTENT_SORT = [['gmv', 'GMV순'], ['views', '조회순'], ['sold', '판매순'], ['date', '최신순']];
@@ -2756,7 +2793,7 @@ function drawCal(focus) {
     if (!cal.from) return;
     state.crange = { from: cal.from, to: cal.to || cal.from };
     closeCal(true);
-    drawContent(); window.scrollTo({ top: 0 });
+    clearSearch(); drawContent(); window.scrollTo({ top: 0 });
   };
   const span = cal.from ? (cal.to && cal.to !== cal.from ? md(cal.from) + ' ~ ' + md(cal.to) + ' (' + (Math.round((Date.parse(cal.to) - Date.parse(cal.from)) / 86400000) + 1) + '일)' : md(cal.from) + ' 하루') : '';
   box.replaceChildren(...[
@@ -2833,7 +2870,7 @@ function loadRecent() {
     .catch((x) => { state.recentErr = errText(x); return false; })
     .then((same) => {
       state.recentBusy = false;
-      if (state.view === 'content' && state.content && !same && (shortPeriod() || state.contentPage || state.contentTab)) drawContent();
+      if (state.view === 'content' && state.content && !same && (shortPeriod() || state.q || state.contentPage || state.contentTab)) drawContent();
       if (state.recentAgain) loadRecent();
     });
 }
@@ -3116,7 +3153,7 @@ function bestPerPage() {
 // 본문 너비가 바뀌면(창 크기 · 채팅 열고 닫기) 베스트 영상 수를 다시 맞춤
 function fitBest() {
   clearTimeout(state.bestResize);
-  state.bestResize = setTimeout(() => { if (state.view === 'content' && !state.contentTab && !state.contentPage && state.bestPer !== bestPerPage()) drawContent(); }, 120);
+  state.bestResize = setTimeout(() => { if (state.view === 'content' && !state.contentTab && !state.contentPage && !state.q && state.bestPer !== bestPerPage()) drawContent(); }, 120);
 }
 window.addEventListener('resize', fitBest);
 // 영상이 수백~수천 개인 목록: 처음 60개만 그리고, 아래로 내리면 이어서 그림
@@ -3149,6 +3186,7 @@ function gallery(key, rows, make) {
 const STAR = ['M12 2.8l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.36l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93z'];
 const normUrl = (u) => String(u || '').trim().split('?')[0];
 const CHECK = ['M20 6 9 17l-5-5'];
+const SEARCH = ['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', 'M20.5 20.5 16 16'];
 const doneOf = (url) => (state.doneIdx && state.doneIdx.get(normUrl(url))) || null;
 const favCats = () => (state.cnotes && state.cnotes.cats) || [];
 const catOf = (f) => (f && favCats().find((c) => c.id === f.cat)) || null;
@@ -3165,11 +3203,13 @@ const favInfo = (r) => ({ pid: (r.tab && r.tab.pid) || r.pid || '', tab: r.tab ?
 const scopeOf = (t) => 'p:' + (t.pid || t.key);
 const byName = (e) => String(e || '').split('@')[0];
 function openContentTab(key, favOnly) {
+  clearSearch();
   state.contentPage = ''; state.contentTab = key; state.contentMark = favOnly ? 'fav' : ''; state.markUndo = null; state.favErr = null; state.vnoteEdit = null;
   drawContent(); window.scrollTo({ top: 0 });
 }
 // 즐겨찾기('fav') · 피드백 완료('done') · 당일·7일 전체 영상('all') 페이지
 function goContentPage(page) {
+  clearSearch();
   state.contentPage = page; state.contentTab = ''; state.markUndo = null; state.favErr = null; state.vnoteEdit = null;
   drawContent(); window.scrollTo({ top: 0 });
 }
@@ -3795,24 +3835,42 @@ function drawContentBody() {
     link ? el('a', { class: 'ghost', href: link, target: '_blank', rel: 'noopener', text: '시트 열기 ↗' }) : null, refresh);
   const backTo = (label, go) => {
     const c = svgChevron(); c.style.transform = 'scaleX(-1)';
-    return el('button', { class: 'back', type: 'button', onclick: () => { go(); state.markUndo = null; state.favErr = null; drawContent(); window.scrollTo({ top: 0 }); } }, c, label);
+    return el('button', { class: 'back', type: 'button', onclick: () => { go(); clearSearch(); state.markUndo = null; state.favErr = null; drawContent(); window.scrollTo({ top: 0 }); } }, c, label);
   };
   const favErr = state.favErr ? el('div', { class: 'msg bad', role: 'alert', text: state.favErr }) : null;
+
+  // 영상 검색: 찾는 말이 있으면 아래 목록 대신 결과를 보여 줌
+  const q = (state.q || '').trim();
+  const search = (sortKey) => {
+    const hit = videoMatcher(q), by = new Map();
+    for (const x of rowsOf(tabs.filter((t) => !t.error), hit, true)) by.set(x.tab.key + '|' + normUrl(x.url), x);   // 같은 제품의 같은 영상은 한 번만
+    const list = sortVideos([...by.values()], sortKey);
+    const g = gallery(['q', q, sortKey].join('|'), list, (x, i) => vidCard(x, i + 1, sortKey, { product: true }));
+    shown.push(...g.shown);
+    const note = state.recent ? null : el('div', { class: 'notice soft', role: 'status', text: state.recentErr ? '최근에 올라온 영상을 모두 불러오지 못해 콘텐츠 기준을 채운 영상에서만 찾았습니다: ' + state.recentErr : '최근에 올라온 영상을 불러오는 중… 지금은 콘텐츠 기준을 채운 영상에서만 찾습니다.' });
+    const none = /v[mt]\.tiktok\.com|tiktok\.com\/t\//i.test(q) ? '짧은 공유 주소로는 찾을 수 없습니다. 크리에이터 이름이나 영상 번호로 찾아 보세요.'
+      : '「' + q + '」에 맞는 영상이 없습니다. 최근 ' + RECENT_DAYS + '일보다 오래된 영상은 콘텐츠 기준을 채운 것만 찾을 수 있습니다.';
+    return {
+      info: el('div', { class: 'cperiod' }, el('span', { class: 'meta', role: 'status', text: '검색 결과 ' + fmtInt.format(list.length) + '개 · 모든 기간' }),
+        el('button', { class: 'ghost sm', type: 'button', text: '검색 지우기', onclick: () => { clearSearch(); state.memoFocus = 'vsearch'; drawContent(); } })),
+      body: [note, ...(list.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: none })])] };
+  };
 
   if (state.contentPage === 'all' && short) {
     // ── 당일·7일 전체 영상: 모든 제품
     const sortKey = state.bestSort || 'gmv';
+    const found = q ? search(sortKey) : null;
     sortVideos(rows, sortKey);
-    const g = gallery(['all', cr.text, sortKey].join('|'), rows, (x, i) => vidCard(x, i + 1, sortKey, { product: true }));
+    const g = found ? null : gallery(['all', cr.text, sortKey].join('|'), rows, (x, i) => vidCard(x, i + 1, sortKey, { product: true }));
     view.replaceChildren(...[
       backTo('콘텐츠 대시보드', () => { state.contentPage = ''; }),
       el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: cr.label + ' 전체 영상' }), actions('')),
       el('p', { class: 'page-sub', text: cr.period === 'range' ? '모든 제품 · 고른 기간에 올라온 영상' : '모든 제품 · 조회수·판매와 관계없이 이 기간에 올라온 영상 모두' }),
-      favErr, recentNote, oldNote,
-      el('div', { class: 'ctools' }, el('span', { class: 'meta', text: cr.text + ' · 영상 ' + fmtInt.format(rows.length) + '개' }),
+      favErr, found ? null : recentNote, found ? null : oldNote,
+      el('div', { class: 'ctools find' }, found ? found.info : el('span', { class: 'meta', text: cr.text + ' · 영상 ' + fmtInt.format(rows.length) + '개' }), searchBox(),
         sortSeg('asort', sortKey, (k) => { state.bestSort = k; drawContent(); })),
-      ...(rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: emptyText })])].filter(Boolean));
-    loadThumbs(g.shown);
+      ...(found ? found.body : rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: emptyText })])].filter(Boolean));
+    loadThumbs(found ? shown : g.shown);
     return;
   }
 
@@ -3850,7 +3908,7 @@ function drawContentBody() {
       all.map((g) => el('option', { value: g.key, text: (g.country ? g.country + ' · ' : '') + g.name + ' (' + g.list.length + ')' })));
     prodSel.value = state.markProd;
     prodSel.addEventListener('change', () => { state.markProd = prodSel.value; state.memoFocus = 'mark-prod'; drawContent(); });
-    const tools = el('div', { class: 'ctools' }, cf ? cf.bar : null, prodSel, sortBar);
+    const tools = el('div', { class: 'ctools' }, cf ? cf.bar : null, el('div', { class: 'ctools-r' }, prodSel, sortBar));
     const body = [];
     const MORE = 12;   // 제품마다 처음 12개. 「더 보기」로 모두
     state.markOpen = state.markOpen || {};
@@ -3924,7 +3982,8 @@ function drawContentBody() {
   const pages = Math.max(1, Math.ceil(best.length / per));
   const page = state.bestPage = Math.max(0, Math.min(state.bestPage || 0, pages - 1));
   const visible = best.slice(page * per, page * per + per);
-  if (open) shown.push(...visible);
+  const found = q ? search(sortKey) : null;
+  if (open && !found) shown.push(...visible);
   const toggle = el('button', { class: 'ghost sm', type: 'button', 'aria-expanded': String(open), 'aria-controls': 'best-body',
     text: open ? '접기' : '펼치기', onclick: () => {
       state.bestOpen = !open; state.focusBest = 'toggle';
@@ -3985,11 +4044,12 @@ function drawContentBody() {
       actions(sheetLink)),
     el('p', { class: 'page-sub', text: (okSheets.map((x) => x.name).join(' · ') || '연동된 콘텐츠 시트 없음') + ' · 제품 ' + cardTabs.length + '개 · 영상 ' + fmtInt.format(total) + '개 · 불러온 시각 ' + d.generatedAt }),
     state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
-    favErr, recentNote, oldNote,
-    el('div', { class: 'ctools' },
-      el('div', { class: 'cperiod' }, mNav, el('span', { class: 'meta', text: periodText })),
+    favErr, found ? null : recentNote, found ? null : oldNote,
+    el('div', { class: 'ctools find' },
+      found ? found.info : el('div', { class: 'cperiod' }, mNav, el('span', { class: 'meta', text: periodText })), searchBox(),
       sortSeg('bsort', sortKey, (k) => { state.bestSort = k; drawContent(); })),
     ...errs,
+    ...(found ? found.body : [
     el('div', { class: 'section-row' },
       el('div', { class: 'srow-l' }, el('h2', { text: '베스트 영상' }), el('span', { class: 'meta', text: '모든 제품 · ' + sortLabel }), toggle,
         short && rows.length ? el('button', { class: 'ghost sm strong', type: 'button', id: 'open-all', text: cr.label + ' 전체 ' + fmtInt.format(rows.length) + '개 보기 →', onclick: () => goContentPage('all') }) : null),
@@ -3997,7 +4057,7 @@ function drawContentBody() {
     bestBody,
     el('div', { class: 'section-row' }, el('h2', { text: '제품별' }), el('span', { class: 'meta', text: cardTabs.length + '개 · 카드를 누르면 그 제품 영상 전체' })),
     cardTabs.length ? el('div', { class: 'ccards' }, cardTabs.map(cardOf))
-      : el('div', { class: 'empty', text: okSheets.length ? '콘텐츠 시트에 제품 탭이 없습니다.' : '연동된 콘텐츠 시트가 없습니다. 관리자 → 시트 설정에서 추가하세요.' })
+      : el('div', { class: 'empty', text: okSheets.length ? '콘텐츠 시트에 제품 탭이 없습니다.' : '연동된 콘텐츠 시트가 없습니다. 관리자 → 시트 설정에서 추가하세요.' })])
   ].filter(Boolean)); // replaceChildren은 null을 글자로 넣으므로 뺌
   // 다시 그린 뒤에도 키보드 위치 유지 (끝에 닿아 버튼이 꺼지면 반대쪽 버튼으로)
   if (state.focusBest) {
@@ -4116,7 +4176,7 @@ function start(data) {
   if (updateBusy(data.update && data.update.request)) state.watching = data.update.request.id;
   renderStatus(data.update);
   document.querySelectorAll('input[name=period]').forEach((i) => i.addEventListener('change', () => {
-    state.period = i.value === 'month' ? 'month' : Number(i.value); if (state.view === 'content') state.crange = null; show(state.pid, state.view);
+    state.period = i.value === 'month' ? 'month' : Number(i.value); if (state.view === 'content') { state.crange = null; clearSearch(); } show(state.pid, state.view);
   }));
   document.getElementById('cal-btn').addEventListener('click', toggleCal);
   // 브라우저 뒤로/앞으로 가기
