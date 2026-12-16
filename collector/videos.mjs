@@ -46,7 +46,9 @@ const GOOGLE_PROFILE = path.join(PROFILE_ROOT, "google-chrome"); // same path as
 const OUT_DIR = path.join(ROOT, "data", "videos");
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const stamp = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" }).replace(/[: ]/g, "").replace(/-/g, "");
-const log = (line) => console.log(`[${new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" })}] ${line}`);
+// Playwright request errors end with a "Call log:" that lists the request's headers, sign-in cookies included: never print it
+const noCallLog = (s) => String(s).replace(/\s*Call log:[\s\S]*$/, "");
+const log = (line) => console.log(`[${new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" })}] ${noCallLog(line)}`);
 
 // ---- 1. TikTok: All videos ----
 const videosUrl = `${r.origin}/insights/video-analysis?shop_region=${r.shopRegion}&shop_id=${r.sellerId}`;

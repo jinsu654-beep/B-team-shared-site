@@ -55,3 +55,32 @@ export async function contentPosts(context, tab, from, to) {
   }
   return urls.size;
 }
+
+/**
+ * 총 초대 · 수락 up to the week's Saturday, counted from the invitation tab the way the dashboard does (readInviteRows_ /
+ * inviteWeeks_ in the .gs): rows with a 요청일 on or before `to`; accepted = 수락여부 Y whose 수락일 (else 요청일) is on or before `to`.
+ */
+export async function inviteTotals(context, sheet, gid, to) {
+  let res;
+  for (let i = 0; ; i++) {
+    res = await context.request.get(`https://docs.google.com/spreadsheets/d/${sheet}/export?format=tsv&gid=${gid}`, { timeout: 60_000 });
+    if (res.status() !== 429 || i >= 5) break; // 429 = too many reads in a short time
+    await new Promise((r) => setTimeout(r, 15_000 * (i + 1)));
+  }
+  if (!res.ok()) throw new Error(`초대장 탭을 읽지 못했습니다 (HTTP ${res.status()})`);
+  const rows = (await res.text()).split(/\r?\n/).map((l) => l.split("\t"));
+  const head = rows[0].map((h) => h.replace(/\s/g, ""));
+  const col = (re) => head.findIndex((h) => re.test(h));
+  const c = { date: col(/요청일|전송|발송|보낸/), acc: col(/수락여부|^수락$/), accDay: col(/수락일/) };
+  if (c.date < 0 || c.acc < 0) throw new Error("초대장 탭 1행에 '요청일' · '수락여부' 머리글이 없습니다");
+  const day = (v) => { const m = (v || "").trim().match(/^(\d{4})[-./]\s*(\d{1,2})[-./]\s*(\d{1,2})/); return m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : ""; };
+  const out = { invited: 0, accepted: 0, later: 0, noDate: 0 };
+  for (const r of rows.slice(1)) {
+    const d = day(r[c.date]);
+    if (!d) { if (r.join("").replace(/[\s\u200b]/g, "")) out.noDate++; continue; }
+    if (d <= to) out.invited++; else out.later++;
+    if (/^(y|yes|o|v|✓|✔|수락|true)$/i.test((r[c.acc] || "").trim()) && ((c.accDay >= 0 && day(r[c.accDay])) || d) <= to) out.accepted++;
+  }
+  if (!out.invited && !out.later) throw new Error("초대장 탭에 요청일이 있는 행이 없습니다");
+  return out;
+}
