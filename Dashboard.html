@@ -770,7 +770,8 @@
 
   /* ===== 리퀴드 글라스 =====
      흐림(blur)은 늘 떠 있는 몇 곳(위쪽 바 · 열린 메뉴 · 캘린더 · 채팅)에만. 버튼 · 탭 · 썸네일 표시는 흐림 없이 반투명 + 밝은 테두리로 같은 느낌만 냄.
-     글과 숫자가 있는 카드는 거의 불투명한 흰색으로 두어 또렷하게 읽히게 함 */
+     카드는 뒤가 비치지 않는 뽀얀 유리: 제품 카드 = 살구·연보라 빛이 도는 판(--panel), 그 위의 숫자·그래프·표 = 우윳빛 칸(--tile).
+     글자는 늘 우윳빛 칸이나 옅은 판 위에만 오고, 카드에는 흐림을 쓰지 않아 카드가 많아도 느려지지 않음 */
   :root {
     --glass-blur: saturate(180%) blur(22px);
     --glass: linear-gradient(160deg, rgba(255,255,255,.84), rgba(255,255,255,.66) 55%, rgba(246,251,252,.76));
@@ -778,17 +779,40 @@
     --glass-on: linear-gradient(180deg, #0d6dd2, #005fc2);
     --edge: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255,255,255,.65);   /* 유리 가장자리에 비치는 빛 */
     --lift: 0 1px 2px rgba(22,50,80,.07), 0 8px 24px rgba(22,50,80,.08);
-    --shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(30,60,90,.05), 0 1px 2px rgba(22,50,80,.04), 0 8px 24px rgba(22,50,80,.06);
-    --radius: 18px;
+    --radius: 24px;
+    --panel: radial-gradient(58% 190px at 92% 0, rgba(255,206,178,.8), rgba(255,220,198,.42) 48%, transparent 78%), radial-gradient(64% 62% at 106% 44%, rgba(172,188,248,.62), transparent 74%), linear-gradient(168deg, #f3f7fe, #e6edfb 58%, #e9e8f4);
+    --tile: linear-gradient(180deg, #fbfcff, #f3f6fd);
+    --tile-hot: linear-gradient(180deg, #ffd3c1, #ffe6d6 48%, #fff6ea);   /* 대표 숫자(GMV) */
+    --rim: inset 0 0 0 1.5px rgba(255,255,255,.95), inset 0 -10px 20px -14px rgba(126,146,206,.3);   /* 두꺼운 유리 가장자리 */
+    --tile-lift: 0 1px 2px rgba(60,76,130,.06), 0 4px 12px rgba(60,76,130,.06);
+    --shadow: var(--rim), 0 0 0 1px rgba(70,90,140,.08), 0 2px 4px rgba(50,66,110,.05), 0 12px 30px rgba(50,66,110,.09);
+    --shadow-up: var(--rim), 0 0 0 1px rgba(70,90,140,.1), 0 4px 8px rgba(50,66,110,.06), 0 20px 44px rgba(50,66,110,.15);
+    --muted: #5b606c; --up: #136029; --down: #b00012;   /* 살구·연보라 빛 위에서도 4.5:1 넘게 */
   }
   body::before { content: ''; position: fixed; z-index: -1; inset: 0; pointer-events: none;
     background: radial-gradient(52vw 46vw at 4% -6%, rgba(120,214,205,.30), transparent 70%), radial-gradient(44vw 42vw at 100% 12%, rgba(250,190,212,.26), transparent 70%), radial-gradient(54vw 44vw at 62% 108%, rgba(150,196,250,.26), transparent 70%), #f4f6f8; }
   html { background: #f4f6f8; } body { background: none; }
-  .card { background: rgba(255,255,255,.9); }
-  .vmain, .vside { border-radius: 16px; }
+  .card, .asec, .ctools { background: var(--tile); }
+  .ctools { border-radius: 22px; }
+  .asec > .card { background: none; }
+  .pcard, .ccard, .card.hero { background: var(--panel); border-radius: 28px; }
+  .card.hero { background: radial-gradient(380px 170px at 84% -12%, rgba(255,206,178,.75), transparent 76%), radial-gradient(420px 210px at 101% 112%, rgba(172,188,248,.55), transparent 76%), linear-gradient(168deg, #f3f7fe, #e6edfb); }
+  .pcard, .ccard, .card.hero { --muted: #4b505c; }
+  .card a, .card .more, .vnote-add, .vby .day.on { color: var(--blue-strong); } .ccard .fav-mini { color: #6f4700; }
+  .pcard:hover, .ccard:hover, .vwrap:hover > * { box-shadow: var(--shadow-up); }
+  .pcard .stat, .pcard .chart-box, .cempty { border-radius: 18px; background: var(--tile); box-shadow: var(--rim), var(--tile-lift); }
+  .pcard .chart-box { padding: 10px 4px 6px; }
+  .stats:not(.inv) > .stat:first-child, .kpi.hot { background: var(--tile-hot); }
+  .phead .thumb, .hero img { border-radius: 20px; box-shadow: 0 0 0 2px #fff, var(--tile-lift); }
+  .pcard .month-nav { background: var(--tile); border-radius: 999px; box-shadow: var(--rim), var(--tile-lift); } .month-nav { border-radius: 999px; } .mnav-btn { border-radius: 50%; }
+  .ccard .more { min-height: 36px; padding: 0 12px 0 16px; border-radius: 999px; background: var(--tile); box-shadow: var(--rim), var(--tile-lift); }
+  .cthumb { border-radius: 14px; box-shadow: 0 0 0 2px rgba(255,255,255,.95), var(--tile-lift); }
+  .vmain, .vside { border-radius: 22px; background: var(--tile); }
+  .vmain .bimg { margin: 6px 6px 0; border-radius: 17px; } .vmarks { inset: 6px 6px auto; }   /* ✓★는 안으로 들어온 썸네일에 맞춤 */
+  .vside { background: #f8faff; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.95), 0 0 0 1px rgba(70,90,140,.08), 0 2px 4px rgba(50,66,110,.05), 0 12px 30px rgba(50,66,110,.09); }
   @media (min-width: 721px) { .vgrid, .btrack { column-gap: 24px; row-gap: 18px; } }   /* 영상-메모 사이(8px)보다 카드끼리를 넓게 → 어느 영상의 메모인지 분명하게 */
   .update-btn, .admin-btn { border-radius: 999px; }
-  .vnote-head { border-radius: 16px 16px 0 0; }
+  .vnote-head { border-radius: 22px 22px 0 0; background: #f8faff; margin: 1.5px -8.5px 0; }
   .top { background: linear-gradient(180deg, rgba(255,255,255,.82), rgba(255,255,255,.66)); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border-bottom: 1px solid rgba(255,255,255,.8); box-shadow: 0 1px 0 rgba(30,60,90,.07), 0 8px 24px rgba(22,50,80,.05); }
   .cmenu, .cal { border-radius: 18px; background: linear-gradient(160deg, rgba(255,255,255,.93), rgba(250,253,254,.86)); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); box-shadow: var(--edge), 0 0 0 1px rgba(30,60,90,.09), 0 16px 44px rgba(22,50,80,.2); }
   .cmenu button:not(.primary) { border-radius: 12px; }
@@ -820,9 +844,9 @@
   .cat-bar.sub { flex: 1 0 100%; padding-left: 14px; border-left: 3px solid rgba(0,113,227,.3); }
   .cat-bar.sub .sub-of { font-size: 13px; font-weight: 700; color: var(--ink-2); }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .top, .cmenu, .cal, .chat { background: #fff; } }
-  @media (prefers-reduced-transparency: reduce) { .top, .cmenu, .cal, .chat, .card { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; } body::before { background: #f5f5f7; } .ghost, .mark-btn { background: #fff; } }
+  @media (prefers-reduced-transparency: reduce) { .top, .cmenu, .cal, .chat, .card, .stat:not(:first-child) { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; } body::before { background: #f5f5f7; } .ghost, .mark-btn { background: #fff; } }
   @media (max-width: 720px) {
-    .top { background: #fcfdfe; }   /* 휴대폰은 흐림을 쓰지 않아(아래 메뉴 자리 때문) 뒤 글자가 비치지 않게 */
+    .top, .tab-row { background: #fcfdfe; }   /* 휴대폰은 흐림을 쓰지 않아(아래 메뉴 자리 때문) 뒤 글자가 비치지 않게 */
     .itable .diff, .itable th:last-child { display: none; } .diff-m { display: block; }
     .min-edit, .sheet-edit { position: sticky; left: 0; width: calc(100vw - 72px); }
     .min-fields .field { flex: 1 1 110px; }
@@ -1052,7 +1076,7 @@ function comboChart(id, p, days, labels, highlight, animate) {
       maintainAspectRatio: false, animation: animate ? { duration: 450, easing: 'easeOutCubic' } : false,
       interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14, font: { size: 12, weight: '600' },
+        legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 10, font: { size: 12, weight: '600' },
           sort: (a, b) => a.datasetIndex - b.datasetIndex,
           generateLabels: (c) => Chart.defaults.plugins.legend.labels.generateLabels(c).map((l) => ({ ...l, fillStyle: l.strokeStyle, lineDash: [], lineWidth: 0 })) } },
         tooltip: { backgroundColor: 'rgba(29,29,31,.92)', padding: 12, cornerRadius: 10, titleFont: { weight: '700' }, boxPadding: 4, callbacks: {
@@ -2279,7 +2303,7 @@ function renderList() {
     for (const k of Object.keys(sums)) { sums[k][0] += t.cur[k]; sums[k][1] += t.prev[k]; }
   }
   const curs = ['USD', 'GBP', 'EUR'].filter((c) => byCur[c]);
-  const gmvTiles = curs.map((c) => el('div', { class: 'card kpi' },
+  const gmvTiles = curs.map((c) => el('div', { class: 'card kpi hot' },
     el('div', { class: 'label' }, dot('gmv'), 'GMV · ' + CUR_LABEL[c]),
     el('div', { class: 'value' }, byCur[c][2] ? money(byCur[c][0], c) : '—', el('span', { class: 'cur', text: c })),
     byCur[c][2] ? deltaEl(byCur[c][0], byCur[c][1]) : el('div', { class: 'delta', text: '이 달 데이터 아직 없음' })));
@@ -2360,7 +2384,7 @@ function renderProduct() {
   const t = totals(p.pid);
   const last = latestOf(p.pid);
   const region = p.country === 'UK' ? 'GB' : p.country;
-  const tile = (s) => el('div', { class: 'card kpi' },
+  const tile = (s) => el('div', { class: 'card kpi' + (s.key === 'gmv' ? ' hot' : '') },
     el('div', { class: 'label' }, dot(s.key), s.label),
     el('div', { class: 'value', text: s.key === 'gmv' ? money(t.cur.gmv, p.currency) : fmtInt.format(t.cur[s.key]) }),
     deltaEl(t.cur[s.key], t.prev[s.key]));
