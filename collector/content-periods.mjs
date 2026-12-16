@@ -442,7 +442,7 @@ try {
         // all numbers of every video with a sale or 1,000 views (the site reads them when someone opens them)
         try {
           const more = packMore(job.product);
-          if (more) { await common.callWebApp({ action: "videoMore", product: job.product, ...more }, { tries: 3 }); log(`[${job.name}] 자세한 지표 ${more.n}개 보냄 (${Math.round(more.data.length / 1024)}KB)`); }
+          if (more) { const r = await common.callWebApp({ action: "videoMore", product: job.product, ...more }, { tries: 3 }); log(r.stale ? `[${job.name}] 자세한 지표: 사이트에 더 새 것이 있어 바꾸지 않음` : `[${job.name}] 자세한 지표 ${more.n}개 보냄 (${Math.round(more.data.length / 1024)}KB)`); }
           const covers = packCovers(job.product);
           if (covers) { await common.callWebApp({ action: "videoMore", product: job.product, ...covers }, { tries: 3 }); log(`[${job.name}] 썸네일 묶음 ${covers.n}개 보냄 (${Math.round(covers.data.length / 1024)}KB)`); }
         } catch (err) { log(`[${job.name}] 자세한 지표를 보내지 못함 (다음에 다시 보냄): ${err.message}`); }
