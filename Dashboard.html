@@ -4469,6 +4469,16 @@ function thumbFor(r, big) {
     onload: (e) => savePic(id, e.target.getAttribute('src')),
     onerror: (e) => { const was = e.target.getAttribute('src'); e.target.removeAttribute('src'); thumbBroken(id, was); } });
 }
+// 제품의 썸네일 주소를 한꺼번에 받음(수집 PC가 수집할 때 묶어 보내 둔 것) → 영상마다 수집 PC의 답(2분마다)을 기다리지 않음. 제품마다 한 번
+const coverPacks = {};
+function loadCoverPack(pid) {
+  if (coverPacks[pid]) return;
+  coverPacks[pid] = 'busy';
+  call('getVideoMore', pid, true)
+    .then(async (r) => { if (r && r.data) addThumbs(Object.fromEntries((await unpackMore(r.data)).filter(([id, src]) => !state.thumbs[id] && thumbLeft(src) > 600000))); })
+    .catch(() => {})
+    .finally(() => { coverPacks[pid] = 'done'; if (state.view === 'content' && state.thumbRows) loadThumbs(state.thumbRows); });
+}
 function loadThumbs(rows, round = 0) {
   state.thumbRows = rows;
   // 저장해 둔 그림을 꺼내는 중이거나 첫 화면 그림을 이미 묻는 중이면, 그 답을 보고 빠진 것만 물음
@@ -4478,17 +4488,21 @@ function loadThumbs(rows, round = 0) {
   }
   const urls = [...new Map(rows.map((r) => [videoIdOf(r.url), r.url])).entries()].filter(([id]) => id && !state.thumbs[id] && !thumbGone.has(id)).map(([, u]) => u).slice(0, 300);   // 서버는 한 번에 300개까지
   if (!urls.length) return;
+  // 빠진 영상이 있는 제품의 묶음을 먼저 받음. 받는 동안에는 서버에 있는 것만 묻고(quiet), 묶음에도 없는 것만 수집 PC에 부탁함
+  const lack = new Set(urls.map(videoIdOf)), packs = [...new Set(rows.filter((r) => lack.has(videoIdOf(r.url))).map((r) => (r.tab && r.tab.pid) || r.pid).filter(Boolean))];
+  packs.forEach(loadCoverPack);
+  const quiet = packs.some((pid) => coverPacks[pid] === 'busy');
   if (state.thumbBusy) { state.thumbNext = rows; return; }   // 묻는 중에 화면이 바뀌면 끝나자마자 이어서
   state.thumbBusy = true;
   clearTimeout(state.thumbTimer);
   const broken = Object.keys(state.thumbBroken || {}).filter((id) => state.thumbBroken[id] === 'ask');
   for (const id of broken) state.thumbBroken[id] = 'asked';
-  call('getVideoThumbs', urls, broken)
+  call('getVideoThumbs', urls, broken, quiet)
     .then((res) => {
       addThumbs(res.thumbs);
       for (const id of res.gone || []) thumbGone.add(id);   // 틱톡에서 지워진 영상: 더 묻지 않음
       const wait = round < 40 ? (round ? 15 : 10) : 0;
-      if (res.waiting && wait) state.thumbTimer = setTimeout(() => { if (state.view === 'content') loadThumbs(state.thumbRows || rows, round + 1); }, wait * 1000);
+      if (res.waiting && wait && !quiet) state.thumbTimer = setTimeout(() => { if (state.view === 'content') loadThumbs(state.thumbRows || rows, round + 1); }, wait * 1000);
     })
     .catch(() => {})
     .finally(() => {

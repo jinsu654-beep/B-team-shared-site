@@ -27,12 +27,12 @@ export async function openVideoList(page, r) {
 }
 
 /** One page of the list, run inside the page. Metrics over mStart..mEnd, videos posted in pStart..pEnd, highest GMV first */
-const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, page, size, play, askMs }) => {
+const FETCH_PAGE = async ({ api, pid, mStart, mEnd, pStart, pEnd, tz, page, size, play, askMs, sort = 1 }) => {
   const body = { params: { detail_list_type: 3, video_list_params_v2: [{
     time_descriptor: { granularity_type: 1, timezone_offset: tz, start_time: mStart, end_time: mEnd, time_option_type: 1 }, // 1 = custom range (3 only accepts 7 days)
     metric_types: [1, 2, 5, 14, 15, 16, 7, 8, 9, 18, 19, 17, 3, 21, 22, 20, 11, 12, 13],
     page_param: { page_no: page, page_size: size },
-    sorter: { sort_type: 1, order_type: 1 },
+    sorter: { sort_type: sort, order_type: 1 },   // 1 = GMV, 3 = views
     filter: { video_post_date: { start_time: pStart, end_time: pEnd, timezone_offset: tz }, product_id: pid } }] },
     module_type: 501, locale: "en" };
   let res, text;
@@ -147,6 +147,15 @@ export const oldFile = (pid) => path.join(OLD_DIR, `${pid}.json`);
 /** { from, first, videos: [{ id, handle, date, views, gmv, sold, w }] } (posted from ≤ date < first) or null */
 export function readOld(pid) {
   try { const d = JSON.parse(fs.readFileSync(oldFile(pid), "utf8")); return Array.isArray(d.videos) && d.from && d.first ? d : null; } catch { return null; }
+}
+
+/** One packed text with the cover addresses of a product's videos (those that still work for an hour) → { at, n, data } or null.
+ *  The site takes it in one go when the product is opened, so nobody waits for this PC to answer picture by picture */
+export function packCovers(pid) {
+  const have = readCovers(), ids = new Set([...(readMore(pid)?.videos ?? []), ...(readOld(pid)?.videos ?? [])].map((v) => v.id));
+  const rows = [...ids].filter((id) => /^https:/.test(have[id] || "") && coverLeft(have[id]) > 3600_000).map((id) => [id, have[id]]);
+  const at = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" }).replace(/\D/g, "");
+  return rows.length ? { kind: "covers", at, n: rows.length, data: gzipSync(JSON.stringify(rows), { level: 9 }).toString("base64") } : null;
 }
 
 // ---- covers on this PC: data/covers.json = { video id: address }. An address works for about a day (x-expires) ----

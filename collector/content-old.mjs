@@ -14,7 +14,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { ROOT, REGIONS, openProfile, profileInUse, loginMarker, within } from "./regions.mjs";
 import { DATA, callWebApp, withLock } from "./common.mjs";
-import { readPage, PAGE_SIZE, openVideoList, saveCovers, OLD_DIR, oldFile, readOld, MORE, MORE_SUMS } from "./video-list.mjs";
+import { readPage, PAGE_SIZE, openVideoList, saveCovers, OLD_DIR, oldFile, readOld, packCovers, MORE, MORE_SUMS } from "./video-list.mjs";
 
 const F = MORE.indexOf("finish"), B = MORE.indexOf("perBuyer");   // the two averages in v.x
 
@@ -112,7 +112,7 @@ async function readProduct(job) {
   }
 }
 
-/** Today's cover addresses of the older videos that meet the minimums. Highest GMV first, so a few pages of each 90-day piece hold them all → { id: address } */
+/** Today's cover addresses of the older videos the site can show. By views, then by GMV, so each 90-day piece is read only as far as needed → { id: address } */
 async function readOldCovers(region, jobs) {
   const r = REGIONS[region], covers = {};
   for (let i = 0; i < 20 && profileInUse(r); i++) await new Promise((ok) => setTimeout(ok, 1000));
@@ -123,14 +123,17 @@ async function readOldCovers(region, jobs) {
     const { api, tz } = await within(openVideoList(page, r), 4 * 60_000, "셀러센터 화면이 열리지 않음");
     const sec = (d) => Date.parse(d + "T00:00:00Z") / 1000 - tz;
     for (const job of jobs) {
-      const d = readOld(job.product), want = new Set((d?.videos ?? []).filter(passes(job)).map((v) => v.id));
-      const starts = [...new Set((d?.videos ?? []).filter((v) => want.has(v.id)).map((v) => v.w))].sort();
-      for (const w of starts) {
-        for (let p = 1; p <= 10 && want.size; p++) {
-          const seg = await readPage(page, { api, pid: String(job.product), mStart: sec(w), mEnd: sec(addDays(w, WIN)), pStart: sec(d.from), pEnd: sec(d.first), tz, page: p, size: PAGE_SIZE }, { pauses: [10_000] });
+      const d = readOld(job.product), want = new Set((d?.videos ?? []).map((v) => v.id));
+      const starts = [...new Set((d?.videos ?? []).map((v) => v.w))].sort();
+      for (const w of starts) for (const sort of [3, 1]) {
+        const here = d.videos.filter((v) => v.w === w && want.has(v.id)).length;
+        for (let p = 1, dry = 0; p <= 60 && dry < 3 && d.videos.some((v) => v.w === w && want.has(v.id)) && here; p++) {
+          const seg = await readPage(page, { api, pid: String(job.product), mStart: sec(w), mEnd: sec(addDays(w, WIN)), pStart: sec(d.from), pEnd: sec(d.first), tz, page: p, size: PAGE_SIZE, sort }, { pauses: [10_000] });
           if (seg.error) throw new Error(`[${job.name}] ${seg.error}`);
+          const n = want.size;
           for (const v of seg.rows) if (v.cover && want.delete(v.id)) covers[v.id] = v.cover;
-          if (!seg.rows.length || p * PAGE_SIZE >= seg.total || seg.rows.every((v) => !v.sold)) break;
+          dry = n === want.size ? dry + 1 : 0;
+          if (!seg.rows.length || p * PAGE_SIZE >= seg.total) break;
           await page.waitForTimeout(200);
         }
       }
@@ -141,10 +144,10 @@ async function readOldCovers(region, jobs) {
   return covers;
 }
 const passes = (job) => (v) => v.views >= Number(job.minViews ?? 2000) && v.sold >= Number(job.minSold ?? 5) && v.gmv >= Number(job.minGmv ?? 0);
-/** To this PC's list and to the site, so nobody waits for a picture */
-async function giveCovers(covers) {
+/** To this PC's list and to the site, so nobody waits for a picture. first = the videos that meet the minimums (the rest goes in the packs) */
+async function giveCovers(covers, first) {
   saveCovers(covers);
-  const ids = Object.keys(covers);
+  const ids = Object.keys(covers).filter((id) => !first || first.has(id));
   if (PUSH) for (let i = 0; i < ids.length; i += 400) await callWebApp({ action: "thumbs", thumbs: Object.fromEntries(ids.slice(i, i + 400).map((id) => [id, covers[id]])), failed: [] }, { tries: 2 });
   return ids.length;
 }
@@ -179,7 +182,7 @@ for (const job of jobs) {
     const d = await withLock(() => readProduct(job), { waitMs: 60 * 60_000 });
     if (d?.busy) throw new Error("다른 수집이 1시간 넘게 브라우저를 쓰고 있음");
     const ok = passes(job);
-    try { await giveCovers(Object.fromEntries(d.videos.filter((v) => v.cover && ok(v)).map((v) => [v.id, v.cover]))); } catch (err) { log(`[${job.name}] 썸네일 주소를 보내지 못함: ${err.message}`); }
+    try { await giveCovers(Object.fromEntries(d.videos.filter((v) => v.cover).map((v) => [v.id, v.cover])), new Set(d.videos.filter(ok).map((v) => v.id))); } catch (err) { log(`[${job.name}] 썸네일 주소를 보내지 못함: ${err.message}`); }
     read.add(job.product);
     for (const v of d.videos) delete v.cover;
     const tmp = `${oldFile(job.product)}.tmp`;
@@ -201,13 +204,16 @@ for (const job of jobs) {
 }
 // the other products: only today's cover addresses (about a minute per country)
 if (!PIDS) for (const key of Object.keys(REGIONS)) {
-  const left = every.filter((j) => j.region === key && !read.has(j.product) && readOld(j.product)?.videos.some(passes(j)));
+  const left = every.filter((j) => j.region === key && !read.has(j.product) && readOld(j.product)?.videos.length);
   if (!left.length || skip.has(key) || age(loginMarker(key)) < 5 * 60_000) continue;
   const t0 = Date.now();
   try {
     const covers = await withLock(() => readOldCovers(key, left), { waitMs: 60 * 60_000 });
     if (covers?.busy) throw new Error("다른 수집이 1시간 넘게 브라우저를 쓰고 있음");
-    log(`${key}: 예전 영상 썸네일 주소 ${await giveCovers(covers)}개 새로 받음 (제품 ${left.length}개, ${Math.round((Date.now() - t0) / 1000)}초)`);
+    const first = new Set(left.flatMap((j) => readOld(j.product).videos.filter(passes(j)).map((v) => v.id)));
+    await giveCovers(covers, first);
+    log(`${key}: 예전 영상 썸네일 주소 ${Object.keys(covers).length}개 새로 받음 (제품 ${left.length}개, ${Math.round((Date.now() - t0) / 1000)}초)`);
+    if (PUSH) for (const j of left) { const pack = packCovers(j.product); if (pack) await callWebApp({ action: "videoMore", product: j.product, ...pack }, { tries: 3 }); }
   } catch (err) { failed++; log(`✘ ${key}: 예전 영상 썸네일 — ${err.message}`); }
   await new Promise((ok) => setTimeout(ok, 15_000));
 }

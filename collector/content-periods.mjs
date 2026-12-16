@@ -35,7 +35,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { ROOT, REGIONS, PROFILE_ROOT, openProfile, profileInUse, within } from "./regions.mjs";
-import { readPage, PAGE_SIZE, openVideoList, saveCovers, readCovers, readOld, saveMore, packMore, moreOk } from "./video-list.mjs";
+import { readPage, PAGE_SIZE, openVideoList, saveCovers, readCovers, readOld, saveMore, packMore, packCovers, moreOk } from "./video-list.mjs";
 
 const require = createRequire(path.join(ROOT, "package.json"));
 const { chromium } = require("playwright-core");
@@ -443,6 +443,8 @@ try {
         try {
           const more = packMore(job.product);
           if (more) { await common.callWebApp({ action: "videoMore", product: job.product, ...more }, { tries: 3 }); log(`[${job.name}] 자세한 지표 ${more.n}개 보냄 (${Math.round(more.data.length / 1024)}KB)`); }
+          const covers = packCovers(job.product);
+          if (covers) { await common.callWebApp({ action: "videoMore", product: job.product, ...covers }, { tries: 3 }); log(`[${job.name}] 썸네일 묶음 ${covers.n}개 보냄 (${Math.round(covers.data.length / 1024)}KB)`); }
         } catch (err) { log(`[${job.name}] 자세한 지표를 보내지 못함 (다음에 다시 보냄): ${err.message}`); }
         // today's cover addresses go along, so nobody waits for thumbs.mjs when opening the site (an address works for about a day)
         if (!SAVED) try {

@@ -2719,6 +2719,7 @@ function saveVideoMore_(b) {
   var pid = String(b.product || ''), at = String(b.at || ''), data = String(b.data || '');
   if (!/^\d{15,22}$/.test(pid) || !/^\d{14}$/.test(at)) throw new Error('videoMore: 제품 PID 또는 수집 시각이 없습니다.');
   if (!data || data.length > VMORE_MAX || !/^[A-Za-z0-9+\/]+=*$/.test(data)) throw new Error('videoMore: 내용이 올바르지 않습니다.');
+  if (b.kind === 'covers') pid += ':c';   // 그 제품 영상들의 썸네일 주소 묶음 [[영상 번호, 주소], …]
   var sh = vmoreTab_(true), r = vmoreRow_(sh, pid);
   if (r && String(sh.getRange(r, 2).getDisplayValue()) > at) return { ok: true, stale: true };   // 다른 PC가 더 새로 보낸 것이 있음
   var row = [pid, at, String(Number(b.n) || 0)];
@@ -2733,11 +2734,12 @@ function saveVideoMore_(b) {
   bigCacheDrop_('VMORE_' + pid);
   return { ok: true, n: Number(b.n) || 0 };
 }
-// 사이트: 제품 하나의 자세한 지표 { at, data } (아직 없으면 null)
-function getVideoMore(pid) {
+// 사이트: 제품 하나의 자세한 지표 { at, data } (아직 없으면 null). covers=true 면 썸네일 주소 묶음
+function getVideoMore(pid, covers) {
   requireCompany_();
   pid = String(pid || '');
   if (!/^\d{15,22}$/.test(pid)) return null;
+  if (covers) pid += ':c';
   var key = 'VMORE_' + pid, hit = bigCacheGet_(key);
   if (hit) return hit;
   var sh = vmoreTab_(false), r = sh ? vmoreRow_(sh, pid) : 0;
