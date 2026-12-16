@@ -12,7 +12,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { REGIONS, openProfile, profileInUse, loginMarker } from "./regions.mjs";
 import { DATA, log, callWebApp, withLock } from "./common.mjs";
-import { readPage, PAGE_SIZE, openVideoList, takeFrame, readCovers, saveCovers, coverLeft } from "./video-list.mjs";
+import { readPage, PAGE_SIZE, openVideoList, takeFrame, readCovers, saveCovers, coverLeft, readOld } from "./video-list.mjs";
 
 const LOCK = path.join(DATA, "thumbs.lock"), REST = path.join(DATA, "thumbs-rest"), LISTS = path.join(DATA, "content");
 const MAX_MS = 8 * 60_000, IDLE_MS = 90_000, ASK_MS = 15_000, REST_MS = 10 * 60_000;
@@ -32,6 +32,7 @@ function videoIndex() {
   try { files = fs.readdirSync(LISTS); } catch {}
   for (const f of files.sort()) { const m = f.match(/^(\d{15,22})-\d+\.json$/); if (m) newest[m[1]] = f; }
   for (const [pid, f] of Object.entries(newest)) {
+    for (const v of readOld(pid)?.videos ?? []) out.set(String(v.id), { pid, day: v.date, first: v.w });   // posted more than 90 days ago
     try {
       const d = JSON.parse(fs.readFileSync(path.join(LISTS, f), "utf8"));
       out.at = Math.max(out.at, fs.statSync(path.join(LISTS, f)).mtimeMs);

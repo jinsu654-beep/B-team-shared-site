@@ -2044,7 +2044,7 @@ function log_(level, target, message) {
 var CONTENT_SHEET_DEFAULT = '1ND3IRYdvMS7kxF13zA4Vo38eXNcbFQsnRWgihzhZc5Y';
 var CONTENT_CACHE_SEC = 1800;   // 30분. 수집 PC가 쓰면 바로 지우고, 사이트는 2분 넘은 캐시를 받으면 뒤에서 새로 읽어 맞춤
 var CONTENT_CACHE_KEY = 'CONTENT_V3';
-var RECENT_CACHE_KEY = 'RECENT_V1';   // 당일·7일용 최근 영상 (수천 개라 따로 보냄: 콘텐츠 화면이 먼저 뜨고 뒤에서 받음)
+var RECENT_CACHE_KEY = 'RECENT_V2';   // 당일·7일용 최근 영상 (수천 개라 따로 보냄: 콘텐츠 화면이 먼저 뜨고 뒤에서 받음)
 
 // 큰 값 캐시: CacheService 값 하나는 100KB까지라 영상 1,000개가 넘는 콘텐츠 데이터는 그대로 못 넣음 →
 // gzip으로 줄이고(보통 1/8) base64로 바꿔 90KB씩 나눠 넣음. 조각 이름에 넣은 시각을 붙여, 동시에 써도 다른 회차 조각이 섞이지 않음
@@ -2108,10 +2108,42 @@ function setContentSheetIds_(ids) {
 // 시트가 여럿이면 탭 이름 앞에 시트 이름을 붙여 구분 (tab.key). 열 수 없는 시트는 sheets[].error 로 알림
 function getContentData(fresh) {
   requireCompany_();
-  return contentData_(fresh);
+  return withoutOld_(contentData_(fresh));
+}
+// 90일 지난 영상(수천 개)은 첫 화면을 늦추지 않게 빼고, getContentRecent 가 짧은 모양으로 따로 보냄.
+// 기준일 = 가장 최근 게시일에서 89일 전이 든 달의 1일 (30·60·90일과 최근 몇 달은 첫 화면 데이터만으로 보임)
+function oldCut_(tabs) {
+  var last = '';
+  tabs.forEach(function (t) { t.videos.forEach(function (v) { if (/^20\d\d-\d\d-\d\d$/.test(v.date) && v.date > last) last = v.date; }); });
+  return last ? new Date(Date.parse(last + 'T00:00:00Z') - 89 * 86400000).toISOString().slice(0, 7) + '-01' : '';
+}
+function isOldVideo_(v, cut) { return Boolean(cut) && /^20\d\d-\d\d-\d\d$/.test(v.date) && v.date < cut && CONTENT_VIDEO_URL.test(v.url); }
+function withoutOld_(d) {
+  var cut = oldCut_(d.tabs), months = {}, from = '';
+  d.tabs.forEach(function (t) {
+    t.videos = t.videos.filter(function (v) {
+      if (!isOldVideo_(v, cut)) return true;
+      months[v.date.slice(0, 7)] = true;
+      if (!from || v.date < from) from = v.date;
+      return false;
+    });
+  });
+  d.old = { cut: cut, months: Object.keys(months).sort(), from: from };
+  return d;
+}
+// { '시트ID|gid': [['핸들/영상ID', 날짜, VIEW, GMV, sold, 메모], …] }
+function oldVideos_(tabs) {
+  var cut = oldCut_(tabs), out = {};
+  tabs.forEach(function (t) {
+    var rows = t.videos.filter(function (v) { return isOldVideo_(v, cut); }).map(function (v) {
+      return [v.url.replace('https://www.tiktok.com/@', '').replace('/video/', '/'), v.date, v.views, v.gmv, v.sold, v.memo || ''];
+    });
+    if (rows.length) out[t.sheetId + '|' + t.gid] = rows;
+  });
+  return out;
 }
 
-// 당일·7일용 최근 영상: { tabs: { '시트ID|gid': [['핸들/영상ID', 날짜, VIEW, GMV, sold, 메모], …] } }
+// 당일·7일용 최근 영상 tabs 와 90일 지난 영상 old: { tabs: { '시트ID|gid': [['핸들/영상ID', 날짜, VIEW, GMV, sold, 메모], …] }, old: 같은 모양 }
 function getContentRecent() {
   requireCompany_();
   var ids = contentSheetIds_(), c = bigCacheGet_(RECENT_CACHE_KEY);
@@ -2121,7 +2153,7 @@ function getContentRecent() {
   if (d && d.tabs && d.ids && d.ids.join() === ids.join()) {
     var known = {};
     allProducts_().forEach(function (p) { known[String(p.pid)] = p; });
-    var out = { ids: ids, tabs: attachRecent_(d.tabs, known) };
+    var out = { ids: ids, tabs: attachRecent_(d.tabs, known), old: oldVideos_(d.tabs) };
     if (ver.charAt(0) !== 'w' && cacheVer_(CONTENT_CACHE_KEY) === ver) bigCachePut_(RECENT_CACHE_KEY, out, CONTENT_CACHE_SEC);
     return out;
   }
@@ -2161,7 +2193,7 @@ function contentData_(fresh, box) {
   });
   if (!sheets.some(function (x) { return !x.error; }) && sheets.length) throw new Error(sheets[0].error);
   tabs = mergeContentTabsByPid_(tabs.filter(function (t) { return !t.summary; }));
-  var recent = { ids: ids, tabs: attachRecent_(tabs, known) };
+  var recent = { ids: ids, tabs: attachRecent_(tabs, known), old: oldVideos_(tabs) };
   if (box) box.recent = recent;
   var multi = sheets.filter(function (x) { return !x.error; }).length > 1;
   tabs.forEach(function (t) { t.key = multi ? t.sheetName + ' › ' + t.name : t.name; });
@@ -2493,11 +2525,18 @@ function contentWrite_(b) {
     var u = String(x[5]); fresh[u] = true;
     return [String(x[0]), String(x[1]), num(x[2]), num(x[3]), num(x[4]), u, clean(memo[u])];
   });
-  var old = body.filter(function (r) { var u = String(r[5]).trim(); return !fresh[u] && String(r[1]) < first; })
+  // 90일 지난 영상도 다시 읽은 날짜(oldFrom ~ oldTo)라면, 이번에 안 온 줄(기준을 올렸거나 지워진 영상, 크리에이터 이름이 바뀐 예전 주소)은 뺌.
+  // 특이사항·메모·즐겨찾기·피드백 완료가 있는 것은 남김
+  var marked = markedUrls_(), isYmd = function (v) { return /^\d{4}-\d\d-\d\d$/.test(String(v || '')); }, reread = isYmd(b.oldFrom) && isYmd(b.oldTo);
+  var old = body.filter(function (r) {
+    var u = String(r[5]).trim(), d = String(r[1]);
+    if (fresh[u] || d >= first) return false;
+    return !(reread && d >= b.oldFrom && d <= b.oldTo) || Boolean(clean(r[6]) || marked[u]);
+  })
     .map(function (r) { return [String(r[0]).replace(/^'/, ''), String(r[1]), num(r[2]), num(r[3]), num(r[4]), String(r[5]).trim(), clean(r[6])]; });
   // 90일 안인데 이번에 안 온 영상(기준을 올렸거나 숫자가 줄어 빠짐) 중 특이사항·메모·즐겨찾기·피드백 완료가 있는 것은 버리지 않고
   // 「최근영상」 탭으로 옮김. 그 탭에 못 쓰면 콘텐츠 시트에 그대로 둠
-  var pid = /^\d{15,22}$/.test(String(b.product || '')) ? String(b.product) : '', marked = markedUrls_();
+  var pid = /^\d{15,22}$/.test(String(b.product || '')) ? String(b.product) : '';
   var left = body.filter(function (r) { var u = String(r[5]).trim(); return !fresh[u] && String(r[1]) >= first && (clean(r[6]) || marked[u]); })
     .map(function (r) { return [String(r[0]).replace(/^'/, ''), String(r[1]), num(r[2]), num(r[3]), num(r[4]), String(r[5]).trim(), clean(r[6])]; });
   contentChanged_(true);   // 여기부터 끝날 때까지 읽은 값은 캐시에 넣지 않음
@@ -3153,17 +3192,19 @@ function saveVideoMemo(m) {
     if (n) {
       cacheTouch_(CONTENT_CACHE_KEY, false);
       cached = bigCacheGet_(CONTENT_CACHE_KEY);
+      var inOld = false;   // 90일 지난 영상은 「최근영상」 캐시에도 들어 있음
       if (cached && cached.tabs) {
-        cached.tabs.forEach(function (t) { t.videos.forEach(function (v) { if (String(v.url).split('?')[0] === url) v.memo = text; }); });
+        var cut = oldCut_(cached.tabs);
+        cached.tabs.forEach(function (t) { t.videos.forEach(function (v) { if (String(v.url).split('?')[0] === url) { v.memo = text; if (isOldVideo_(v, cut)) inOld = true; } }); });
         delete cached.cached;
         bigCachePut_(CONTENT_CACHE_KEY, cached, CONTENT_CACHE_SEC);
       } else bigCacheDrop_(CONTENT_CACHE_KEY);
       // 최근 영상 목록에 없는 영상이면 그 캐시는 그대로 맞음 (지우면 다음 화면이 다시 읽느라 느려짐)
-      var rc = inRecent ? bigCacheGet_(RECENT_CACHE_KEY) : null;
-      if (!inRecent) { /* 그대로 */ }
+      var rc = inRecent || inOld ? bigCacheGet_(RECENT_CACHE_KEY) : null;
+      if (!inRecent && !inOld) { /* 그대로 */ }
       else if (rc && rc.tabs) {
         var short = url.replace('https://www.tiktok.com/@', '').replace('/video/', '/');
-        Object.keys(rc.tabs).forEach(function (k) { rc.tabs[k].forEach(function (x) { if (x[0] === short) x[5] = text; }); });
+        [rc.tabs, rc.old || {}].forEach(function (g) { Object.keys(g).forEach(function (k) { g[k].forEach(function (x) { if (x[0] === short) x[5] = text; }); }); });
         bigCachePut_(RECENT_CACHE_KEY, rc, CONTENT_CACHE_SEC);
       } else bigCacheDrop_(RECENT_CACHE_KEY);
     }
@@ -4377,10 +4418,12 @@ function opsFillBlock_(o, b, p, gmv, tz, res, inv, posts) {
     dirty[i] = true; dirtyCols[c] = true;
     save(); changed[kind]++;
   };
+  // 게시 수는 매일 읽는 90일 안에 다 들어가는 주만 (그 앞 주는 적힌 값 그대로. 캘린더용 예전 영상 때문에 지난 숫자가 바뀌지 않게)
+  var postFrom = addDay_(Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'), -80);
   weeks.forEach(function (w) {
     if (gmv[w] != null) put(w, gcol, Math.round(gmv[w] * 100) / 100, wroteG, null, 'gmv');
     // 콘텐츠 게시 수: 콘텐츠 시트에 이 제품 영상이 있으면 그 주 게시 수(없는 주는 0), 없으면 초대장 탭의 게시일
-    if (posts) put(w, cols.posts, posts[w] || 0, wroteI, 'p', 'posts');
+    if (posts && w >= postFrom) put(w, cols.posts, posts[w] || 0, wroteI, 'p', 'posts');
     var s = inv[w];
     if (!s) return;
     put(w, cols.total, s.total, wroteI, 't', 'inv');

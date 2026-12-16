@@ -35,7 +35,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { ROOT, REGIONS, PROFILE_ROOT, openProfile, profileInUse, within } from "./regions.mjs";
-import { readPage, PAGE_SIZE, openVideoList, saveCovers, readCovers } from "./video-list.mjs";
+import { readPage, PAGE_SIZE, openVideoList, saveCovers, readCovers, readOld } from "./video-list.mjs";
 
 const require = createRequire(path.join(ROOT, "package.json"));
 const { chromium } = require("playwright-core");
@@ -401,6 +401,9 @@ try {
     if (!d) continue;
     const raw = rawRows(job, d.videos);
     const recent = DASH ? recentRows(job, d) : [];
+    // videos older than the 90 days, read once a week by content-old.mjs (the tab keeps its own older rows when there is no file)
+    const old = DASH ? readOld(job.product) : null, inRaw = new Set(raw.map((x) => x[5].split("/").pop()));
+    const oldRaw = old ? rawRows(job, old.videos.filter((v) => v.date < d.first && !inRaw.has(v.id))) : [];
     if (!SAVED) {
       // covers of the videos the site shows (data/covers.json → thumbs.mjs); not kept in the data/content files
       const shown = new Set([...raw.map((x) => x[5]), ...recent.map((x) => x[4])].map((u) => u.split("/").pop()));
@@ -419,8 +422,8 @@ try {
       try {
         const r = await common.callWebApp({ action: "contentWrite", sheet: job.sheet, gid: job.gid, tab: job.tab, first: d.first,
           product: job.product, recent, dataAt: d.at || stamp, saved: SAVED || undefined, min: job.min,
-          rows: raw.map((x) => x.slice(0, 6)), summary: summaryRows(job, d, []) });
-        log(`✔ [${job.name}] '${r.tab}' 영상 ${r.videos}행${r.kept ? ` (+ 90일 전 ${r.kept}행 유지)` : ""} · 기간 ${r.periods}행${r.recent == null ? "" : ` · 최근 영상 ${r.recent}행`}${r.recentError ? ` · 최근 영상 저장 실패: ${r.recentError}` : ""}`);
+          rows: raw.concat(oldRaw).map((x) => x.slice(0, 6)), oldFrom: old?.from, oldTo: old ? addDays(old.first, -1) : undefined, summary: summaryRows(job, d, []) });
+        log(`✔ [${job.name}] '${r.tab}' 영상 ${r.videos - oldRaw.length}행${oldRaw.length ? ` · 90일 지난 영상 ${oldRaw.length}행` : ""}${r.kept ? ` (+ 90일 전 ${r.kept}행 유지)` : ""} · 기간 ${r.periods}행${r.recent == null ? "" : ` · 최근 영상 ${r.recent}행`}${r.recentError ? ` · 최근 영상 저장 실패: ${r.recentError}` : ""}`);
         if (r.recentError) failed++;
         sent.add(job.product);
         // today's cover addresses go along, so nobody waits for thumbs.mjs when opening the site (an address works for about a day)

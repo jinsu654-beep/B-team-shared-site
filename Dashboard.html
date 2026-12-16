@@ -2678,7 +2678,8 @@ const allVids = (t) => (t.extra && t.extra.length ? t.videos.concat(t.extra) : t
 function contentRange(tabs) {
   const days = tabs.flatMap((t) => t.videos.map((v) => v.date)).filter(isDay).sort();
   let last = days.at(-1) || '';
-  const months = [...new Set(days.map((d) => d.slice(0, 7)))];
+  // 90일 지난 영상은 뒤에서 따로 받으므로, 도착하기 전에도 그 달로 넘길 수 있게 서버가 알려 준 달을 더함
+  const months = [...new Set(((state.content && state.content.old && state.content.old.months) || []).concat(days.map((d) => d.slice(0, 7))))].sort();
   const period = state.period === 'month' ? 'month' : Number(state.period) || 30;
   const month = months.includes(state.contentMonth) ? state.contentMonth : months.at(-1) || '';
   const out = { period, months, month, last, start: '', end: '', label: '', text: '', by: null, all: false };
@@ -2723,7 +2724,8 @@ function contentRange(tabs) {
 const cal = { el: null, from: '', to: '', month: '' };
 function calBounds() {
   const days = ((state.content && state.content.tabs) || []).filter((t) => !t.error).flatMap((t) => allVids(t).map((v) => v.date)).filter((d) => isDay(d) && d > '2000').sort();
-  return { min: days[0] || '', max: days.at(-1) || '' };
+  const old = ((state.content && state.content.old) || {}).from;   // 아직 도착하지 않은 90일 지난 영상의 첫 날짜
+  return { min: old && days.length && old < days[0] ? old : days[0] || '', max: days.at(-1) || '' };
 }
 function closeCal(refocus) {
   if (!cal.el) return;
@@ -2842,10 +2844,19 @@ function setContent(d) {
   loadRecent();
   backfillThumbs();
 }
-// 당일·7일용 최근 영상(수천 개)은 화면이 뜬 뒤 따로 받음. 탭마다 t.extra 로 붙임
+// 당일·7일용 최근 영상과 90일 지난 영상(각각 수천 개)은 화면이 뜬 뒤 따로 받음. 최근 영상은 탭마다 t.extra 로, 90일 지난 영상(콘텐츠 기준을 채운 것)은 t.videos 에 붙임
 function applyRecent() {
   for (const t of (state.content && state.content.tabs) || []) {
-    const rows = state.recent.tabs[t.sheetId + '|' + t.gid] || [], at = new Map(t.videos.map((v) => [v.url, v]));
+    const key = t.sheetId + '|' + t.gid, rows = state.recent.tabs[key] || [];
+    t.videos = t.videos.filter((v) => !v.old);
+    const at = new Map(t.videos.map((v) => [v.url, v]));
+    for (const [k, date, views, gmv, sold, memo] of (state.recent.old || {})[key] || []) {
+      const i = k.lastIndexOf('/'), creator = k.slice(0, i), url = 'https://www.tiktok.com/@' + creator + '/video/' + k.slice(i + 1);
+      if (at.has(url)) continue;
+      const v = { pid: t.pid, date, views, gmv, sold, url, creator, memo: memo || '', old: true };
+      keepMemo(v, state.recent.t0);
+      t.videos.push(v); at.set(url, v);
+    }
     t.extra = [];
     for (const [k, date, views, gmv, sold, memo] of rows) {
       const i = k.lastIndexOf('/'), creator = k.slice(0, i), url = 'https://www.tiktok.com/@' + creator + '/video/' + k.slice(i + 1), same = at.get(url);
@@ -2856,22 +2867,23 @@ function applyRecent() {
     }
   }
 }
+const oldMonth = (m) => Boolean(m && state.content && state.content.old && m + '-01' < state.content.old.cut);   // 뒤에서 따로 받는 달
 function loadRecent() {
   if (state.recentBusy) { state.recentAgain = true; return; }
   state.recentBusy = true; state.recentAgain = false;
   const t0 = Date.now();
   call('getContentRecent')
     .then((r) => {
-      const same = state.recent && JSON.stringify(state.recent.tabs) === JSON.stringify(r.tabs);
+      const same = state.recent && JSON.stringify([state.recent.tabs, state.recent.old]) === JSON.stringify([r.tabs, r.old || {}]);
       state.recentErr = null;
-      state.recent = { tabs: r.tabs || {}, t0 };
+      state.recent = { tabs: r.tabs || {}, old: r.old || {}, t0 };
       applyRecent();
       return same;
     })
     .catch((x) => { state.recentErr = errText(x); return false; })
     .then((same) => {
       state.recentBusy = false;
-      if (state.view === 'content' && state.content && !same && (shortPeriod() || state.q || state.contentPage || state.contentTab)) drawContent();
+      if (state.view === 'content' && state.content && !same && (shortPeriod() || state.q || state.contentPage || state.contentTab || oldMonth(state.period === 'month' && state.contentMonth))) drawContent();
       if (state.recentAgain) loadRecent();
     });
 }
@@ -3815,7 +3827,7 @@ function drawContentBody() {
     mBtn(-1), el('span', { class: 'mlabel', 'aria-live': 'polite', text: monthLabel(cr.month) }), mBtn(1)) : null;
   const periodText = cr.start ? cr.text : '게시일이 있는 영상이 없습니다';
   // 당일·7일: 전체 영상을 받는 중이거나 아직 수집되지 않았으면 알림
-  const recentNote = !short ? null : !state.recent ? (state.recentErr ? el('div', { class: 'notice', text: '기준 미달 영상까지 모두 불러오지 못했습니다: ' + state.recentErr })
+  const recentNote = !short ? (cr.period === 'month' && oldMonth(cr.month) && !state.recent ? el('div', { class: 'notice soft', role: 'status', text: state.recentErr ? '이 달의 영상을 불러오지 못했습니다: ' + state.recentErr : '이 달의 영상을 불러오는 중…' }) : null) : !state.recent ? (state.recentErr ? el('div', { class: 'notice', text: '기준 미달 영상까지 모두 불러오지 못했습니다: ' + state.recentErr })
       : el('div', { class: 'notice soft', role: 'status', text: '이 기간에 올라온 영상을 모두 불러오는 중… 지금은 ' + minWords(selTab) + ' 영상만 보입니다.' }))
     : !tabs.some((t) => t.extra && t.extra.length) ? el('div', { class: 'notice soft', text: '이 기간의 전체 영상은 다음 「콘텐츠 업데이트」부터 보입니다. 지금은 ' + minWords(selTab) + ' 영상만 있습니다.' }) : null;
   // 캘린더로 고른 기간이 모든 영상을 받아 둔 날보다 앞이면: 그 날짜는 기준을 채운 영상만 있음을 알림
@@ -4169,7 +4181,7 @@ async function backfillThumbs() {
   await Promise.all([picOpen, state.thumbTop]);
   await new Promise((ok) => setTimeout(ok, 3000));
   const ids = new Map();
-  for (const t of (state.content && state.content.tabs) || []) for (const v of t.videos) { const id = videoIdOf(v.url); if (id && !state.thumbs[id] && !thumbGone.has(id)) ids.set(id, v); }
+  for (const t of (state.content && state.content.tabs) || []) for (const v of t.videos) { if (v.old) continue; const id = videoIdOf(v.url); if (id && !state.thumbs[id] && !thumbGone.has(id)) ids.set(id, v); }   // 90일 지난 영상은 볼 때만
   const urls = [...ids.values()].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 1500).map((v) => v.url);
   try { for (let i = 0; i < urls.length; i += 300) addThumbs((await call('getVideoThumbs', urls.slice(i, i + 300), [], true)).thumbs); } catch (e) { /* 화면에 나올 때 물음 */ }
 }

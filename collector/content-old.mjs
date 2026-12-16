@@ -1,0 +1,146 @@
+// Videos posted 91 to 270 days ago, for the calendar of the content dashboard (content-periods.mjs reads the newest 90 days).
+//   node collector/content-old.mjs --due [--max 3]    (products whose file is missing or 6 days old, oldest first; auto-run.mjs does this
+//                                                      after every content update, 3 products a time, so each product comes about once a week)
+//   node collector/content-old.mjs --pids <PID,PID>   (these products now)      --no-push (files only)
+// Seller Center gives sales for at most about 130 days in one question and for about 280 days back; further back it answers
+// with an empty list and no error, so 270 days is the limit here. The sales of a video = the sum of the 90-day pieces since
+// its post date (checked: the pieces add up to the same numbers as one question over the whole time).
+// → data/content-old/<PID>.json, every video with a sale or 1,000 views. content-periods.mjs puts those that meet the product's
+//   콘텐츠 기준 into the content tab, below the newest 90 days.
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { ROOT, REGIONS, openProfile, profileInUse, loginMarker, within } from "./regions.mjs";
+import { DATA, callWebApp, withLock } from "./common.mjs";
+import { readPage, PAGE_SIZE, openVideoList, saveCovers, OLD_DIR, oldFile } from "./video-list.mjs";
+
+const argv = process.argv.slice(2);
+const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : null; };
+const PIDS = opt("pids") ? opt("pids").split(",").map((x) => x.trim()).filter(Boolean) : null;
+const DUE = argv.includes("--due"), MAX = Number(opt("max")) || 99, PUSH = !argv.includes("--no-push");
+if (!PIDS && !DUE) { console.error("사용법: node collector/content-old.mjs --due | --pids <PID,PID> [--no-push]"); process.exit(2); }
+
+const WIN = 90, PIECES = 3;          // three 90-day pieces = 270 days
+const CHUNK = 7;                     // post dates asked for at once; split when a list does not come back complete
+const FRESH_MS = 5.5 * 86400_000;    // --due: read again after this
+const PRODUCT_MS = 30 * 60_000;      // per product (withLock ends the whole program after 40 minutes)
+const kst = () => new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" });
+const log = (t) => console.log(`[${kst()}] ${t}`);
+const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
+const addDays = (s, n) => ymd(Date.parse(s + "T00:00:00Z") + n * 86400_000);
+const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400_000);
+
+async function readProduct(job) {
+  const r = REGIONS[job.region], pid = String(job.product), until = Date.now() + PRODUCT_MS;
+  for (let i = 0; i < 20 && profileInUse(r); i++) await new Promise((ok) => setTimeout(ok, 1000));
+  if (profileInUse(r)) throw new Error("브라우저가 다른 작업에서 열려 있음");
+  const context = await within(openProfile(r), 60_000, "브라우저가 열리지 않음");
+  try {
+    const page = context.pages()[0] ?? (await context.newPage());
+    const { api, tz } = await within(openVideoList(page, r), 4 * 60_000, "셀러센터 화면이 열리지 않음");
+    const sec = (d) => Date.parse(d + "T00:00:00Z") / 1000 - tz;
+    const today = ymd(Date.now() + tz * 1000), end = addDays(today, 1);
+    const first = addDays(end, -WIN), from = addDays(end, -WIN * PIECES);   // first = first day of the daily update's 90 days
+    const videos = new Map();
+    let asked = 0, hidden = 0;
+    // one list: posted a ≤ day < b, numbers of the piece starting at w
+    const list = async (a, b, w) => {
+      const got = new Map();
+      let total = 0;
+      for (let pass = 1; pass <= (days(a, b) > 1 ? 1 : 2); pass++) {
+        for (let p = 1; p <= 100; p++) {
+          if (Date.now() > until) throw new Error(`${PRODUCT_MS / 60_000}분을 넘어 멈춤`);
+          const seg = await readPage(page, { api, pid, mStart: sec(w), mEnd: sec(addDays(w, WIN)), pStart: sec(a), pEnd: sec(b), tz, page: p, size: PAGE_SIZE }, { log: (t) => log(`[${job.name}] ${a} ${t}`) });
+          if (seg.error) throw new Error(`영상 목록 읽기 실패 (${a}, ${p}쪽): ${seg.error}`);
+          asked++;
+          total = Math.max(total, seg.total);
+          for (const v of seg.rows) got.set(v.id, v);
+          if (!seg.rows.length || p * PAGE_SIZE >= total) break;
+          await page.waitForTimeout(200);
+        }
+        if (got.size >= total) break;
+      }
+      // videos with equal sales move between pages while reading: ask for fewer days at a time (a few are never given: deleted or private)
+      if (got.size < total * 0.985 - 1 && days(a, b) > 1) {
+        const mid = addDays(a, Math.ceil(days(a, b) / 2));
+        for (const [x, y] of [[a, mid], [mid, b]]) for (const [id, v] of await list(x, y, w)) got.set(id, v);
+        return got;
+      }
+      if (days(a, b) === 1 && got.size < total * 0.97 - 2) throw new Error(`${a} 영상 ${total}개 중 ${got.size}개만 읽음`);
+      hidden += Math.max(0, total - got.size);
+      return got;
+    };
+    for (let a = from; a < first; a = addDays(a, CHUNK)) {
+      const b = addDays(a, CHUNK) < first ? addDays(a, CHUNK) : first;
+      for (let k = 0; k < PIECES; k++) {
+        const w = addDays(from, k * WIN);
+        if (addDays(w, WIN) <= a) continue;   // this piece ended before these videos were posted
+        for (const [id, v] of await list(a, b, w)) {
+          const o = videos.get(id) || { id, handle: "", date: "", views: 0, gmv: 0, sold: 0, w, most: -1 };
+          o.views += v.views; o.gmv += v.gmv; o.sold += v.sold;
+          if (v.handle) o.handle = v.handle;
+          if (v.cover) o.cover = v.cover;
+          // the post date comes from create_time (milliseconds), else the time inside the video id
+          o.date = ymd((v.create > 1e12 ? v.create : Number(BigInt(id) >> 32n) * 1000) + tz * 1000);
+          if (v.views > o.most) { o.most = v.views; o.w = w; }   // thumbs.mjs finds it again in this piece
+          videos.set(id, o);
+        }
+        await page.waitForTimeout(200);
+      }
+    }
+    const all = [...videos.values()].filter((v) => v.date >= from && v.date < first);
+    if (all.length < videos.size * 0.95) throw new Error(`게시일이 물어본 기간과 다른 영상이 너무 많음 (${videos.size}개 중 ${videos.size - all.length}개) — 셀러센터 형식이 바뀌었을 수 있음`);
+    return { job: job.name, at: new Date().toISOString(), from, first, tz, asked, hidden, read: videos.size,
+      videos: all.filter((v) => v.handle && (v.sold > 0 || v.views >= 1000)).map(({ most, ...v }) => ({ ...v, gmv: Number(v.gmv.toFixed(2)) })) };
+  } finally {
+    await within(context.close(), 20_000, "").catch(() => {});
+  }
+}
+
+const age = (f) => { try { return Date.now() - fs.statSync(f).mtimeMs; } catch { return Infinity; } };
+// one run at a time
+const RUN = path.join(DATA, "content-old.lock");
+try {
+  const other = Number(fs.readFileSync(RUN, "utf8"));
+  process.kill(other, 0);
+  log(`이미 실행 중 (pid ${other})`);
+  process.exit(0);
+} catch {}
+fs.writeFileSync(RUN, String(process.pid));
+process.on("exit", () => { try { if (fs.readFileSync(RUN, "utf8") === String(process.pid)) fs.rmSync(RUN); } catch {} });
+const jobs = ((await callWebApp({ action: "contentJobs" })).jobs || [])
+  .map((j) => ({ ...j, product: String(j.product || ""), region: String(j.region || "US").toUpperCase() }))
+  .filter((j) => REGIONS[j.region] && /^\d{15,22}$/.test(j.product) && (PIDS ? PIDS.includes(j.product) : age(oldFile(j.product)) > FRESH_MS))
+  .sort((a, b) => age(oldFile(b.product)) - age(oldFile(a.product)) || 0).slice(0, MAX);
+fs.mkdirSync(OLD_DIR, { recursive: true });
+let failed = 0;
+const skip = new Set();   // signed-out countries
+for (const job of jobs) {
+  if (skip.has(job.region)) { failed++; continue; }
+  if (age(loginMarker(job.region)) < 5 * 60_000) { log(`[${job.name}] 로그인 창이 열려 있어 건너뜀`); failed++; continue; }
+  const t0 = Date.now();
+  try {
+    // one product at a time under the shared lock, so the sales update never waits long
+    const d = await withLock(() => readProduct(job), { waitMs: 60 * 60_000 });
+    if (d?.busy) throw new Error("다른 수집이 1시간 넘게 브라우저를 쓰고 있음");
+    const ok = (v) => v.views >= Number(job.minViews ?? 2000) && v.sold >= Number(job.minSold ?? 5) && v.gmv >= Number(job.minGmv ?? 0);
+    try { saveCovers(Object.fromEntries(d.videos.filter((v) => v.cover && ok(v)).map((v) => [v.id, v.cover]))); } catch (err) { log(`[${job.name}] 썸네일 주소 저장 안 됨: ${err.message}`); }
+    for (const v of d.videos) delete v.cover;
+    const tmp = `${oldFile(job.product)}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(d));
+    fs.renameSync(tmp, oldFile(job.product));
+    log(`[${job.name}] 90일 지난 영상 ${d.read}개 읽음 (${d.from} ~ ${addDays(d.first, -1)}, 질문 ${d.asked}번, ${Math.round((Date.now() - t0) / 1000)}초, 목록에 나오지 않는 영상 ${d.hidden}개) · 기준 충족 ${d.videos.filter(ok).length}개`);
+  } catch (err) {
+    failed++;
+    log(`✘ [${job.name}] 90일 지난 영상: ${err.message}`);
+    if (/로그인/.test(err.message)) skip.add(job.region);
+    continue;
+  }
+  // into the content tab, together with the newest daily update saved on this PC
+  if (PUSH) {
+    const res = spawnSync(process.execPath, ["--no-deprecation", path.join(ROOT, "collector", "content-periods.mjs"), "--dashboard", "--saved", "--only", job.name], { cwd: ROOT, stdio: "inherit", windowsHide: true, timeout: 10 * 60_000 });
+    if (res.status !== 0) failed++;
+  }
+  await new Promise((ok) => setTimeout(ok, 15_000));   // a waiting job may take the browsers first
+}
+process.exit(failed ? 1 : 0);

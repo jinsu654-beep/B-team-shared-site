@@ -106,6 +106,14 @@ export async function takeFrame(page, url) {
   return "";
 }
 
+// ---- videos older than the 90 days of the daily update (content-old.mjs): data/content-old/<product>.json ----
+export const OLD_DIR = path.join(ROOT, "data", "content-old");
+export const oldFile = (pid) => path.join(OLD_DIR, `${pid}.json`);
+/** { from, first, videos: [{ id, handle, date, views, gmv, sold, w }] } (posted from ≤ date < first) or null */
+export function readOld(pid) {
+  try { const d = JSON.parse(fs.readFileSync(oldFile(pid), "utf8")); return Array.isArray(d.videos) && d.from && d.first ? d : null; } catch { return null; }
+}
+
 // ---- covers on this PC: data/covers.json = { video id: address }. An address works for about a day (x-expires) ----
 const COVERS = path.join(ROOT, "data", "covers.json");
 /** How long an address still works (ms). A picture made by takeFrame never ends */

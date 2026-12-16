@@ -10,7 +10,7 @@
 // 3. Tells the dashboard the result (autoDone). Log: data\auto-run.log (+ each job's own log).
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { ROOT, REGIONS, openProfile, signedIn, startUrl, profileInUse } from "./regions.mjs";
 import { DATA, log, callWebApp, withLock } from "./common.mjs";
 
@@ -111,5 +111,11 @@ try {
   await report(false, err.message);
 } finally {
   cleanup();
+}
+// after the content update: videos older than its 90 days, a few products a day (content-old.mjs). A process of its own,
+// so the 「콘텐츠 업데이트」 button works while it reads
+if (KIND === "content") {
+  const out = fs.openSync(path.join(DATA, "content-old.log"), "a");
+  spawn(process.execPath, ["--no-deprecation", path.join(ROOT, "collector", "content-old.mjs"), "--due", "--max", "3"], { cwd: ROOT, detached: true, windowsHide: true, stdio: ["ignore", out, out] }).unref();
 }
 process.exit(0);
