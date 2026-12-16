@@ -74,6 +74,30 @@
   .seg label:has(input:checked) { background: var(--surface); color: var(--blue); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 1px 1px rgba(0,0,0,.04); }
   .seg label:has(input:focus-visible) { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 1px; }
 
+  /* 캘린더: 당일 옆 아이콘 → 하루 또는 기간 고르기 */
+  .cal-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 36px; min-height: 32px; padding: 0 9px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color .2s, color .2s; }
+  .cal-btn[hidden] { display: none; }
+  .cal-btn:hover { color: var(--blue); }
+  .cal-btn.on { background: var(--surface); color: var(--blue); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 1px 1px rgba(0,0,0,.04); }
+  .cal-btn svg { width: 17px; height: 17px; flex: none; }
+  .cal-btn #cal-text:empty { display: none; }
+  .cal { position: fixed; z-index: 60; width: min(328px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 14px; border-radius: 18px; background: #fff; box-shadow: 0 10px 32px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.06); }
+  .cal-fs { display: flex; align-items: flex-end; gap: 8px; }
+  .cal-fs > span { padding-bottom: 8px; color: var(--muted); }
+  .cal-f { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .cal-f input { width: 100%; min-width: 0; min-height: 36px; padding: 0 8px; border: 1px solid #c7c7cc; border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
+  .cal-head { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 6px; font-size: 15px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; text-align: center; }
+  .cal-w { padding: 4px 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .cday { min-height: 38px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; cursor: pointer; }
+  .cday:hover:not(:disabled) { background: var(--blue-soft); }
+  .cday:disabled { color: #b4b4ba; cursor: default; }
+  .cday.mid { border-radius: 0; background: var(--blue-soft); color: var(--blue-strong); font-weight: 600; }
+  .cday.edge, .cday.edge:hover:not(:disabled) { background: var(--blue); color: #fff; font-weight: 700; }
+  .cday.s { border-radius: 10px 0 0 10px; } .cday.e { border-radius: 0 10px 10px 0; }
+  .cal-tip { margin: 8px 0 10px; font-size: 12.5px; color: var(--ink-2); }
+  .cal-acts { display: flex; justify-content: flex-end; gap: 8px; }
+
   main { padding: var(--gap-l) calc(var(--side) + var(--dock)) 96px var(--side); }
   .page-title { font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -0.03em; margin: 4px 0 2px; }
   .page-sub { color: var(--muted); margin: 0 0 var(--gap-m); font-size: 13px; }
@@ -193,7 +217,10 @@
   .cperiod { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-s); margin-top: var(--gap-m); }
   .ptable tr.editrow td { background: var(--surface-2); }
   .sheet-edit { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; padding: 6px 0; }
-  .sheet-edit .acts { display: flex; gap: 8px; }
+  .sheet-edit .acts, .min-edit .acts { display: flex; gap: 8px; }
+  .pmin { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 150px; font-size: 13px; } .pmin .sub:empty { display: none; }
+  .min-edit { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; } .min-edit .meta { margin: 0; }
+  .min-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; } .min-fields .field { flex: 0 1 150px; }
   .stable-wrap { max-height: 560px; overflow: auto; }
   .stable { border-collapse: collapse; width: 100%; font-size: 13px; }
   .stable th, .stable td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
@@ -319,17 +346,18 @@
   .itable .camp { white-space: normal; min-width: 180px; text-align: left; }
   .itable .camp b { font-weight: 600; overflow-wrap: anywhere; }
   .itable .sub { color: var(--muted); font-size: 12px; }
-  .itable td.memo { white-space: normal; min-width: 200px; max-width: 340px; text-align: left; }
   .sort-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 6px; margin: 0 -6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
   .sort-btn:hover { color: var(--blue); }
   .istatus { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
   .istatus.on { background: #e8f6ec; color: var(--up); }
   .istatus.done { background: #f0f0f3; color: var(--muted); }
-  .memo-row { display: flex; align-items: center; gap: var(--gap-s); justify-content: space-between; }
-  .memo-row .txt { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
-  .memo-row .by { display: block; color: var(--muted); font-size: 12px; }
-  .memo-edit { display: flex; gap: var(--gap-s); align-items: center; }
-  .memo-edit input { flex: 1; min-width: 140px; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 13px; }
+  .itable td.diff { white-space: normal; min-width: 230px; max-width: 380px; text-align: left; }
+  .chgs { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+  .chg { display: inline-block; padding: 2px 8px; border-radius: 8px; background: rgba(110,110,115,.1); color: var(--ink-2); font-size: 12.5px; font-weight: 600; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .chg.up { background: rgba(26,127,55,.11); color: #136029; } .chg.down { background: rgba(215,0,21,.08); color: #b00012; } .chg.new { background: var(--blue-soft); color: var(--blue-strong); } .chg.name { background: #f1ecfd; color: #5a35b0; }
+  .diff-m { display: none; margin-top: 6px; }
+  .sumchg { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+  .chg-names { margin-top: 4px; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; } .chg-names summary { width: fit-content; color: var(--blue); font-weight: 600; cursor: pointer; }
   .inv-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-s); }
   .inv-sum { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 var(--gap-s); color: var(--ink-2); font-size: 13px; }
   .inv-sum b { color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -407,21 +435,29 @@
   .vcard:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: -3px; border-radius: 12px 12px 0 0; }
   @media (prefers-reduced-motion: reduce) { .btrack.from-right, .btrack.from-left { animation: none; } }
   /* 영상 카드 틀 = 왼쪽 영상(썸네일·숫자·✓★) + 오른쪽 메모 */
-  .vwrap { position: relative; display: grid; grid-template-columns: min(54%, 200px) minmax(0, 1fr); min-width: 0; border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow);
-    transition: transform .2s ease, box-shadow .2s ease; }
-  .vmain { position: relative; display: flex; flex-direction: column; min-width: 0; }
+  .vwrap { position: relative; display: grid; grid-template-columns: min(54%, 200px) minmax(0, 1fr); gap: 8px; min-width: 0; transition: transform .2s ease; }
+  .vmain, .vside { border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); transition: box-shadow .2s ease; }
+  .vmain { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
   .vmain > .vcard { flex: 1; }
   /* contain: size → 메모가 길어도 카드가 늘어나지 않고 칸 안에서 내려 봄 (카드 크기 = 영상 쪽이 정함) */
-  .vside { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 10px 12px; border-left: 1px solid var(--line); contain: size; overflow-y: auto; scrollbar-width: thin; }
-  .vwrap:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 14px 36px rgba(0,0,0,.08); }
-  /* 영상 메모 (콘텐츠 시트 특이사항): 영상 오른쪽 칸 */
-  .vnote { display: flex; flex-direction: column; gap: 6px; flex: 1; font-size: 13px; text-align: left; }
+  .vside { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; padding: 0 10px 10px; contain: size; overflow-y: auto; scrollbar-width: thin; }
+  .vwrap:hover { transform: translateY(-2px); } .vwrap:hover > * { box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 12px 28px rgba(0,0,0,.09); }
+  /* 영상 메모: 영상 오른쪽 칸. 「+ 메모」 줄은 위에 붙어 있고 그 아래로 새 메모부터 쌓임 */
+  .vnote-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: 0 -10px; padding: 8px 10px 4px; background: inherit; border-radius: 12px 12px 0 0; }
+  .vside { background: var(--surface); } .vnote-head { background: var(--surface); }
+  .vnote-head .n { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--blue-soft); color: var(--blue-strong); font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+  .vside > .vnote:first-child { margin-top: 10px; }
+  .vnote { display: flex; flex-direction: column; gap: 6px; font-size: 13px; text-align: left; }
+  .vnote.edit { flex: 1 0 auto; }
+  .vnote.item + .vnote.item { padding-top: 8px; border-top: 1px solid var(--line); }
+  .vnote-src { font-size: 11px; font-weight: 700; color: var(--muted); }
+  .vnote.wait .vnote-text { opacity: .7; }
   .vnote-row { min-width: 0; }
   .vnote-row .ghost.icon { float: right; margin: 0 0 4px 6px; }   /* 글이 버튼을 감싸 흐르게 */
-  .vnote-text { margin: 0; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
+  .vnote-text { margin: 0; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
   .vnote-by { margin-top: -2px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
   .vnote-add { align-self: flex-start; min-height: 28px; padding: 0 2px; border: 0; border-radius: 6px; background: none; color: var(--blue); font-size: 14px; font-weight: 700; cursor: pointer; }
-  .vnote-add:hover { text-decoration: underline; }
+  .vnote-add:hover { text-decoration: underline; } .vnote-add:disabled { color: var(--muted); text-decoration: none; cursor: default; }
   .vnote .ghost.icon { width: 28px; min-height: 28px; flex: none; }
   .vnote .ghost.icon svg { width: 14px; height: 14px; }
   .vnote textarea { display: block; flex: 1; width: 100%; min-height: 96px; padding: 6px 8px; border: 1px solid #d2d2d7; border-radius: 8px; font: inherit; font-size: 13px; line-height: 1.45; resize: none; }
@@ -529,7 +565,10 @@
   .cmenu .msep { height: 1px; margin: 6px 8px; background: var(--line); }
   .cmenu .minput { display: flex; gap: 6px; padding: 4px 6px; }
   .cmenu .minput input { flex: 1; min-width: 0; width: 150px; min-height: 34px; padding: 0 10px; border: 1px solid #d2d2d7; border-radius: 8px; font: inherit; font-size: 14px; }
+  .cmenu .minput select { flex: 1 0 100%; min-width: 0; min-height: 34px; padding: 0 8px; border: 1px solid #d2d2d7; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
+  .cmenu .minput:has(select) { flex-wrap: wrap; width: 260px; }
   .cmenu .pick { display: flex; align-items: center; gap: 8px; }
+  .cmenu button.pick.sub { padding-left: 30px; color: var(--ink-2, #3a3a3c); font-size: 13.5px; }
   .cmenu .pick svg { flex: none; width: 16px; height: 16px; color: var(--blue); stroke-width: 3; visibility: hidden; }
   .cmenu .pick[aria-checked="true"] { font-weight: 700; }
   .cmenu .pick[aria-checked="true"] svg { visibility: visible; }
@@ -727,6 +766,68 @@
     .chat-form textarea { min-height: 44px; border-radius: 22px; padding-top: 10px; padding-bottom: 10px; }
     .linkish, .sort-btn, .vnote-add, .prod-sel { min-height: 44px; }
   }
+  @media (pointer: coarse) { .cal-btn, .cday { min-height: 44px; } .chg-names summary { padding: 10px 0; } }
+
+  /* ===== 리퀴드 글라스 =====
+     흐림(blur)은 늘 떠 있는 몇 곳(위쪽 바 · 열린 메뉴 · 캘린더 · 채팅)에만. 버튼 · 탭 · 썸네일 표시는 흐림 없이 반투명 + 밝은 테두리로 같은 느낌만 냄.
+     글과 숫자가 있는 카드는 거의 불투명한 흰색으로 두어 또렷하게 읽히게 함 */
+  :root {
+    --glass-blur: saturate(180%) blur(22px);
+    --glass: linear-gradient(160deg, rgba(255,255,255,.84), rgba(255,255,255,.66) 55%, rgba(246,251,252,.76));
+    --glass-btn: linear-gradient(180deg, rgba(255,255,255,.96), rgba(255,255,255,.7));
+    --glass-on: linear-gradient(180deg, #0d6dd2, #005fc2);
+    --edge: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255,255,255,.65);   /* 유리 가장자리에 비치는 빛 */
+    --lift: 0 1px 2px rgba(22,50,80,.07), 0 8px 24px rgba(22,50,80,.08);
+    --shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(30,60,90,.05), 0 1px 2px rgba(22,50,80,.04), 0 8px 24px rgba(22,50,80,.06);
+    --radius: 18px;
+  }
+  body::before { content: ''; position: fixed; z-index: -1; inset: 0; pointer-events: none;
+    background: radial-gradient(52vw 46vw at 4% -6%, rgba(120,214,205,.30), transparent 70%), radial-gradient(44vw 42vw at 100% 12%, rgba(250,190,212,.26), transparent 70%), radial-gradient(54vw 44vw at 62% 108%, rgba(150,196,250,.26), transparent 70%), #f4f6f8; }
+  html { background: #f4f6f8; } body { background: none; }
+  .card { background: rgba(255,255,255,.9); }
+  .vmain, .vside { border-radius: 16px; }
+  @media (min-width: 721px) { .vgrid, .btrack { column-gap: 24px; row-gap: 18px; } }   /* 영상-메모 사이(8px)보다 카드끼리를 넓게 → 어느 영상의 메모인지 분명하게 */
+  .update-btn, .admin-btn { border-radius: 999px; }
+  .vnote-head { border-radius: 16px 16px 0 0; }
+  .top { background: linear-gradient(180deg, rgba(255,255,255,.82), rgba(255,255,255,.66)); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border-bottom: 1px solid rgba(255,255,255,.8); box-shadow: 0 1px 0 rgba(30,60,90,.07), 0 8px 24px rgba(22,50,80,.05); }
+  .cmenu, .cal { border-radius: 18px; background: linear-gradient(160deg, rgba(255,255,255,.93), rgba(250,253,254,.86)); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); box-shadow: var(--edge), 0 0 0 1px rgba(30,60,90,.09), 0 16px 44px rgba(22,50,80,.2); }
+  .cmenu button:not(.primary) { border-radius: 12px; }
+  @media (min-width: 721px) { .chat { background: linear-gradient(170deg, rgba(255,255,255,.93), rgba(248,252,253,.86)); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); box-shadow: var(--edge), 0 0 0 1px rgba(30,60,90,.08), 0 16px 44px rgba(22,50,80,.18); } }
+  .cmenu button:not(.primary):not(.confirm):hover, .cmenu button:not(.primary):not(.confirm):focus-visible { background: rgba(0,113,227,.09); }
+  /* 고르는 줄(기간 · 정렬 · 거르기): 유리 홈 안에 파란 유리 알약 */
+  .seg { padding: 3px; border-radius: 999px; background: linear-gradient(180deg, rgba(40,70,100,.11), rgba(40,70,100,.06)); box-shadow: inset 0 1px 2px rgba(22,50,80,.12), 0 1px 0 rgba(255,255,255,.9); }
+  .seg.wrap { border-radius: 20px; }
+  .seg label, .cal-btn { border-radius: 999px; }
+  .seg label:has(input:checked), .cal-btn.on { background: var(--glass-on); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 2px 8px rgba(0,98,200,.28); }
+  .seg label .n { color: var(--ink-2); } .seg label:has(input:checked) .n { color: #fff; }
+  .ghost, .barrow, .admin-btn { background: var(--glass-btn); border-color: rgba(30,60,90,.14); box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgba(22,50,80,.07); }
+  .ghost { border-radius: 999px; } .ghost.icon { border-radius: 50%; }
+  .primary { border-radius: 999px; background: var(--glass-on); box-shadow: inset 0 1px 0 rgba(255,255,255,.38), 0 3px 10px rgba(0,98,200,.24); }
+  .primary.sm { border-radius: 999px; }
+  .primary:hover { background: linear-gradient(180deg, #0a69cc, #0056b2); }
+  .primary:disabled { background: #7fa9d6; box-shadow: none; }
+  .vs { border-radius: 10px; background: linear-gradient(180deg, rgba(238,244,249,.95), rgba(246,249,252,.8)); box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(30,60,90,.04); }
+  .vs.on { background: linear-gradient(180deg, #dcebfd, #ebf4fe); }
+  /* 썸네일 위: 뒤의 사진과 관계없이 읽히도록 흐림 대신 불투명도를 높게 */
+  .mark-btn { border-radius: 50%; background: rgba(255,255,255,.9); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(255,255,255,.5), 0 2px 8px rgba(0,0,0,.24); }
+  .mark-btn.fav.on { background: rgba(255,246,224,.96); } .mark-btn.done.on { background: var(--up); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 2px 8px rgba(0,0,0,.24); }
+  .cat-chip { padding: 2px 10px; border-radius: 999px; background: rgba(255,246,224,.95); box-shadow: inset 0 1px 0 #fff, 0 2px 8px rgba(0,0,0,.2); }
+  .vcard .rank { background: rgba(20,26,34,.74); box-shadow: inset 0 1px 0 rgba(255,255,255,.28); }
+  .vnote-head .n { box-shadow: inset 0 1px 0 #fff; }
+  /* 제품 탭 · 즐겨찾기의 상세 카테고리 줄: 대 카테고리 아래에 들여 써서 속한 것임을 보임 */
+  .ctools + .cat-bar, .ctools + .cat-bar.sub, .cat-bar + .cat-bar.sub { margin-top: 10px; }
+  .min-edit .err { color: var(--down); font-weight: 600; } .min-edit .err:empty { display: none; }
+  .cat-bar.sub { flex: 1 0 100%; padding-left: 14px; border-left: 3px solid rgba(0,113,227,.3); }
+  .cat-bar.sub .sub-of { font-size: 13px; font-weight: 700; color: var(--ink-2); }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .top, .cmenu, .cal, .chat { background: #fff; } }
+  @media (prefers-reduced-transparency: reduce) { .top, .cmenu, .cal, .chat, .card { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; } body::before { background: #f5f5f7; } .ghost, .mark-btn { background: #fff; } }
+  @media (max-width: 720px) {
+    .top { background: #fcfdfe; }   /* 휴대폰은 흐림을 쓰지 않아(아래 메뉴 자리 때문) 뒤 글자가 비치지 않게 */
+    .itable .diff, .itable th:last-child { display: none; } .diff-m { display: block; }
+    .min-edit, .sheet-edit { position: sticky; left: 0; width: calc(100vw - 72px); }
+    .min-fields .field { flex: 1 1 110px; }
+  }
+  @media (forced-colors: active) { .seg label:has(input:checked), .cal-btn.on { outline: 2px solid Highlight; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
 </style>
 </head>
@@ -763,6 +864,9 @@
     </nav>
     <div class="seg" id="period-seg" role="radiogroup" aria-label="기간">
       <label><input type="radio" name="period" value="1"> 당일</label>
+      <button class="cal-btn" id="cal-btn" type="button" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="날짜·기간 직접 고르기" title="날짜·기간 직접 고르기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 10h18M8 2.5v4M16 2.5v4"/></svg><span id="cal-text"></span>
+      </button>
       <label><input type="radio" name="period" value="7"> 7일</label>
       <label><input type="radio" name="period" value="30"> 30일</label>
       <label><input type="radio" name="period" value="60"> 60일</label>
@@ -792,6 +896,7 @@ const SERIES = [
   { key: 'lives',  idx: 3, label: '라이브 수' },
 ];
 const SYMBOL = { USD: '$', GBP: '£', EUR: '€' };
+const CUR_OF = { US: 'USD', UK: 'GBP', DE: 'EUR' };
 const state = { data: null, period: 'month', range: 'month', pid: null, view: null, admin: null, adminTimer: null, month: null, cardMonth: {}, charts: {}, inv: {}, invBusy: {}, invErr: {}, thumbs: {} };
 const fmtInt = new Intl.NumberFormat('ko-KR');
 const money = (v, cur) => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(v || 0);
@@ -1013,6 +1118,14 @@ function routeOf(loc) {
 // 기간 선택: 관리자 화면과, 기간과 관계없이 모두 보여 주는 즐겨찾기·피드백 완료 페이지에서는 숨김
 function syncPeriodSeg() {
   document.getElementById('period-seg').hidden = state.view === 'admin' || (state.view === 'content' && (state.contentPage === 'fav' || state.contentPage === 'done'));
+  // 캘린더로 고른 기간은 콘텐츠 화면에서만 씀. 쓰는 동안에는 당일·7일… 중 어느 것도 골라져 있지 않게
+  const own = state.view === 'content' ? state.crange : null, b = document.getElementById('cal-btn');
+  b.hidden = state.view !== 'content';
+  b.classList.toggle('on', Boolean(own));
+  b.setAttribute('aria-label', own ? '고른 기간 ' + rangeText(own) + ' — 바꾸기' : '날짜·기간 직접 고르기');
+  document.getElementById('cal-text').textContent = own ? rangeText(own) : '';
+  document.querySelectorAll('input[name=period]').forEach((i) => { i.checked = !own && i.value === String(state.period); });
+  if (b.hidden || document.getElementById('period-seg').hidden) closeCal();
 }
 function show(pid, view) {
   state.view = view === 'admin' || view === 'content' ? view : null;
@@ -1269,10 +1382,47 @@ function drawAdmin(a, flash, keepInputs) {
         .then((d) => { state.sheetEdit = null; refreshData(); state.sheets = null; state.inv = {}; drawAdmin(d, ['ok', p.label + ' 초대장 탭을 「' + d.sheetSaved.link.name + ' › ' + d.sheetSaved.link.tab + '」 로 연결했습니다. 운영현황 블록 숫자는 「지금 맞추기」 또는 매주 월요일 16시에 채워집니다.'], true); })
         .catch((x) => { save.disabled = false; save.textContent = '확인하고 저장'; pk.showErr(errText(x)); });
     });
-    return el('tr', { class: 'editrow' }, el('td', { colspan: '7' },
+    return el('tr', { class: 'editrow' }, el('td', { colspan: '8' },
       el('div', { class: 'sheet-edit' },
         el('div', { class: 'field' }, el('label', { for: 'e-sheet-url', text: p.label + ' — 제품 시트 주소와 초대장 탭' }), pk.node),
         el('div', { class: 'acts' }, save, cancel))));
+  };
+  // 콘텐츠 기준 칸: 30·60·90일·월별에 불러올 영상의 최소 GMV · VIEW · ITEM SOLD. 저장하면 자동화 프로그램이 바로 그 기준을 씀
+  const minCell = (p) => {
+    const c = p.min || MIN_DEFAULT, r = p.resend, txt = minText(c, CUR_OF[p.country]);
+    const st = !r ? '' : r.status === 'requested' || r.status === 'started' ? '적용 중… (2~3분)' : r.status === 'later' ? '다음 콘텐츠 자동화 때 적용' : r.doneAt ? when(r.doneAt) + ' 적용됨' : '';
+    return el('div', { class: 'pmin' }, el('b', { text: txt || '기준 없음 (모든 영상)' }), el('div', { class: 'sub', text: [p.minDefault ? '기본값' : '', st].filter(Boolean).join(' · ') }),
+      state.minEdit && state.minEdit.pid === p.pid ? null : el('button', { class: 'ghost sm', type: 'button', id: 'min-' + p.pid, text: '기준 바꾸기', 'aria-label': p.label + ' 콘텐츠 기준 바꾸기',
+        onclick: () => { state.minEdit = { pid: p.pid, gmv: String(c.gmv), views: String(c.views), sold: String(c.sold) }; drawAdmin(state.admin, null, true); setTimeout(() => document.getElementById('m-gmv')?.focus(), 0); } }));
+  };
+  const minRow = (p) => {
+    const m = state.minEdit, err = el('div', { class: 'err', 'aria-live': 'polite' });
+    const box = (k, label) => {
+      const i = el('input', { id: 'm-' + k, inputmode: 'decimal', autocomplete: 'off', maxlength: '13' });
+      i.value = m[k];
+      i.addEventListener('input', () => { m[k] = i.value; });
+      return el('div', { class: 'field' }, el('label', { for: 'm-' + k, text: label }), i);
+    };
+    const close = () => { state.minEdit = null; drawAdmin(state.admin, null, true); document.getElementById('min-' + p.pid)?.focus(); };
+    const save = el('button', { class: 'primary', type: 'submit', text: '저장하고 적용' });
+    return el('tr', { class: 'editrow' }, el('td', { colspan: '8' }, el('form', { class: 'min-edit', novalidate: true, onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } }, onsubmit: (e) => {
+        e.preventDefault(); err.textContent = '';
+        const v = {};
+        for (const [k, label] of [['gmv', 'GMV'], ['views', 'VIEW'], ['sold', 'ITEM SOLD']]) {
+          const t = String(m[k]).replace(/[,\s]/g, '') || '0';
+          if (!/^\d+(\.\d+)?$/.test(t)) { err.textContent = label + ' 칸에는 0 이상의 숫자만 넣어 주세요.'; document.getElementById('m-' + k).focus(); return; }
+          v[k] = t;
+        }
+        save.disabled = true; save.textContent = '저장 중…';
+        call('adminSetContentMin', p.pid, v)
+          .then((d) => { state.minEdit = null; const n = d.products.find((x) => x.pid === p.pid); drawAdmin(d, ['ok', p.label + ' 콘텐츠 기준을 저장했습니다: ' + (minText(n.min, CUR_OF[p.country]) || '기준 없음') + '. 자동화 프로그램에 등록했고, 수집 PC가 2~3분 안에 이 기준으로 영상 목록을 다시 맞춥니다.'], true); })
+          .catch((x) => { save.disabled = false; save.textContent = '저장하고 적용'; err.textContent = errText(x); });
+      } },
+      el('b', { text: p.label + ' — 30 · 60 · 90일 · 월별에 불러올 영상 기준' }),
+      el('div', { class: 'min-fields' }, box('gmv', 'GMV (' + (SYMBOL[CUR_OF[p.country]] || '') + ') 이상'), box('views', 'VIEW 이상'), box('sold', 'ITEM SOLD 이상'),
+        el('div', { class: 'acts' }, save, el('button', { class: 'ghost', type: 'button', text: '취소', onclick: close }))),
+      err,
+      el('p', { class: 'meta', text: '세 가지를 모두 채운 영상만 불러옵니다. 0이면 그 항목은 보지 않습니다. 당일 · 7일은 기준과 관계없이 모두 보입니다. 운영현황의 콘텐츠 게시 수도 이 기준으로 셉니다. 기준이 너무 낮으면 영상이 많아져 화면이 느려질 수 있습니다.' }))));
   };
   // 제품 이름 바꾸기 (연필 버튼 → 이 칸에서 바로 고침. Enter 저장 · Esc 취소)
   const renameForm = (p) => {
@@ -1297,7 +1447,7 @@ function drawAdmin(a, flash, keepInputs) {
         el('button', { class: 'ghost', type: 'button', text: '취소', onclick: cancel })), err);
   };
   const table = el('div', { class: 'table-wrap' }, el('table', { class: 'ptable' },
-    el('thead', {}, el('tr', {}, ['순서', '', '제품', '연결', '상태', '최근 데이터', ''].map((h) => el('th', { scope: 'col', text: h })))),
+    el('thead', {}, el('tr', {}, ['순서', '', '제품', '연결', '콘텐츠 기준', '상태', '최근 데이터', ''].map((h) => el('th', { scope: 'col', text: h })))),
     el('tbody', { id: 'prow-body' }, rows.flatMap((p) => [el('tr', { 'data-pid': p.pid },
       el('td', {}, grip(p)),
       el('td', {}, el('img', { class: 'mini-thumb', src: p.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })),
@@ -1307,9 +1457,11 @@ function drawAdmin(a, flash, keepInputs) {
                 onclick: () => { state.renaming = p.pid; state.renameValue = p.name; drawAdmin(state.admin, null, true); } }, svgIcon(ICON_PEN)) : null),
         el('div', { class: 'sub', text: 'PID ' + p.pid + (p.addedAt ? ' · 추가 ' + p.addedAt.slice(0, 10) : '') })),
       el('td', {}, sheetCell(p)),
+      el('td', {}, minCell(p)),
       el('td', {}, statusChip(p.status), p.note ? el('div', { class: 'sub', text: p.note }) : null),
       el('td', { class: 'sub', text: p.latest || '—' }),
       el('td', {}, actionsFor(p))),
+      state.minEdit && state.minEdit.pid === p.pid ? minRow(p) : null,
       state.sheetEdit === p.pid ? editRow(p) : null].filter(Boolean)))));
 
   // 3) 관리자 목록 (시트 주인만 바꿀 수 있음)
@@ -1360,11 +1512,14 @@ function drawAdmin(a, flash, keepInputs) {
 
   // 수집 대기 중이면 15초마다 상태 새로고침, 끝나면 사이트 데이터도 다시 읽음
   clearTimeout(state.adminTimer);
-  if (pending.length) {
+  // 콘텐츠 기준을 적용하는 중(최대 10분)에도 같이 확인. 끝나면 콘텐츠 화면 데이터도 다시 읽음
+  const applying = a.products.filter((p) => p.resend && /^(requested|started)$/.test(p.resend.status) && Date.now() - Date.parse(p.resend.at) < 600000);
+  if (pending.length || applying.length) {
     state.adminTimer = setTimeout(() => call('getAdminData').then((d) => {
       const before = new Set(pending.map((p) => p.pid));
       const done = d.products.filter((p) => before.has(p.pid) && p.status !== '수집 대기');
       if (done.length) refreshData();
+      if (applying.some((p) => { const n = d.products.find((x) => x.pid === p.pid); return n && n.resend && n.resend.status === 'done'; })) { state.content = null; state.recent = null; }
       const ok = done.filter((p) => p.status === '사용');
       const fail = done.filter((p) => p.status === '실패');
       drawAdmin(d, done.length ? (fail.length ? ['bad', fail.map((p) => p.pid).join(', ') + ' 수집 실패: ' + fail[0].note] : ['ok', ok.map((p) => p.label).join(', ') + ' 추가 완료 — 탭을 만들고 사이트에 표시했습니다.']) : null, true);
@@ -2305,10 +2460,9 @@ function putInvites(pid, d, asked) {
   if (!d) { if (cur === undefined) state.inv[pid] = d; return; }
   d.seen = Date.now() - (d.ageMs || 0);
   if (cur && (cur.readAt || 0) > (d.readAt || 0)) return;   // 더 나중에 읽은 것이 이미 있음
-  if (cur && (cur.memoAt || 0) >= asked) { d.memos = cur.memos; d.memoAt = cur.memoAt; }   // 읽는 사이에 저장한 메모를 지킴
   state.inv[pid] = d;
 }
-const invKey = (d) => (d ? JSON.stringify([d.campaigns, d.memos, d.today, d.url, d.sheetName, d.tabName]) : '');
+const invKey = (d) => (d ? JSON.stringify([d.campaigns, d.diff, d.today, d.url, d.sheetName, d.tabName]) : '');
 function loadInvites(pid, fresh) {
   const had = state.inv[pid];
   if (state.invBusy[pid]) { drawInvites(pid); return; }
@@ -2390,50 +2544,43 @@ function drawInvites(pid) {
     el('span', { class: 'meta', text: d.sheetName + ' › ' + d.tabName }),
     el('span', { class: 'meta', id: 'inv-check', role: 'status' }));
 
-  const memoCell = (c) => {
-    const m = d.memos[c.key];
-    if (state.invEdit === c.key) {
-      const typed = state.invDraft && state.invDraft.key === c.key ? state.invDraft.text : m ? m.text : '';   // 쓰는 중에 표가 새로 그려져도 쓰던 글을 지킴
-      const inp = el('input', { maxlength: '300', value: typed, 'aria-label': (c.campaign || c.date) + ' 메모', placeholder: '메모 (300자까지)' });
-      inp.addEventListener('input', () => { state.invDraft = { key: c.key, text: inp.value }; });
-      const err = el('div', { class: 'err', 'aria-live': 'polite' });
-      const saveBtn = el('button', { class: 'primary sm', type: 'button', text: '저장' });
-      const save = () => {
-        saveBtn.disabled = true; saveBtn.textContent = '저장 중…';
-        call('saveInviteMemo', pid, c.key, inp.value)
-          .then((memos) => { const now = state.inv[pid] || d; now.memos = memos; now.memoAt = Date.now(); state.invEdit = null; state.invDraft = null; drawInvites(pid); })
-          .catch((x) => { saveBtn.disabled = false; saveBtn.textContent = '저장'; err.textContent = errText(x); });
-      };
-      const cancel = () => { state.invEdit = null; state.invDraft = null; drawInvites(pid); };
-      saveBtn.addEventListener('click', save);
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') cancel(); });
-      setTimeout(() => inp.focus(), 0);
-      return el('td', { class: 'memo' }, el('div', { class: 'memo-edit' }, inp, saveBtn,
-        el('button', { class: 'ghost', type: 'button', text: '취소', onclick: cancel })), err);
-    }
-    return el('td', { class: 'memo' }, el('div', { class: 'memo-row' },
-      el('span', { class: 'txt' }, m ? m.text : '', m ? el('span', { class: 'by', text: [m.by && m.by.split('@')[0], m.at && when(m.at)].filter(Boolean).join(' · ') }) : null),
-      el('button', { class: 'ghost icon', type: 'button', title: '메모 쓰기', 'aria-label': (c.campaign || c.date) + ' 메모 ' + (m ? '고치기' : '쓰기'),
-        onclick: () => { state.invEdit = c.key; state.invDraft = null; drawInvites(pid); } }, svgIcon(PENCIL))));
+  // 지난주 대비: 매주 자동화 뒤 서버가 초대장마다 비교해 둔 것 (d.diff)
+  const df = d.diff, hasDiff = Boolean(df && df.c);
+  const chg = (n, word, unit, up, down) => el('span', { class: 'chg ' + (n > 0 ? 'up' : n < 0 ? 'down' : 'same') }, word + ' ' + (n ? fmtInt.format(Math.abs(n)) + unit + ' ' + (n > 0 ? up : down) : '변동 없음'));
+  const names = (x) => [x.adds && x.adds.length ? '새로 들어옴 ' + x.add + '명: ' + x.adds.join(', ') + (x.add > x.adds.length ? ' 외 ' + (x.add - x.adds.length) + '명' : '') : '',
+    x.dels && x.dels.length ? '빠짐 ' + x.del + '명: ' + x.dels.join(', ') + (x.del > x.dels.length ? ' 외 ' + (x.del - x.dels.length) + '명' : '') : ''].filter(Boolean);
+  const diffBody = (c) => {
+    if (!hasDiff) return [el('span', { class: 'chg same', text: df ? '다음 주부터 표시' : '기준 없음' })];
+    const x = df.c[c.key];
+    if (!x) return [el('span', { class: 'chg same', text: c.date > df.to ? '신규 (다음 주부터 비교)' : '변동 없음' })];
+    if (x.isNew) return [el('span', { class: 'chg new', text: '신규 초대장' })];
+    const n = names(x);
+    return [el('div', { class: 'chgs' }, chg(x.t, '초대', '명', '증가', '감소'), chg(x.a, '수락', '명', '증가', '감소'),
+      x.add || x.del ? el('span', { class: 'chg name', text: '크리에이터 ' + [x.add ? '+' + fmtInt.format(x.add) : '', x.del ? '−' + fmtInt.format(x.del) : ''].filter(Boolean).join(' / ') + '명' }) : null),
+      n.length ? el('details', { class: 'chg-names' }, el('summary', { text: '바뀐 크리에이터 보기' }), n.map((t) => el('div', { text: t }))) : null];
   };
+  const diffNote = !df ? '지난주 대비는 매주 초대/수락 자동화가 끝난 뒤 계산합니다. 아직 비교할 기준이 저장되지 않았습니다.'
+    : !hasDiff ? '이번 주 목록을 기준으로 저장했습니다. 다음 주 초대/수락 자동화가 끝나면 초대장마다 변동이 나옵니다.'
+    : '지난주 대비: ' + md(df.from) + ' → ' + md(df.to) + ' 비교' + (Date.parse(d.today) - Date.parse(df.to) > 8 * 864e5 ? ' · 이번 주는 아직 새로 계산되지 않았습니다' : '');
+  if (hasDiff) sum.insertBefore(el('span', { class: 'sumchg' }, '지난주 대비 ', chg(df.dt, '초대', '명', '증가', '감소'), chg(df.da, '수락', '명', '증가', '감소')), sum.children[3]);
   const sortHead = el('th', { scope: 'col', class: 'l', 'aria-sort': dir === 'asc' ? 'ascending' : 'descending' },
     el('button', { class: 'sort-btn', type: 'button', title: '전송 날짜 순서 바꾸기', onclick: () => { state.invSort = dir === 'asc' ? 'desc' : 'asc'; drawInvites(pid); } },
       '전송 날짜', el('span', { 'aria-hidden': 'true', text: dir === 'asc' ? '▲' : '▼' })));
   const table = list.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'itable' },
     el('thead', {}, el('tr', {}, sortHead,
-      ['캠페인', '초대장 상태', '총 초대인원', '수락 수', '수락율', '메모'].map((h, i) => el('th', { scope: 'col', class: i < 2 || h === '메모' ? 'l' : null, text: h })))),
+      ['캠페인', '초대장 상태', '총 초대인원', '수락 수', '수락율', '지난주 대비'].map((h, i) => el('th', { scope: 'col', class: i < 2 || h === '지난주 대비' ? 'l' : null, text: h })))),
     el('tbody', {}, list.map((c) => el('tr', {},
       el('td', { class: 'l', text: c.date || '—' }),
       el('td', { class: 'l camp' }, el('b', { text: c.campaign || '(캠페인 이름 없음)' }),
-        el('div', { class: 'sub', text: [c.parts > 1 && c.parts + '개 묶음', c.owner && '담당 ' + c.owner, c.end && '마감 ' + c.end].filter(Boolean).join(' · ') })),
+        el('div', { class: 'sub', text: [c.parts > 1 && c.parts + '개 묶음', c.owner && '담당 ' + c.owner, c.end && '마감 ' + c.end].filter(Boolean).join(' · ') }), el('div', { class: 'diff-m' }, hasDiff ? diffBody(c) : null)),   // 휴대폰: 표 오른쪽 끝까지 밀지 않아도 변동이 보이게
       el('td', { class: 'l' }, el('span', { class: 'istatus ' + (c.status === 'complete' ? 'done' : 'on'), text: c.status })),
       el('td', { text: fmtInt.format(c.total) }),
       el('td', { text: fmtInt.format(c.accepted) }),
       el('td', { text: pctText(c.accepted, c.total) }),
-      memoCell(c))))))
+      el('td', { class: 'l diff' }, diffBody(c)))))))
     : el('div', { class: 'empty', text: filt === 'all' ? '초대장 탭에 아직 캠페인이 없습니다.' : filt + ' 상태인 캠페인이 없습니다.' });
-  box.replaceChildren(tools, sum, state.invErr[pid] ? el('div', { class: 'msg bad', text: '시트를 새로 읽지 못해 위 시각의 목록을 보여 줍니다: ' + state.invErr[pid] }) : '', table,
-    el('p', { class: 'meta', style: 'margin:12px 0 0', text: '캠페인은 이름 끝 번호를 묶어 셉니다 (예: YBJ_1DCC_1203_1 ~ _13 → YBJ_1DCC_1203). 같은 합계가 운영현황 시트 제품 블록 오른쪽(P~S열)에도 들어갑니다 · 상태: 마감일이 지나면 complete, 그 전에는 on going · 메모는 이 사이트에만 저장됩니다.' }));
+  box.replaceChildren(tools, sum, state.invErr[pid] ? el('div', { class: 'msg bad', text: '시트를 새로 읽지 못해 위 시각의 목록을 보여 줍니다: ' + state.invErr[pid] }) : '', el('p', { class: 'meta', style: 'margin:0 0 8px', text: diffNote }), table,
+    el('p', { class: 'meta', style: 'margin:12px 0 0', text: '캠페인은 이름 끝 번호를 묶어 셉니다 (예: YBJ_1DCC_1203_1 ~ _13 → YBJ_1DCC_1203). 같은 합계가 운영현황 시트 제품 블록 오른쪽(P~S열)에도 들어갑니다 · 상태: 마감일이 지나면 complete, 그 전에는 on going' }));
   invCheck(pid);
 }
 function drawProductChart(p) {
@@ -2456,8 +2603,16 @@ const CARD_THUMBS = 4; // 제품 카드의 베스트 영상 썸네일 수
 const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
 // 콘텐츠 기간: start~end(포함)와 비교 기간. 당일·N일은 가장 최근 게시일 기준, 월별은 고른 달(기본: 가장 최근 달)
 // 당일·7일: 조회수·판매 기준과 관계없이 그 기간에 올라온 영상 모두 (t.extra 포함). 나라마다 틱톡 데이터가 들어온 최신 날짜가 달라서 나라별로 그 날짜를 기준으로 함.
-// 30·60·90일·월별: 콘텐츠 시트의 영상(조회수 2,000 · 판매 5 이상)만, 모든 나라에서 가장 최근 게시일 기준
-const shortPeriod = () => Number(state.period) === 1 || Number(state.period) === 7;
+// 30·60·90일·월별: 콘텐츠 시트의 영상(제품별 콘텐츠 기준을 채운 것)만, 모든 나라에서 가장 최근 게시일 기준
+// 캘린더로 고른 기간(state.crange = { from, to })도 가진 영상을 모두 보여 줌
+// 제품별 콘텐츠 기준 (관리자 「제품 목록」에서 정함): GMV · 조회수 · 판매 수가 모두 이 이상인 영상만 30일 이상 화면에 나옴
+const MIN_DEFAULT = { gmv: 0, views: 2000, sold: 5 };
+const minOf = (pid) => { const c = ((state.content && state.content.mins) || {})[pid]; return c ? { gmv: +c[0] || 0, views: +c[1] || 0, sold: +c[2] || 0 } : MIN_DEFAULT; };
+const minText = (c, cur) => [c.gmv ? 'GMV ' + (SYMBOL[cur] || '') + fmtInt.format(c.gmv) : '', c.views ? '조회수 ' + fmtInt.format(c.views) : '', c.sold ? '판매 ' + fmtInt.format(c.sold) : ''].filter(Boolean).join(' · ');
+const minWords = (t) => { const s = t ? minText(minOf(t.pid), t.currency) : ''; return s ? s + ' 이상인' : '제품별 콘텐츠 기준을 채운'; };
+const shortPeriod = () => Boolean(state.crange) || Number(state.period) === 1 || Number(state.period) === 7;
+const RECENT_DAYS = 8;   // 기준과 관계없이 모든 영상을 받아 두는 날 수 (나라마다 가장 최근 날부터. collector/content-periods.mjs 와 같은 값)
+const rangeText = (g) => (g.from === g.to ? md(g.from) : md(g.from) + ' ~ ' + md(g.to));
 const allVids = (t) => (t.extra && t.extra.length ? t.videos.concat(t.extra) : t.videos);
 function contentRange(tabs) {
   const days = tabs.flatMap((t) => t.videos.map((v) => v.date)).filter(isDay).sort();
@@ -2465,9 +2620,16 @@ function contentRange(tabs) {
   const months = [...new Set(days.map((d) => d.slice(0, 7)))];
   const period = state.period === 'month' ? 'month' : Number(state.period) || 30;
   const month = months.includes(state.contentMonth) ? state.contentMonth : months.at(-1) || '';
-  const out = { period, months, month, last, start: '', end: '', label: '', text: '', by: null };
+  const out = { period, months, month, last, start: '', end: '', label: '', text: '', by: null, all: false };
+  if (state.crange) {
+    const g = state.crange, lasts = {};
+    for (const t of tabs) if (!t.error) for (const v of allVids(t)) if (isDay(v.date) && v.date > (lasts[t.country || ''] || '')) lasts[t.country || ''] = v.date;
+    const top = Object.values(lasts).sort().at(-1) || '';
+    return Object.assign(out, { period: 'range', all: true, start: g.from, end: g.to, label: rangeText(g), text: '고른 기간 · ' + (g.from === g.to ? g.from : g.from + ' ~ ' + g.to),
+      fullFrom: top ? addDays(top, -(RECENT_DAYS - 1)) : '' });
+  }
   if (period === 1 || period === 7) {
-    out.by = {};
+    out.by = {}; out.all = true;
     for (const t of tabs) if (!t.error) for (const v of allVids(t)) {
       const c = t.country || '', g = out.by[c] = out.by[c] || { start: '', end: '' };
       if (isDay(v.date) && v.date > g.end) g.end = v.date;
@@ -2496,6 +2658,101 @@ function contentRange(tabs) {
   out.text = out.label + ' · ' + out.start + ' ~ ' + out.end;
   return out;
 }
+// ── 캘린더: 하루 또는 시작일~종료일을 골라 그 기간에 올라온 영상을 봄 (콘텐츠 화면)
+const cal = { el: null, from: '', to: '', month: '' };
+function calBounds() {
+  const days = ((state.content && state.content.tabs) || []).filter((t) => !t.error).flatMap((t) => allVids(t).map((v) => v.date)).filter((d) => isDay(d) && d > '2000').sort();
+  return { min: days[0] || '', max: days.at(-1) || '' };
+}
+function closeCal(refocus) {
+  if (!cal.el) return;
+  cal.el.remove(); cal.el = null;
+  const b = document.getElementById('cal-btn');
+  b.setAttribute('aria-expanded', 'false');
+  if (refocus) b.focus({ preventScroll: true });
+}
+function toggleCal() {
+  if (cal.el) { closeCal(true); return; }
+  const b = calBounds();
+  if (!b.max) return;
+  cal.from = state.crange ? state.crange.from : ''; cal.to = state.crange ? state.crange.to : '';
+  cal.month = (cal.to || b.max).slice(0, 7);
+  cal.el = el('div', { class: 'cal', role: 'dialog', 'aria-label': '날짜·기간 고르기' });
+  document.body.append(cal.el);
+  document.getElementById('cal-btn').setAttribute('aria-expanded', 'true');
+  cal.el.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); closeCal(true); return; }
+    // 날짜 칸에서는 화살표로 하루·한 주씩 옮겨 감
+    const day = e.target.dataset && e.target.dataset.day, step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    if (!day || !step) return;
+    e.preventDefault();
+    const lim = calBounds(), to = addDays(day, step);
+    if (to >= lim.min && to <= lim.max) { cal.month = to.slice(0, 7); drawCal(to); }
+  });
+  drawCal(cal.to || b.max);
+}
+// focus = 다시 그린 뒤 커서를 둘 날짜(또는 버튼 id)
+function drawCal(focus) {
+  const b = calBounds(), box = cal.el, first = cal.month + '-01', lead = new Date(first + 'T00:00:00Z').getUTCDay(), n = daysInMonth(first);
+  const pick = (d) => {
+    if (!cal.from || cal.to) { cal.from = d; cal.to = ''; }
+    else if (d < cal.from) { cal.to = cal.from; cal.from = d; }
+    else cal.to = d;
+    drawCal(d);
+  };
+  const nav = (dir) => {
+    const m = shiftMonth(cal.month, dir), s = svgChevron(); if (dir < 0) s.style.transform = 'scaleX(-1)';
+    const off = dir < 0 ? m < b.min.slice(0, 7) : m > b.max.slice(0, 7);
+    return el('button', { class: 'mnav-btn', type: 'button', id: dir < 0 ? 'cal-prev' : 'cal-next', disabled: off || null, 'aria-label': (dir < 0 ? '이전 달 (' : '다음 달 (') + monthLabel(m) + ')',
+      onclick: () => { cal.month = m; drawCal(dir < 0 ? 'cal-prev' : 'cal-next'); } }, s);
+  };
+  const end = cal.to || cal.from, inMonth = (d) => d && d.slice(0, 7) === cal.month, tabStop = inMonth(focus) ? focus : inMonth(end) ? end : first < b.min ? b.min : first;
+  const cells = Array.from({ length: n }, (_, i) => {
+    const d = cal.month + '-' + pad2(i + 1), off = d < b.min || d > b.max, edge = d === cal.from || d === cal.to, mid = cal.from && d > cal.from && d < end;
+    return el('button', { type: 'button', 'data-day': d, class: 'cday' + (edge ? ' edge' : mid ? ' mid' : '') + (d === cal.from && end > cal.from ? ' s' : '') + (d === cal.to && cal.to > cal.from ? ' e' : ''),
+      style: i ? null : 'grid-column-start:' + (lead + 1), disabled: off || null, tabindex: d === tabStop ? '0' : '-1', 'aria-pressed': String(Boolean(edge || mid)),
+      'aria-label': d.replace(/-0?/g, '.') + (d === cal.from ? ' 시작일' : '') + (d === cal.to ? ' 종료일' : ''), text: String(i + 1), onclick: () => pick(d) });
+  });
+  // 날짜를 직접 적는 칸 (달력과 서로 맞춤)
+  const field = (key, label) => {
+    const i = el('input', { type: 'date', id: 'cal-' + key, min: b.min, max: b.max, 'aria-label': label });
+    i.value = cal[key];
+    i.addEventListener('change', () => {
+      const v = i.value;
+      if (v && (v < b.min || v > b.max)) { i.value = cal[key]; return; }
+      cal[key] = v;
+      if (cal.from && cal.to && cal.from > cal.to) [cal.from, cal.to] = [cal.to, cal.from];
+      if (!cal.from && cal.to) { cal.from = cal.to; cal.to = ''; }
+      if (v) cal.month = v.slice(0, 7);
+      drawCal('cal-' + key);
+    });
+    return el('label', { class: 'cal-f' }, el('span', { text: label }), i);
+  };
+  const apply = () => {
+    if (!cal.from) return;
+    state.crange = { from: cal.from, to: cal.to || cal.from };
+    closeCal(true);
+    drawContent(); window.scrollTo({ top: 0 });
+  };
+  const span = cal.from ? (cal.to && cal.to !== cal.from ? md(cal.from) + ' ~ ' + md(cal.to) + ' (' + (Math.round((Date.parse(cal.to) - Date.parse(cal.from)) / 86400000) + 1) + '일)' : md(cal.from) + ' 하루') : '';
+  box.replaceChildren(...[
+    el('div', { class: 'cal-fs' }, field('from', '시작일'), el('span', { 'aria-hidden': 'true', text: '~' }), field('to', '종료일')),
+    el('div', { class: 'cal-head' }, nav(-1), el('strong', { 'aria-live': 'polite', text: monthLabel(cal.month) }), nav(1)),
+    el('div', { class: 'cal-grid', role: 'group', 'aria-label': monthLabel(cal.month) }, ['일', '월', '화', '수', '목', '금', '토'].map((w) => el('span', { class: 'cal-w', 'aria-hidden': 'true', text: w })), cells),
+    el('p', { class: 'cal-tip', role: 'status', text: !cal.from ? '하루만 보려면 날짜 하나, 기간은 시작일과 종료일을 차례로 누르세요.' : cal.to ? span : span + ' · 기간으로 보려면 종료일도 누르세요.' }),
+    el('div', { class: 'cal-acts' },
+      state.crange ? el('button', { class: 'ghost sm', type: 'button', text: '해제', title: '고른 기간을 지우고 원래 기간으로', onclick: () => { state.crange = null; closeCal(true); drawContent(); } }) : null,
+      el('button', { class: 'ghost sm', type: 'button', text: '취소', onclick: () => closeCal(true) }),
+      el('button', { class: 'primary sm', type: 'button', id: 'cal-apply', disabled: !cal.from || null, text: '영상 보기', onclick: apply })),
+  ]);
+  const r = document.getElementById('cal-btn').getBoundingClientRect();
+  box.style.left = Math.max(8, Math.min(r.left, innerWidth - box.offsetWidth - 8)) + 'px';
+  box.style.top = Math.max(8, Math.min(r.bottom + 8, innerHeight - box.offsetHeight - 8)) + 'px';
+  const f = /^cal-/.test(focus || '') ? document.getElementById(focus) : box.querySelector('[data-day="' + focus + '"]');
+  (f && !f.disabled ? f : box.querySelector('.cday[tabindex="0"]:not(:disabled)') || box.querySelector('button:not(:disabled)')).focus({ preventScroll: true });
+}
+document.addEventListener('pointerdown', (e) => { if (cal.el && !cal.el.contains(e.target) && !e.target.closest('#cal-btn')) closeCal(); }, true);
+window.addEventListener('resize', () => { if (cal.el && !cal.el.contains(document.activeElement)) closeCal(); });
 const sortVideos = (rows, key) => rows.sort((a, b) => key === 'date'
   ? (b.date || '').localeCompare(a.date || '') || (b.gmv || 0) - (a.gmv || 0)
   : (b[key] || 0) - (a[key] || 0) || (b.gmv || 0) - (a.gmv || 0) || (b.views || 0) - (a.views || 0));
@@ -2556,9 +2813,9 @@ function loadRecent() {
       if (state.recentAgain) loadRecent();
     });
 }
-// 서버가 캐시에서 빠르게 준 데이터가 2분 넘었으면, 화면은 먼저 보여 주고 뒤에서 시트를 새로 읽어 바뀐 것이 있으면 바꿈
+// 서버가 캐시에서 빠르게 준 데이터가 10분 넘었으면 (수집 PC가 쓰면 캐시는 바로 지워지므로, 시트에서 손으로 고친 것만 늦게 보임), 화면은 먼저 보여 주고 뒤에서 시트를 새로 읽어 바뀐 것이 있으면 바꿈
 function freshenContent(d) {
-  if (!d || !d.cached || d.ageMs < 120000 || state.contentFreshen) return;
+  if (!d || !d.cached || d.ageMs < 600000 || state.contentFreshen) return;
   state.contentFreshen = true;
   fetchContent(true)
     .then((n) => {
@@ -2623,12 +2880,135 @@ function vidCard(r, rank, key, opt = {}) {
       el('div', { class: 'vby' }, el('span', { class: 'who', text: who }), el('span', { class: 'day' + (key === 'date' ? ' on' : ''), text: day })),
       el('div', { class: 'vstats' }, stat('gmv', 'GMV'), stat('views', '조회'), stat('sold', '판매')),
       opt.by || null));
-  return vwrap(card, cardMarks(r.url, favInfo(r), prodName(r.tab) + ' · ' + who + ' · ' + day), videoNote(r, who + ' · ' + day) || noteAdd(r, who + ' · ' + day));
+  return vwrap(card, cardMarks(r.url, favInfo(r), prodName(r.tab) + ' · ' + who + ' · ' + day), r, who + ' · ' + day);
 }
-// 카드 틀: 왼쪽 영상(썸네일·숫자·✓★), 오른쪽 메모
-const vwrap = (card, marks, side) => el('div', { class: 'vwrap' }, el('div', { class: 'vmain' }, card, marks), el('div', { class: 'vside' }, side));
-// 영상 카드 오른쪽 메모: 콘텐츠 시트의 그 영상 '특이사항' 칸에 저장 (시트에서도 보이고, 수집 PC가 다시 써도 남음)
-// 바로 쓰기 · 고치기 · 지우기. 한 번에 카드 하나만 고침 (state.vnoteEdit)
+// 카드 틀: 왼쪽 영상(썸네일·숫자·✓★), 오른쪽 메모. 메모를 쓰고 고칠 때는 메모 칸만 다시 그림 (redrawNotes)
+function vwrap(card, marks, r, label) {
+  const side = el('div', { class: 'vside' }, noteSide(r, label));
+  const w = el('div', { class: 'vwrap', 'data-note': normUrl(r.url) }, el('div', { class: 'vmain' }, card, marks), side);
+  w._side = () => side.replaceChildren(...noteSide(r, label));
+  return w;
+}
+
+// ── 영상 메모: 영상마다 여러 개가 쌓임. 대시보드 시트의 숨긴 탭 「영상메모」에 저장 (콘텐츠 시트를 열지 않아 빠름).
+// 화면에는 바로 보이고 뒤에서 차례대로 저장. 콘텐츠 시트 '특이사항'에 적힌 글은 맨 아래에 같이 보임.
+// base = 서버가 준 목록, ops = 아직 저장 중인 일 → 화면 목록 by = base + ops. rev = 서버 목록의 번호
+const vm = { base: [], rev: undefined, ops: [], by: new Map(), seq: 0, chain: Promise.resolve() };
+const VMEMO_TEXT_MAX = 500;
+function vmBuild() {
+  let l = vm.base.slice();
+  for (const op of vm.ops) {
+    if (op.type === 'new') l.push(Object.assign({ pending: true }, op.memo));
+    else if (op.type === 'del') l = l.filter((m) => m.id !== op.id);
+    else l = l.map((m) => (m.id === op.id ? Object.assign({}, m, { text: op.text, editBy: (state.cnotes && state.cnotes.me) || '', editAt: op.at, pending: true }) : m));
+  }
+  vm.by = new Map();
+  for (const m of l) { if (!vm.by.has(m.url)) vm.by.set(m.url, []); vm.by.get(m.url).push(m); }
+  for (const x of vm.by.values()) x.sort((a, b) => String(b.at).localeCompare(String(a.at)));   // 새 메모가 위
+}
+// 서버 답에 메모 목록이 있으면 바꿈. 묻는 사이에 저장한 것이 있으면(seq) 그 답은 옛 목록이라 쓰지 않음 → 다음에 다시 받음
+function takeVmemos(nn, seq) {
+  if (!nn.vmemos || seq !== vm.seq) return;
+  const sig = () => new Map([...vm.by].map(([u, l]) => [u, JSON.stringify(l)])), was = sig();
+  vm.base = nn.vmemos; vm.rev = nn.vrev;
+  vmBuild();
+  const now = sig();
+  for (const u of new Set([...was.keys(), ...now.keys()])) if (was.get(u) !== now.get(u) && !(state.vnoteEdit && normUrl(state.vnoteEdit.url) === u)) redrawNotes(u);
+}
+function redrawNotes(u, focus) {
+  document.querySelectorAll('#view .vwrap').forEach((w) => { if (w.dataset.note === u) w._side(); });
+  const f = focus && document.getElementById(focus);
+  if (f) { f.focus({ preventScroll: true }); if (f.tagName === 'TEXTAREA') f.setSelectionRange(f.value.length, f.value.length); }
+}
+function vmRun(op, fn, args) {
+  const u = op.url;
+  vm.ops.push(op); vmBuild();
+  vm.chain = vm.chain.then(() => call(fn, ...args)).then((res) => {
+    vm.base = vm.base.filter((m) => m.url !== u).concat(res.list || []);
+    if (res.was === vm.rev) vm.rev = res.rev;   // 다르면 그사이 다른 사람이 쓴 것이 있음 → 다음 확인 때 모두 다시 받음
+    return null;
+  }, (x) => x).then((err) => {
+    vm.ops.splice(vm.ops.indexOf(op), 1); vm.seq++; vmBuild();
+    if (err && op.type !== 'del' && !state.vnoteEdit) {
+      state.vnoteEdit = { url: u, id: op.type === 'new' ? 'new' : op.id, text: op.text, err: '저장하지 못했습니다: ' + errText(err) };
+      redrawNotes(u, 'vn-ta-' + noteId({ url: u }));
+    } else if (err) { state.favErr = '메모를 ' + (op.type === 'del' ? '지우지' : '저장하지') + ' 못했습니다: ' + errText(err) + (op.text ? ' · 쓴 글: ' + op.text : ''); if (state.view === 'content') drawContent(); }
+    else if (!(state.vnoteEdit && normUrl(state.vnoteEdit.url) === u)) redrawNotes(u);
+  });
+}
+function openNote(r, id, text) {
+  const old = state.vnoteEdit;
+  // 다른 카드에 쓰던 글이 있으면 지우지 않고 그 카드를 먼저 끝내게 함
+  if (old && normUrl(old.url) !== normUrl(r.url) && old.text.trim() && old.text.trim() !== String(old.was || '').trim()) {
+    const ta = document.querySelector('#view .vside textarea');
+    if (ta) { old.err = '쓰던 메모를 먼저 저장하거나 취소해 주세요.'; redrawNotes(normUrl(old.url), ta.id); document.getElementById(ta.id).scrollIntoView({ block: 'center' }); return; }
+  }
+  state.vnoteEdit = { url: r.url, id, text: text || '', was: text || '' };
+  if (old && normUrl(old.url) !== normUrl(r.url)) redrawNotes(normUrl(old.url));
+  redrawNotes(normUrl(r.url), 'vn-ta-' + noteId(r));
+}
+// 메모 칸 전체: 「+ 메모」 · 쓰는 칸 · 쌓인 메모(새것부터) · 시트 특이사항
+function noteSide(r, label) {
+  const u = normUrl(r.url), vid = noteId(r), ed = state.vnoteEdit && normUrl(state.vnoteEdit.url) === u ? state.vnoteEdit : null;
+  const list = vm.by.get(u) || [], ready = Boolean(state.cnotes && state.cnotes.vrev !== undefined && videoIdOf(r.url)), old = videoNote(r, label);
+  const n = list.length + (r.memo ? 1 : 0), out = [];
+  if (ready) out.push(el('div', { class: 'vnote-head' }, el('button', { class: 'vnote-add', type: 'button', id: 'vn-add-' + vid, disabled: (ed && ed.id === 'new') || null, 'aria-label': label + ' 메모 쓰기', onclick: () => openNote(r, 'new') }, '+ 메모'),
+    n ? el('span', { class: 'n', title: '메모 ' + n + '개', text: n }) : null));
+  if (ed && ed.id === 'new') out.push(noteEditor(ed, { vid, label, max: VMEMO_TEXT_MAX,
+    cancel: () => { state.vnoteEdit = null; redrawNotes(u, 'vn-add-' + vid); },
+    save: (text) => {
+      const at = new Date().toISOString(), id = 'v' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2, 12)), pid = favInfo(r).pid;
+      state.vnoteEdit = null;
+      vmRun({ type: 'new', url: u, id, text, memo: { id, url: u, pid, text, by: state.cnotes.me || '', at, editBy: '', editAt: '' } }, 'saveVideoNote', [{ id, url: u, pid, text }]);
+      redrawNotes(u, 'vn-add-' + vid);
+    } }));
+  for (const m of list) {
+    if (ed && ed.id === m.id) {
+      out.push(noteEditor(ed, { vid, label, max: VMEMO_TEXT_MAX, had: true,
+        cancel: () => { state.vnoteEdit = null; redrawNotes(u, 'vn-e-' + m.id); },
+        save: (text) => { state.vnoteEdit = null; if (text !== m.text) vmRun({ type: 'edit', url: u, id: m.id, text, at: new Date().toISOString() }, 'saveVideoNote', [{ id: m.id, url: u, text, edit: true }]); redrawNotes(u, 'vn-e-' + m.id); },
+        del: () => { state.vnoteEdit = null; vmRun({ type: 'del', url: u, id: m.id }, 'deleteVideoNote', [m.id, u]); redrawNotes(u, 'vn-add-' + vid); } }));
+      continue;
+    }
+    out.push(el('div', { class: 'vnote item' + (m.pending ? ' wait' : '') }, el('div', { class: 'vnote-row' },
+      m.pending ? null : el('button', { class: 'ghost icon', type: 'button', id: 'vn-e-' + m.id, title: '메모 고치기 · 지우기', 'aria-label': label + ' 메모 고치기: ' + m.text.slice(0, 30), onclick: () => openNote(r, m.id, m.text) }, svgIcon(PENCIL)),
+      el('p', { class: 'vnote-text' }, richText(m.text))),
+      el('div', { class: 'vnote-by', text: m.pending ? '저장 중…' : [byName(m.by), m.at && when(m.at), m.editAt ? (m.editBy && m.editBy !== m.by ? byName(m.editBy) + ' 고침' : '고침') : ''].filter(Boolean).join(' · ') })));
+  }
+  if (old) { old.classList.add('item'); if (list.length) old.prepend(el('span', { class: 'vnote-src', text: '시트 특이사항' })); out.push(old); }
+  return out;
+}
+// 메모 쓰는 칸 (새 메모 · 고치기 · 시트 특이사항 고치기가 같이 씀). o = { vid, label, max, had: 이미 있던 메모, save(text), cancel(), del() }
+function noteEditor(ed, o) {
+  const ta = el('textarea', { id: 'vn-ta-' + o.vid, maxlength: String(o.max), 'aria-label': o.label + ' 메모', placeholder: '메모 (Enter 저장 · Esc 취소)' });
+  ta.value = ed.text;
+  ta.addEventListener('input', () => { ed.text = ta.value; ed.err = ''; });
+  const err = el('div', { class: 'err', 'aria-live': 'polite', text: ed.err || '' });
+  const save = el('button', { class: 'primary sm', type: 'button', text: '저장', onclick: () => {
+    const text = ta.value.replace(/\r\n?/g, '\n').trim();
+    if (text) o.save(text);
+    else if (o.had) err.textContent = '지우려면 「지우기」를 누르세요.';
+    else o.cancel();
+  } });
+  const del = o.del ? el('button', { class: 'ghost sm danger del', type: 'button', text: '지우기', 'aria-label': o.label + ' 메모 지우기' }) : null;
+  if (del) del.addEventListener('click', () => {
+    if (!del.classList.contains('confirm')) {
+      del.classList.add('confirm'); del.textContent = '정말 지우기';
+      setTimeout(() => { del.classList.remove('confirm'); del.textContent = '지우기'; }, 4000);
+      return;
+    }
+    o.del();
+  });
+  const bold = () => { if (!toggleBold(ta)) err.textContent = '글자 수(' + o.max + '자)가 꽉 차서 굵게 표시할 수 없습니다.'; };
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); save.click(); }
+    else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyB') { e.preventDefault(); bold(); }
+    else if (e.key === 'Escape') { e.preventDefault(); o.cancel(); }
+  });
+  const boldB = el('button', { class: 'bold-btn', type: 'button', title: '굵게 (Ctrl+B)', 'aria-label': '고른 글자 굵게', onmousedown: (e) => e.preventDefault(), onclick: bold }, el('b', { text: 'B' }));
+  return el('div', { class: 'vnote edit' }, ta, el('div', { class: 'vnote-acts' }, boldB, del, el('button', { class: 'ghost sm', type: 'button', text: '취소', onclick: o.cancel }), save), err);
+}
+// 아래는 콘텐츠 시트의 그 영상 '특이사항' 칸에 적힌 글 (예전 메모 · 시트에서 직접 쓴 글). 고치기 · 지우기는 시트에 저장
 // 메모를 마지막으로 쓴 사람. 콘텐츠 시트에서 직접 쓰거나 고친 글은 누가 썼는지 알 수 없어 이름을 붙이지 않음
 function vnoteWho(r) {
   const u = normUrl(r.url), squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -2660,32 +3040,19 @@ function toggleBold(ta) {
   return true;
 }
 const noteId = (r) => ((r.url.match(/\/video\/(\d+)/) || [])[1]) || String(r.url).replace(/[^\w]/g, '').slice(-40);   // 버튼·입력칸 id용
-// 「+ 메모」: 메모가 없는 영상 카드의 오른쪽 위
-function noteAdd(r, label) {
-  const ed = state.vnoteEdit && state.vnoteEdit.url === r.url, saving = state.vnoteSaving && state.vnoteSaving[normUrl(r.url)];
-  if (r.memo || ed || saving || !(r.tab && r.tab.sheetId)) return null;
-  const vid = noteId(r);
-  return el('button', { class: 'vnote-add', type: 'button', id: 'vn-add-' + vid, 'aria-label': label + ' 메모 쓰기',
-    onclick: () => { state.vnoteEdit = { url: r.url, text: '' }; state.memoFocus = 'vn-ta-' + vid; drawContent(); } }, '+ 메모');
-}
 function videoNote(r, label) {
   const vid = noteId(r);
   const canEdit = Boolean(r.tab && r.tab.sheetId);
-  const ed = state.vnoteEdit && state.vnoteEdit.url === r.url ? state.vnoteEdit : null;
+  const ed = state.vnoteEdit && state.vnoteEdit.url === r.url && state.vnoteEdit.id === 'sheet' ? state.vnoteEdit : null;
   const saving = state.vnoteSaving && state.vnoteSaving[normUrl(r.url)];
   if (!ed && saving) return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' }, el('p', { class: 'vnote-text' + (r.memo ? '' : ' late') }, r.memo ? richText(r.memo) : '메모 지우는 중…'), r.memo ? el('span', { class: 'meta late', text: '저장 중…' }) : null), r.memo ? vnoteBy({ by: state.cnotes && state.cnotes.me }) : null);
   if (!ed) {
-    if (!r.memo) return null;   // 메모가 없으면 「+ 메모」만
+    if (!r.memo) return null;
     return el('div', { class: 'vnote' }, el('div', { class: 'vnote-row' },
       canEdit ? el('button', { class: 'ghost icon', type: 'button', id: 'vn-edit-' + vid, title: '메모 고치기', 'aria-label': label + ' 메모 고치기',
-        onclick: () => { state.vnoteEdit = { url: r.url, text: r.memo }; state.memoFocus = 'vn-ta-' + vid; drawContent(); } }, svgIcon(PENCIL)) : null,
+        onclick: () => openNote(r, 'sheet', r.memo) }, svgIcon(PENCIL)) : null,
       el('p', { class: 'vnote-text' }, richText(r.memo))), vnoteBy(vnoteWho(r)));
   }
-  const ta = el('textarea', { id: 'vn-ta-' + vid, maxlength: '300', 'aria-label': label + ' 메모', placeholder: '메모 (Enter 저장 · Esc 취소)' });
-  ta.value = ed.text;
-  ta.addEventListener('input', () => { ed.text = ta.value; ed.err = ''; });
-  const err = el('div', { class: 'err', 'aria-live': 'polite', text: ed.err || '' });
-  const btns = [];
   // 바로 화면에 보이고 뒤에서 저장. 실패하면 원래 메모로 되돌리고, 쓴 글을 입력칸에 다시 열어 이유를 보여 줌
   const send = (text) => {
     const u = normUrl(r.url), old = r.memo || '', clean = String(text).replace(/[\t\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
@@ -2707,35 +3074,12 @@ function videoNote(r, label) {
         const was = state.vnoteSaving[u].old;
         delete state.vnoteSaving[u];
         setAll(was);
-        if (!state.vnoteEdit) { state.vnoteEdit = { url: r.url, text, err: '저장하지 못했습니다: ' + errText(x) }; state.memoFocus = 'vn-ta-' + vid; }
+        if (!state.vnoteEdit) { state.vnoteEdit = { url: r.url, id: 'sheet', text, err: '저장하지 못했습니다: ' + errText(x) }; state.memoFocus = 'vn-ta-' + vid; }
         else state.favErr = '「' + clean.slice(0, 20) + '」 메모를 저장하지 못했습니다: ' + errText(x);
       })
       .finally(() => { if (state.view === 'content') drawContent(); });
   };
-  const cancel = () => { state.vnoteEdit = null; state.memoFocus = (r.memo ? 'vn-edit-' : 'vn-add-') + vid; drawContent(); };
-  const save = el('button', { class: 'primary sm', type: 'button', text: '저장', onclick: () => {
-    if (!ta.value.trim() && !r.memo) { cancel(); return; }
-    send(ta.value);
-  } });
-  const del = r.memo ? el('button', { class: 'ghost sm danger del', type: 'button', text: '지우기', 'aria-label': label + ' 메모 지우기' }) : null;
-  if (del) del.addEventListener('click', () => {
-    if (!del.classList.contains('confirm')) {
-      del.classList.add('confirm'); del.textContent = '정말 지우기';
-      setTimeout(() => { if (!del.disabled) { del.classList.remove('confirm'); del.textContent = '지우기'; } }, 4000);
-      return;
-    }
-    send('');
-  });
-  const cancelB = el('button', { class: 'ghost sm', type: 'button', text: '취소', onclick: cancel });
-  btns.push(save, cancelB); if (del) btns.push(del);
-  ta.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); save.click(); }
-    else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyB') { e.preventDefault(); bold(); }
-    else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
-  });
-  const bold = () => { if (!toggleBold(ta)) err.textContent = '글자 수(300자)가 꽉 차서 굵게 표시할 수 없습니다.'; };
-  const boldB = el('button', { class: 'bold-btn', type: 'button', title: '굵게 (Ctrl+B)', 'aria-label': '고른 글자 굵게', onmousedown: (e) => e.preventDefault(), onclick: bold }, el('b', { text: 'B' }));
-  return el('div', { class: 'vnote' }, el('div', { class: 'vnote-bar' }, boldB, el('span', { class: 'meta', text: '글자를 고르고 B를 누르면 굵게' })), ta, el('div', { class: 'vnote-acts' }, del, cancelB, save), err);
+  return noteEditor(ed, { vid, label, max: 300, had: true, save: send, del: () => send(''), cancel: () => { state.vnoteEdit = null; redrawNotes(normUrl(r.url), 'vn-edit-' + vid); } });
 }
 // 베스트 영상 한 줄에 들어갈 카드 수 (화면 너비에 맞춤). 휴대폰은 손으로 넘기는 줄이라 모두
 const phone = () => window.matchMedia('(max-width: 720px)').matches;
@@ -2784,6 +3128,12 @@ const CHECK = ['M20 6 9 17l-5-5'];
 const doneOf = (url) => (state.doneIdx && state.doneIdx.get(normUrl(url))) || null;
 const favCats = () => (state.cnotes && state.cnotes.cats) || [];
 const catOf = (f) => (f && favCats().find((c) => c.id === f.cat)) || null;
+// 카테고리는 두 단계: 대 카테고리와 (선택) 그 안의 상세 카테고리 { id, name, parent }
+const catUp = (c) => (c && c.parent && favCats().find((x) => x.id === c.parent && !x.parent)) || null;   // 상세 → 그 대 카테고리
+const mainCats = () => favCats().filter((c) => !catUp(c));
+const subCats = (c) => favCats().filter((x) => catUp(x) === c);
+const catName = (c) => (!c ? '카테고리 없음' : (catUp(c) ? catUp(c).name + ' › ' : '') + c.name);
+const catSaved = (c) => Boolean(c) && !String(c.id).startsWith('new:');   // 'new:' = 아직 서버에 저장하는 중
 const favIndex = () => new Map(((state.cnotes && state.cnotes.favs) || []).map((f) => [normUrl(f.url), f]));
 const favOf = (url) => (state.favIdx && state.favIdx.get(normUrl(url))) || null;
 const isFav = (url) => Boolean(favOf(url));
@@ -2802,8 +3152,9 @@ function goContentPage(page) {
 function loadContentNotes() {
   if (state.cnotesBusy) return;
   state.cnotesBusy = true;
-  call('getContentNotes')
-    .then((n) => { setNotes(n); state.cnotesErr = null; })
+  const seq = vm.seq;
+  call('getContentNotes', vm.rev)
+    .then((n) => { setNotes(n); takeVmemos(n, seq); state.cnotesErr = null; })
     .catch((x) => { state.cnotesErr = errText(x); })
     .finally(() => { state.cnotesBusy = false; if (state.view === 'content' && state.content) drawContent(); else if (chatHere()) syncChat(); });
 }
@@ -2815,9 +3166,9 @@ function cardMarks(url, info, label) {
     title: d ? '피드백 완료: ' + [byName(d.by), d.at && when(d.at)].filter(Boolean).join(' · ') + ' — 누르면 취소' : '피드백 완료로 표시',
     onclick: () => setMark('done', url, info, !d) }, svgIcon(CHECK));
   const favB = el('button', { class: 'mark-btn fav' + (f ? ' on' : ''), type: 'button', id: 'fav-' + id, 'aria-haspopup': 'menu', 'aria-pressed': String(Boolean(f)),
-    'aria-label': '즐겨찾기' + (f ? ' (' + (c ? c.name : '카테고리 없음') + ')' : '') + ' · ' + label, title: f ? '즐겨찾기: ' + (c ? c.name : '카테고리 없음') : '즐겨찾기 카테고리 고르기',
+    'aria-label': '즐겨찾기' + (f ? ' (' + catName(c) + ')' : '') + ' · ' + label, title: f ? '즐겨찾기: ' + catName(c) : '즐겨찾기 카테고리 고르기',
     onclick: (e) => favMenu(e.currentTarget, url, info) }, svgIcon(STAR));
-  return el('div', { class: 'vmarks' }, c ? el('span', { class: 'cat-chip', text: c.name, title: '즐겨찾기 · ' + c.name }) : null, doneB, favB);
+  return el('div', { class: 'vmarks' }, c ? el('span', { class: 'cat-chip', text: c.name, title: '즐겨찾기 · ' + catName(c) }) : null, doneB, favB);
 }
 // ★ 누르면: 카테고리 목록에서 고름 (이미 즐겨찾기면 옮기기 · 빼기)
 function favMenu(btn, url, info) {
@@ -2825,10 +3176,10 @@ function favMenu(btn, url, info) {
   const pick = (cat) => { state.memoFocus = back; setMark('fav', url, info, true, cat); };
   openMenu([
     { head: f ? '카테고리 바꾸기' : '즐겨찾기에 넣기' },
-    ...favCats().map((c) => ({ text: c.name, checked: cur === c.id, run: () => pick({ cat: c.id }) })),
+    ...mainCats().flatMap((m) => [m, ...subCats(m)]).map((c) => ({ text: c.name, sub: Boolean(catUp(c)), checked: cur === c.id, run: () => pick({ cat: c.id }) })),
     { text: '카테고리 없음', checked: cur === '', run: () => pick({ cat: '' }) },
     { sep: true },
-    { input: '새 카테고리 이름', button: '추가', run: (name) => pick({ newCat: name }) },
+    newCatItem('새 카테고리 이름', (catUp(catOf(f)) || { id: '' }).id, (name, up) => pick(up ? { newCat: name, newParent: up } : { newCat: name })),
     f ? { sep: true } : null,
     f ? { text: '즐겨찾기에서 빼기', danger: true, run: () => { state.memoFocus = back; setMark('fav', url, info, false); } } : null,
   ].filter(Boolean), b.right, b.bottom + 6, btn, { right: true, above: b.top - 6 });
@@ -2850,16 +3201,56 @@ function catCall(fn, arg, after) {
     .catch((x) => { state.favErr = '카테고리를 저장하지 못했습니다: ' + errText(x); })
     .finally(() => { if (state.view === 'content') drawContent(); });
 }
-function newCatMenu(btn) {
+// 새 카테고리 칸: 「대 카테고리로」 또는 어느 대 카테고리 안의 상세로 만들지 고름
+const newCatItem = (hint, up, run) => ({ input: hint, button: '추가', value: '', run,
+  select: mainCats().some(catSaved) ? { label: '만들 자리', value: up || '', options: [['', '대 카테고리로 만들기']].concat(mainCats().filter(catSaved).map((c) => [c.id, '「' + c.name + '」 안에 상세로'])) } : null });
+function newCatMenu(btn, up) {
   const b = btn.getBoundingClientRect();
-  openMenu([{ head: '새 카테고리' }, { input: '예: 후기 영상', button: '추가', run: (name) => catCall('saveFavCategory', { name }, (n) => { const c = n.cats.find((x) => x.name.toLowerCase() === name.toLowerCase()); if (c) state.favCat = c.id; }) }],
+  const made = (name, parent) => catCall('saveFavCategory', parent ? { name, parent } : { name }, (n) => {
+    const c = n.cats.find((x) => (x.parent || '') === (parent || '') && x.name.toLowerCase() === name.toLowerCase());
+    if (c) { state.favCat = parent || c.id; state.favSub = parent ? c.id : ''; }
+  });
+  openMenu([{ head: up ? '「' + up.name + '」 상세 카테고리' : '새 카테고리' },
+    up ? { input: '예: 휴지 가이드', button: '추가', run: (name) => made(name, up.id) } : newCatItem('예: 후기 영상', '', made)],
     b.left, b.bottom + 6, btn, { above: b.top - 6 });
 }
 function catMenu(btn, c, n) {
-  const b = btn.getBoundingClientRect();
-  openMenu([{ head: '「' + c.name + '」 카테고리' }, { input: '새 이름', value: c.name, button: '이름 변경', run: (name) => { if (name !== c.name) catCall('saveFavCategory', { id: c.id, name }); } }, { sep: true },
-    { text: '카테고리 삭제', danger: true, confirm: n ? '정말 삭제 (영상은 남음)' : '정말 삭제', run: () => catCall('deleteFavCategory', c.id, () => { if (state.favCat === c.id) state.favCat = 'all'; }) }],
+  const b = btn.getBoundingClientRect(), up = catUp(c), subs = subCats(c).length;
+  const sure = '정말 삭제' + (subs ? ' (상세 ' + subs + '개도 · 영상은 남음)' : n ? (up ? ' (영상은 「' + up.name + '」로)' : ' (영상은 남음)') : '');
+  openMenu([{ head: '「' + c.name + '」 ' + (up ? '상세 카테고리' : '카테고리') }, { input: '새 이름', value: c.name, button: '이름 변경', run: (name) => { if (name !== c.name) catCall('saveFavCategory', { id: c.id, name }); } }, { sep: true },
+    { text: up ? '상세 카테고리 삭제' : '카테고리 삭제', danger: true, confirm: sure, run: () => catCall('deleteFavCategory', c.id, () => { if (state.favSub === c.id) state.favSub = ''; if (state.favCat === c.id) { state.favCat = 'all'; state.favSub = ''; } }) }],
     b.right, b.bottom + 6, btn, { right: true, above: b.top - 6 });
+}
+// 카테고리로 거르기: 즐겨찾기 페이지와 제품마다의 「★ 즐겨찾기」가 같이 씀. marks = 즐겨찾기 줄 목록
+// → { list: 고른 카테고리의 줄, bar: 대 카테고리 줄, sub: 상세 카테고리 줄(대 카테고리를 골랐을 때), name }
+function catFilter(marks) {
+  const mainOf = (f) => { const c = catOf(f); return c ? (catUp(c) || c).id : 'none'; };
+  const mains = mainCats().map((c) => ({ c, id: c.id, name: c.name })).concat({ c: null, id: 'none', name: '카테고리 없음' });
+  for (const g of mains) g.list = marks.filter((f) => mainOf(f) === g.id);
+  if (!mains.some((g) => g.id === state.favCat)) { state.favCat = 'all'; state.favSub = ''; }
+  const cat = mains.find((g) => g.id === state.favCat) || null, subs = cat && cat.c ? subCats(cat.c) : [];
+  if (state.favSub !== 'self' && !subs.some((c) => c.id === state.favSub)) state.favSub = '';
+  if (!subs.length) state.favSub = '';
+  const sub = subs.find((c) => c.id === state.favSub) || null;
+  const inSub = (id) => (cat ? cat.list : []).filter((f) => f.cat === id);
+  const list = !cat ? marks : !state.favSub ? cat.list : inSub(sub ? sub.id : cat.id);
+  const chip = (group, id, on, name, n, go) => el('label', {}, el('input', { type: 'radio', name: group, value: id || 'all', checked: on || null, onchange: () => { go(); drawContent(); } }), name, el('span', { class: 'n', text: String(n) }));
+  const goMain = (id) => () => { state.favCat = id; state.favSub = ''; }, goSub = (id) => () => { state.favSub = id; };
+  const edit = (c, n) => (catSaved(c) ? el('button', { class: 'ghost', type: 'button', id: 'cat-' + c.id, 'aria-haspopup': 'menu', 'aria-label': catName(c) + ' 이름 변경 · 삭제', text: catUp(c) ? '상세 편집' : '카테고리 편집',
+    onclick: (e) => catMenu(e.currentTarget, c, n) }) : null);
+  const bar = el('div', { class: 'cat-bar' },
+    el('div', { class: 'seg wrap', role: 'radiogroup', 'aria-label': '카테고리' }, chip('fcat', 'all', state.favCat === 'all', '전체', marks.length, goMain('all')),
+      mains.filter((g) => g.c || g.list.length || cat === g).map((g) => chip('fcat', g.id, cat === g, g.name, g.list.length, goMain(g.id)))),
+    cat && cat.c ? edit(cat.c, cat.list.length) : null,
+    el('button', { class: 'ghost', type: 'button', id: 'cat-new', 'aria-haspopup': 'menu', text: '+ 카테고리', onclick: (e) => newCatMenu(e.currentTarget) }));
+  const self = subs.length ? inSub(cat.id) : [];
+  const subBar = cat && catSaved(cat.c) ? el('div', { class: 'cat-bar sub' }, el('span', { class: 'sub-of', text: cat.name + ' ›' }),
+    subs.length ? el('div', { class: 'seg wrap', role: 'radiogroup', 'aria-label': cat.name + ' 상세 카테고리' }, chip('fsub', '', !state.favSub, '전체', cat.list.length, goSub('')),
+      subs.map((c) => chip('fsub', c.id, sub === c, c.name, inSub(c.id).length, goSub(c.id))),
+      self.length || state.favSub === 'self' ? chip('fsub', 'self', state.favSub === 'self', '상세 없음', self.length, goSub('self')) : null) : null,
+    sub ? edit(sub, inSub(sub.id).length) : null,
+    el('button', { class: 'ghost', type: 'button', id: 'cat-new-sub', 'aria-haspopup': 'menu', text: '+ 상세 카테고리', onclick: (e) => newCatMenu(e.currentTarget, cat.c) })) : null;
+  return { list, bar, sub: subBar, name: !cat ? '' : cat.name + (sub ? ' › ' + sub.name : state.favSub === 'self' ? ' › 상세 없음' : '') };
 }
 const markLine = (kind, f) => el('div', { class: 'vfav', text: (kind === 'done' ? '✓ ' : '★ ') + [byName(f.by), f.at && when(f.at)].filter(Boolean).join(' · ') + (kind === 'done' ? ' 완료' : ' 추가') });
 // 표시해 두었지만 지금 콘텐츠 시트에 없는 영상 (기준 미달로 빠짐 등): 링크만
@@ -2869,8 +3260,8 @@ function goneCard(kind, f) {
     el('div', { class: 'bimg' }),
     el('div', { class: 'vbody' },
       el('div', { class: 'vby' }, el('span', { class: 'who', text: who ? '@' + who : '크리에이터 —' })),
-      markLine(kind, f)));
-  return vwrap(card, cardMarks(f.url, { pid: f.pid, tab: f.tab, country: f.country }, who ? '@' + who : '영상'), el('div', { class: 'meta', text: '지금 콘텐츠 시트에 없는 영상이라 숫자와 메모를 볼 수 없습니다' }));
+      el('div', { class: 'vfav', text: '지금 시트에 없는 영상 (숫자 없음)' }), markLine(kind, f)));
+  return vwrap(card, cardMarks(f.url, { pid: f.pid, tab: f.tab, country: f.country }, who ? '@' + who : '영상'), { url: normUrl(f.url), memo: '', tab: { pid: f.pid, key: f.tab, country: f.country } }, who ? '@' + who : '영상');
 }
 // 즐겨찾기 · 피드백 완료 켜고 끄기: 화면은 바로 바꾸고, 저장이 실패하면 되돌림. 여러 번 빨리 눌러도 마지막 결과만 반영
 const MARKS = { fav: { list: 'favs', fn: 'setContentFav', what: '즐겨찾기' }, done: { list: 'done', fn: 'setFeedbackDone', what: '피드백 완료' } };
@@ -2884,9 +3275,9 @@ function setMark(kind, url, info, on, cat) {
   if (on) {
     let id = cat && cat.cat != null ? cat.cat : old ? old.cat : '';
     if (cat && cat.newCat) {
-      const same = favCats().find((c) => c.name.toLowerCase() === cat.newCat.toLowerCase());
-      id = same ? same.id : 'new:' + cat.newCat;
-      if (!same) n.cats = favCats().concat({ id, name: cat.newCat });
+      const up = cat.newParent || '', same = favCats().find((c) => (c.parent || '') === up && c.name.toLowerCase() === cat.newCat.toLowerCase());
+      id = same ? same.id : 'new:' + up + ':' + cat.newCat;
+      if (!same) n.cats = favCats().concat(Object.assign({ id, name: cat.newCat }, up ? { parent: up } : {}));
     }
     n[M.list].push(Object.assign({ url: u, pid: info.pid || '', tab: info.tab || '', country: info.country || '', by: n.me || '', at: new Date().toISOString() }, old || {}, kind === 'fav' ? { cat: id } : {}));
   }
@@ -2945,6 +3336,7 @@ function setNotes(nn) {
   // 즐겨찾기·피드백 완료를 저장하는 중이면 그 목록은 화면 것을 지킴
   if (state.favPending && state.cnotes) nn = Object.assign({}, nn, { favs: state.cnotes.favs, done: state.cnotes.done, cats: state.cnotes.cats });
   chat.base = nn.memos; chat.baseNotice = nn.notice || null;
+  if (nn.vrev === undefined && state.cnotes) nn.vrev = state.cnotes.vrev;   // 저장 답에는 영상 메모가 없음
   state.cnotes = nn;
   chatRebuild();
 }
@@ -3007,12 +3399,14 @@ function openMenu(items, x, y, opener, opt = {}) {
     if (it.input) {
       const inp = el('input', { type: 'text', maxlength: '20', placeholder: it.input, 'aria-label': it.input });
       inp.value = it.value || '';
-      const go = () => { const v = inp.value.replace(/\s+/g, ' ').trim(); if (!v) { inp.focus(); return; } closeMenu(); it.run(v); };
+      const sel = it.select ? el('select', { 'aria-label': it.select.label }, it.select.options.map(([v, text]) => el('option', { value: v, text }))) : null;
+      if (sel) sel.value = it.select.value;
+      const go = () => { const v = inp.value.replace(/\s+/g, ' ').trim(), at = sel ? sel.value : ''; if (!v) { inp.focus(); return; } closeMenu(); it.run(v, at); };
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); go(); } });
-      return el('div', { class: 'minput', role: 'presentation' }, inp, el('button', { type: 'button', class: 'primary sm', text: it.button, onclick: go }));
+      return el('div', { class: 'minput', role: 'presentation' }, sel, inp, el('button', { type: 'button', class: 'primary sm', text: it.button, onclick: go }));
     }
     const pickable = it.checked !== undefined;
-    const b = el('button', { type: 'button', role: pickable ? 'menuitemradio' : 'menuitem', 'aria-checked': pickable ? String(Boolean(it.checked)) : null, class: (it.danger ? 'danger' : '') + (pickable ? ' pick' : '') },
+    const b = el('button', { type: 'button', role: pickable ? 'menuitemradio' : 'menuitem', 'aria-checked': pickable ? String(Boolean(it.checked)) : null, class: (it.danger ? 'danger' : '') + (pickable ? ' pick' : '') + (it.sub ? ' sub' : '') },
       pickable ? svgIcon(CHECK) : null, el('span', { text: it.text }));
     b.addEventListener('click', () => {
       if (it.confirm && !b.classList.contains('confirm')) { b.classList.add('confirm'); b.lastChild.textContent = it.confirm; return; }
@@ -3028,14 +3422,15 @@ function openMenu(items, x, y, opener, opt = {}) {
   };
   place();
   chat.menu = { el: menu, opener, place };
-  const btns = [...menu.querySelectorAll('button, input')];
+  const btns = [...menu.querySelectorAll('button, input, select')];
   menu.addEventListener('keydown', (e) => {
     const i = btns.indexOf(document.activeElement);
+    if (document.activeElement.tagName === 'SELECT' && /^Arrow/.test(e.key)) return;   // 고르는 칸은 화살표로 값을 바꿈
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); btns[(i + (e.key === 'ArrowDown' ? 1 : btns.length - 1)) % btns.length].focus(); }
     else if (e.key === 'Escape' || (e.key === 'Tab' && !menu.querySelector('input'))) { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
   });
   menu.addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
-  (btns.find((b) => b.getAttribute('aria-checked') === 'true') || btns[0]).focus({ preventScroll: true });
+  (btns.find((b) => b.getAttribute('aria-checked') === 'true') || btns.find((b) => b.tagName !== 'SELECT') || btns[0]).focus({ preventScroll: true });
 }
 function closeMenu(refocus) {
   const m = chat.menu;
@@ -3280,7 +3675,9 @@ function pollChat(now) {
   if (now !== true && !chat.open && (++chat.tick % 2)) return;
   if (!state.cnotes) { loadContentNotes(); return; }   // 처음에 못 불러왔으면 다시
   chat.polling = true; chat.polledAt = Date.now();
-  call('getContentNotes').then((nn) => {
+  const seq = vm.seq;
+  call('getContentNotes', vm.rev).then((nn) => {
+    if (state.cnotes) { if (nn.vrev !== undefined) state.cnotes.vrev = nn.vrev; takeVmemos(nn, seq); }   // 다른 사람이 쓴 영상 메모도 바로 보임
     if (chat.ops.length || notesOld(nn)) return;
     if (state.cnotes && !state.favPending) Object.assign(state.cnotes, { favs: nn.favs, done: nn.done, cats: nn.cats });   // 다음에 그릴 때 보임
     if (state.cnotes && nn.vby) state.cnotes.vby = nn.vby;   // 다른 사람이 쓴 영상 메모의 이름 (다음에 그릴 때 보임)
@@ -3294,7 +3691,7 @@ const chatBack = () => { if (!document.hidden && Date.now() - (chat.polledAt || 
 document.addEventListener('visibilitychange', chatBack);
 window.addEventListener('focus', chatBack);
 // 아직 서버에 다 안 보낸 글·메모가 있는데 창을 닫으려 하면 물어봄 (화면에는 보낸 것처럼 보이므로)
-window.addEventListener('beforeunload', (e) => { if (chat.ops.length || state.favPending || Object.keys(state.vnoteSaving || {}).length) e.preventDefault(); });
+window.addEventListener('beforeunload', (e) => { if (chat.ops.length || state.favPending || vm.ops.length || Object.keys(state.vnoteSaving || {}).length) e.preventDefault(); });
 
 // 다시 그려도 쓰던 칸(메모)·누른 버튼(★)의 포커스와 커서 위치를 지킴
 function drawContent() {
@@ -3331,7 +3728,7 @@ function drawContentBody() {
   tabs.sort((a, b) => orderOf(a) - orderOf(b));
   const cr = contentRange(tabs);
   const inCur = (v, t) => { const g = cr.by ? cr.by[t.country || ''] : cr; return Boolean(g && g.start) && isDay(v.date) && v.date >= g.start && v.date <= g.end; };
-  const short = Boolean(cr.by);
+  const short = cr.all;   // 조회수·판매 기준과 관계없이 가진 영상을 모두 보여 주는 기간 (당일 · 7일 · 캘린더로 고른 기간)
   const rowsOf = (list, pick, every = short) => list.flatMap((t) => (every ? allVids(t) : t.videos).filter((v) => pick(v, t)).map((v) => Object.assign({ tab: t }, v)));
   const total = tabs.reduce((n, t) => n + t.videos.length, 0);
   const selTab = tabs.find((t) => t.key === state.contentTab && !t.error) || null;
@@ -3352,8 +3749,10 @@ function drawContentBody() {
   const periodText = cr.start ? cr.text : '게시일이 있는 영상이 없습니다';
   // 당일·7일: 전체 영상을 받는 중이거나 아직 수집되지 않았으면 알림
   const recentNote = !short ? null : !state.recent ? (state.recentErr ? el('div', { class: 'notice', text: '기준 미달 영상까지 모두 불러오지 못했습니다: ' + state.recentErr })
-      : el('div', { class: 'notice soft', role: 'status', text: '이 기간에 올라온 영상을 모두 불러오는 중… 지금은 조회수 2,000 · 판매 5 이상인 영상만 보입니다.' }))
-    : !tabs.some((t) => t.extra && t.extra.length) ? el('div', { class: 'notice soft', text: '이 기간의 전체 영상은 다음 「콘텐츠 업데이트」부터 보입니다. 지금은 조회수 2,000 · 판매 5 이상인 영상만 있습니다.' }) : null;
+      : el('div', { class: 'notice soft', role: 'status', text: '이 기간에 올라온 영상을 모두 불러오는 중… 지금은 ' + minWords(selTab) + ' 영상만 보입니다.' }))
+    : !tabs.some((t) => t.extra && t.extra.length) ? el('div', { class: 'notice soft', text: '이 기간의 전체 영상은 다음 「콘텐츠 업데이트」부터 보입니다. 지금은 ' + minWords(selTab) + ' 영상만 있습니다.' }) : null;
+  // 캘린더로 고른 기간이 모든 영상을 받아 둔 날보다 앞이면: 그 날짜는 기준을 채운 영상만 있음을 알림
+  const oldNote = cr.period === 'range' && cr.fullFrom && cr.start < cr.fullFrom && state.recent ? el('div', { class: 'notice soft', text: (cr.end < cr.fullFrom ? '이 기간은' : md(cr.fullFrom) + ' 이전 날짜는') + ' ' + minWords(selTab) + ' 영상만 보입니다. 올라온 영상을 모두 볼 수 있는 날짜는 ' + md(cr.fullFrom) + '부터입니다.' }) : null;
   const radio = (name, value, checked, label, onpick) => el('label', {},
     el('input', { type: 'radio', name, value, checked: checked || null, onchange: onpick }), label);
   const sortSeg = (name, key, onpick) => el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' },
@@ -3384,8 +3783,8 @@ function drawContentBody() {
     view.replaceChildren(...[
       backTo('콘텐츠 대시보드', () => { state.contentPage = ''; }),
       el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: cr.label + ' 전체 영상' }), actions('')),
-      el('p', { class: 'page-sub', text: '모든 제품 · 조회수·판매와 관계없이 이 기간에 올라온 영상 모두' }),
-      favErr, recentNote,
+      el('p', { class: 'page-sub', text: cr.period === 'range' ? '모든 제품 · 고른 기간에 올라온 영상' : '모든 제품 · 조회수·판매와 관계없이 이 기간에 올라온 영상 모두' }),
+      favErr, recentNote, oldNote,
       el('div', { class: 'ctools' }, el('span', { class: 'meta', text: cr.text + ' · 영상 ' + fmtInt.format(rows.length) + '개' }),
         sortSeg('asort', sortKey, (k) => { state.bestSort = k; drawContent(); })),
       ...(rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: emptyText })])].filter(Boolean));
@@ -3412,21 +3811,7 @@ function drawContentBody() {
       radio('msort', k, sortKey === k, label, () => { if (isDone) state.doneSort = k; else state.favSort = k; drawContent(); })));
     const undo = undoBar();
     // 카테고리로 거르기 (즐겨찾기만)
-    let list = marks, catBar = null, cat = null;
-    if (!isDone) {
-      const cats = favCats().map((c) => ({ c, id: c.id, name: c.name })).concat({ c: null, id: 'none', name: '카테고리 없음' });
-      for (const g of cats) g.list = marks.filter((f) => (catOf(f) ? f.cat : 'none') === g.id);
-      if (!cats.some((g) => g.id === state.favCat)) state.favCat = 'all';
-      cat = cats.find((g) => g.id === state.favCat) || null;
-      if (cat) list = cat.list;
-      const chip = (id, name, n) => radio('fcat', id, state.favCat === id, [name, el('span', { class: 'n', text: String(n) })], () => { state.favCat = id; drawContent(); });
-      catBar = el('div', { class: 'cat-bar' },
-        el('div', { class: 'seg wrap', role: 'radiogroup', 'aria-label': '카테고리' }, chip('all', '전체', marks.length),
-          cats.filter((g) => g.c || g.list.length || cat === g).map((g) => chip(g.id, g.name, g.list.length))),
-        cat && cat.c && !String(cat.id).startsWith('new:') ? el('button', { class: 'ghost', type: 'button', id: 'cat-' + cat.id, 'aria-haspopup': 'menu', 'aria-label': cat.name + ' 카테고리 이름 변경 · 삭제', text: '카테고리 편집',
-          onclick: (e) => catMenu(e.currentTarget, cat.c, cat.list.length) }) : null,
-        el('button', { class: 'ghost', type: 'button', id: 'cat-new', 'aria-haspopup': 'menu', text: '+ 카테고리', onclick: (e) => newCatMenu(e.currentTarget) }));
-    }
+    const cf = isDone ? null : catFilter(marks), list = cf ? cf.list : marks;
     // 제품별로 나눔: 콘텐츠 화면의 제품 순서대로. 시트에서 빠진 영상은 저장해 둔 PID·탭 이름으로 제품을 찾음
     const okTabs = tabs.filter((t) => !t.error), prods = new Map(okTabs.map((t) => [t.key, { key: t.key, tab: t, country: t.country, name: prodName(t), list: [] }]));
     for (const f of list) {
@@ -3441,7 +3826,7 @@ function drawContentBody() {
       all.map((g) => el('option', { value: g.key, text: (g.country ? g.country + ' · ' : '') + g.name + ' (' + g.list.length + ')' })));
     prodSel.value = state.markProd;
     prodSel.addEventListener('change', () => { state.markProd = prodSel.value; state.memoFocus = 'mark-prod'; drawContent(); });
-    const tools = el('div', { class: 'ctools' }, el('div', { class: 'cat-bar' }, catBar ? [...catBar.childNodes] : null, prodSel), sortBar);
+    const tools = el('div', { class: 'ctools' }, cf ? cf.bar : null, prodSel, sortBar);
     const body = [];
     const MORE = 12;   // 제품마다 처음 12개. 「더 보기」로 모두
     state.markOpen = state.markOpen || {};
@@ -3455,13 +3840,13 @@ function drawContentBody() {
         open ? null : el('div', { class: 'gal-more' }, el('button', { class: 'ghost', type: 'button', text: g.name + ' ' + (rowsG.length - MORE) + '개 더 보기', onclick: () => { state.markOpen[kind + g.key] = true; drawContent(); } }))));
     }
     if (!all.length && state.cnotes) body.push(el('div', { class: 'empty', style: 'margin-top:8px', text: isDone ? '아직 피드백을 완료한 영상이 없습니다. 영상 카드의 ✓를 누르면 여기에 모입니다.'
-      : cat ? '「' + cat.name + '」 카테고리에는 아직 영상이 없습니다. 영상 카드의 ☆를 눌러 이 카테고리를 고르세요.' : '아직 즐겨찾기한 영상이 없습니다. 영상 카드의 ☆를 누르고 카테고리를 고르면 여기에 모입니다.' }));
+      : cf.name ? '「' + cf.name + '」 카테고리에는 아직 영상이 없습니다. 영상 카드의 ☆를 눌러 이 카테고리를 고르세요.' : '아직 즐겨찾기한 영상이 없습니다. 영상 카드의 ☆를 누르고 카테고리를 고르면 여기에 모입니다.' }));
     view.replaceChildren(...[
       backTo('콘텐츠 대시보드', () => { state.contentPage = ''; }),
       el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: MARKS[kind].what }), actions('')),
       el('p', { class: 'page-sub', text: state.cnotes ? '팀이 함께 보는 목록 · 제품별로 나눠 기간과 관계없이 모두 보여 줍니다'
         : state.cnotesErr ? MARKS[kind].what + ' 목록을 불러오지 못했습니다: ' + state.cnotesErr : '불러오는 중…' }),
-      favErr, undo, tools, ...body].filter(Boolean));
+      favErr, undo, tools, cf ? cf.sub : null, ...body].filter(Boolean));
     loadThumbs(shown);
     return;
   }
@@ -3471,10 +3856,11 @@ function drawContentBody() {
     const sortKey = state.contentSort || 'gmv';
     const favRows = rowsOf([selTab], (v) => isFav(v.url), true);
     const doneRows = rowsOf([selTab], (v) => Boolean(doneOf(v.url)), true);
+    const cf = state.contentMark === 'fav' && state.cnotes ? catFilter(favRows.map((v) => favOf(v.url))) : null;   // 즐겨찾기 페이지와 같은 카테고리 분류
     const mark = state.contentMark || '';   // '' 전체 영상 · 'fav' 즐겨찾기 · 'done' 피드백 완료 (둘은 기간과 관계없이 모두)
-    if (mark) rows.splice(0, rows.length, ...(mark === 'fav' ? favRows : doneRows));
+    if (mark) rows.splice(0, rows.length, ...(mark === 'fav' ? (cf ? ((pick) => favRows.filter((v) => pick.has(favOf(v.url))))(new Set(cf.list)) : favRows) : doneRows));
     sortVideos(rows, sortKey);
-    const g = gallery([selTab.key, mark || cr.text, sortKey].join('|'), rows, (x, i) => vidCard(x, i + 1, sortKey, { by: mark ? markLine(mark, mark === 'fav' ? favOf(x.url) : doneOf(x.url)) : null }));
+    const g = gallery([selTab.key, mark || cr.text, sortKey, cf ? state.favCat + '/' + state.favSub : ''].join('|'), rows, (x, i) => vidCard(x, i + 1, sortKey, { by: mark ? markLine(mark, mark === 'fav' ? favOf(x.url) : doneOf(x.url)) : null }));
     shown.push(...g.shown);
     const favSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '보기' },
       [['', '전체 영상'], ['done', '✓ 피드백 완료 ' + doneRows.length], ['fav', '★ 즐겨찾기 ' + favRows.length]].map(([k, label]) =>
@@ -3489,12 +3875,13 @@ function drawContentBody() {
             el('div', { class: 'meta', text: [selTab.product ? '콘텐츠 탭 ' + selTab.key : '', selTab.pid ? 'PID ' + selTab.pid : '', '콘텐츠 시트 영상 ' + fmtInt.format(selTab.videos.length) + '개'].filter(Boolean).join(' · ') }))),
         actions(sheetLink)),
       state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
-      favErr, undoBar(), mark ? null : recentNote,
+      favErr, undoBar(), mark ? null : recentNote, mark ? null : oldNote,
       el('div', { class: 'ctools' },
         el('div', { class: 'cperiod' }, state.cnotes ? favSeg : null, mark ? null : mNav,
-          el('span', { class: 'meta', text: mark ? (mark === 'fav' ? '즐겨찾기는' : '피드백 완료는') + ' 기간과 관계없이 모두 · 영상 ' + rows.length + '개' : (short && cr.by[selTab.country || ''] && cr.by[selTab.country || ''].end ? cr.label + ' · ' + cr.span(cr.by[selTab.country || '']) : periodText) + ' · 영상 ' + fmtInt.format(rows.length) + '개' })),
+          el('span', { class: 'meta', text: mark ? (mark === 'fav' ? '즐겨찾기는' : '피드백 완료는') + ' 기간과 관계없이 모두 · 영상 ' + rows.length + '개' : (cr.by && cr.by[selTab.country || ''] && cr.by[selTab.country || ''].end ? cr.label + ' · ' + cr.span(cr.by[selTab.country || '']) : periodText) + ' · 영상 ' + fmtInt.format(rows.length) + '개' })),
         sortSeg('csort', sortKey, (k) => { state.contentSort = k; drawContent(); })),
-      ...(rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: mark === 'done' ? '이 제품에는 아직 피드백을 완료한 영상이 없습니다. 「전체 영상」에서 카드의 ✓를 누르세요.' : mark ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드의 ☆를 누르세요.'
+      cf ? cf.bar : null, cf ? cf.sub : null,
+      ...(rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: cf && cf.name && favRows.length ? '이 제품의 「' + cf.name + '」 카테고리에는 아직 영상이 없습니다.' : mark === 'done' ? '이 제품에는 아직 피드백을 완료한 영상이 없습니다. 「전체 영상」에서 카드의 ✓를 누르세요.' : mark ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드의 ☆를 누르세요.'
           : allVids(selTab).length ? emptyText : '이 탭에는 아직 영상이 없습니다.' })])].filter(Boolean));
     loadThumbs(shown);
     return;
@@ -3574,7 +3961,7 @@ function drawContentBody() {
       actions(sheetLink)),
     el('p', { class: 'page-sub', text: (okSheets.map((x) => x.name).join(' · ') || '연동된 콘텐츠 시트 없음') + ' · 제품 ' + cardTabs.length + '개 · 영상 ' + fmtInt.format(total) + '개 · 불러온 시각 ' + d.generatedAt }),
     state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
-    favErr, recentNote,
+    favErr, recentNote, oldNote,
     el('div', { class: 'ctools' },
       el('div', { class: 'cperiod' }, mNav, el('span', { class: 'meta', text: periodText })),
       sortSeg('bsort', sortKey, (k) => { state.bestSort = k; drawContent(); })),
@@ -3705,8 +4092,9 @@ function start(data) {
   if (updateBusy(data.update && data.update.request)) state.watching = data.update.request.id;
   renderStatus(data.update);
   document.querySelectorAll('input[name=period]').forEach((i) => i.addEventListener('change', () => {
-    state.period = i.value === 'month' ? 'month' : Number(i.value); show(state.pid, state.view);
+    state.period = i.value === 'month' ? 'month' : Number(i.value); if (state.view === 'content') state.crange = null; show(state.pid, state.view);
   }));
+  document.getElementById('cal-btn').addEventListener('click', toggleCal);
   // 브라우저 뒤로/앞으로 가기
   google.script.history.setChangeHandler((e) => { const r = routeOf(e.location); show(r.pid, r.view); });
   // 제품 주소(?product=PID)나 관리자 주소(?view=admin)로 바로 들어온 경우

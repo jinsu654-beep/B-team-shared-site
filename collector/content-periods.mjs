@@ -4,19 +4,22 @@
 //   node collector/content-periods.mjs --jobs <file>        (another jobs file)
 //   node collector/content-periods.mjs --only <job name>    (one job)   --region UK (one country)   --no-push (files only)
 //   node collector/content-periods.mjs --dashboard --saved  (no TikTok: sends the newest files already saved in data/content again)
+//   node collector/content-periods.mjs --dashboard --saved --pids <PID,PID>  (the same for some products: a new 콘텐츠 기준 on the
+//        admin page is applied this way within 2 minutes, see collector/requests.mjs)
 //   node collector/content-periods.mjs --dashboard          (every product of the dashboard, written by the
 //        dashboard web app — collector/sheet-config.json — so no Google sign-in is needed on this PC; daily 09:00)
 //
 // Jobs file (data/content-jobs.json, see collector/content-jobs.example.json):
 //   [{ "name": "US다크커버", "region": "US", "product": "1729718097057910811",
 //      "sheet": "<spreadsheetId>", "tab": "US다크커버",   (or "gid": the tab's gid; a named tab is added when missing)
-//      "minViews": 2000, "minSold": 5 }]
+//      "minViews": 2000, "minSold": 5, "minGmv": 0 }]
+//   With --dashboard the three minimums of each product come from the admin page (제품 목록 → 콘텐츠 기준).
 //   Older jobs with "rawTab": "US다크커버_90일원본" keep working: they write to the product tab "US다크커버".
 //
 // One tab per product. For each job:
 // 1. Reads every video of the product posted in the last 90 days (today included, in the shop's
 //    time zone: GMT-8 for US) from the country's signed-in Chrome profile, with today's metrics.
-// 2. Columns A–G: one row per video with VIEW ≥ minViews and items sold ≥ minSold, newest first:
+// 2. Columns A–G: one row per video with GMV ≥ minGmv, VIEW ≥ minViews and items sold ≥ minSold, newest first:
 //    제품 PID | 날짜(post date) | VIEW | GMV | iteam sold | URL | 특이사항
 //    특이사항 written in the sheet is kept (matched by URL). Rows older than the 90 days stay (history).
 //    Only TikTok video rows are rewritten; anything else in A–G stops the run.
@@ -47,6 +50,7 @@ const REGION = (opt("region") || "").toUpperCase(); // only this country's jobs
 const PUSH = !flag("no-push");
 const DASH = flag("dashboard");
 const SAVED = DASH && flag("saved");
+const PIDS = opt("pids") ? opt("pids").split(",").map((x) => x.trim()).filter(Boolean) : null; // only these products
 const DAYS = 90;
 const RAW_HEADER = ["제품 PID", "날짜", "VIEW", "GMV", "iteam sold", "URL", "특이사항"];
 const SUM_HEADER = ["기간", "시작일", "종료일", "영상 수", "VIEW", "GMV", "iteam sold", "기준 충족 영상 수", "갱신(KST)"];
@@ -64,12 +68,13 @@ if (!DASH && !fs.existsSync(JOBS_FILE)) {
   process.exit(2);
 }
 const JOBS = (DASH ? (await common.callWebApp({ action: "contentJobs" })).jobs || [] : JSON.parse(fs.readFileSync(JOBS_FILE, "utf8")))
-  .filter((j) => (!ONLY || j.name === ONLY) && (!REGION || String(j.region || "US").toUpperCase() === REGION));
+  .filter((j) => (!ONLY || j.name === ONLY) && (!PIDS || PIDS.includes(String(j.product))) && (!REGION || String(j.region || "US").toUpperCase() === REGION));
 for (const j of JOBS) {
   j.region = String(j.region || "US").toUpperCase();
   j.product = String(j.product || "").replace(/\D/g, "");
   j.minViews = Number(j.minViews ?? 2000);
   j.minSold = Number(j.minSold ?? 5);
+  j.minGmv = Number(j.minGmv ?? 0);
   // the product tab: by gid, or by name (found, or added when missing). Old jobs: rawTab "X_90일원본" → tab "X"
   if (j.gid == null && j.tab == null) {
     if (j.rawTab) j.tab = String(j.rawTab).replace(/_90일원본$/, "");
@@ -80,6 +85,7 @@ for (const j of JOBS) {
     process.exit(2);
   }
 }
+if (!JOBS.length && SAVED && PIDS) await common.callWebApp({ action: "resendFailed", pids: PIDS }, { tries: 3 }).catch(() => {});
 if (!JOBS.length) { console.error(ONLY ? `'${ONLY}' 작업이 없습니다.` : "작업 목록이 비어 있습니다."); process.exit(2); }
 
 // ---- dates (YYYY-MM-DD strings in the shop's time zone) ----
@@ -154,15 +160,16 @@ async function collectRegion(key, jobs) {
 }
 
 // ---- 2. rows ----
+// 콘텐츠 기준: all three minimums
+const meets = (job, v) => v.views >= job.minViews && v.sold >= job.minSold && Number(v.gmv.toFixed(2)) >= job.minGmv;
 const rawRows = (job, videos) => videos
-  .filter((v) => v.views >= job.minViews && v.sold >= job.minSold)
+  .filter((v) => meets(job, v))
   .sort((a, b) => b.date.localeCompare(a.date) || b.gmv - a.gmv || b.views - a.views)
   .map((v) => [job.product, v.date, String(v.views), v.gmv.toFixed(2), String(v.sold), `https://www.tiktok.com/@${v.handle}/video/${v.id}`, ""]);
 
 // 당일 · 7일 on the site: every video posted in the newest 8 days with data, minus those already in the tab's rows.
 // The post date comes from create_time, else the day the list was asked for, else the time inside the video id.
 const RECENT_DAYS = 8;
-const meets = (job, v) => v.views >= job.minViews && v.sold >= job.minSold;
 const postDay = (v, tz) => (v.date >= "2000" ? v.date : v.day || ymd((Number(BigInt(v.id) >> 32n) + tz) * 1000));
 function recentRows(job, { tz, videos }) {
   const vs = videos.filter((v) => v.handle).map((v) => ({ ...v, d: postDay(v, tz) }));
@@ -178,16 +185,17 @@ function savedData(job) {
   const f = fs.readdirSync(OUT_DIR).filter((n) => n.startsWith(`${job.product}-`) && n.endsWith(".json")).sort().at(-1);
   if (!f) throw new Error(`[${job.name}] 저장된 수집 파일이 없습니다`);
   log(`[${job.name}] 저장된 파일 사용: ${f}`);
-  return JSON.parse(fs.readFileSync(path.join(OUT_DIR, f), "utf8"));
+  return { ...JSON.parse(fs.readFileSync(path.join(OUT_DIR, f), "utf8")), at: f.match(/-(\d{14})\.json$/)?.[1] || "" };
 }
+const stampTime = (s) => s.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d).*$/, "$1-$2-$3 $4:$5");
 
-function summaryRows(job, { today, first, videos }, oldRows) {
-  const now = kst().slice(0, 16);
+function summaryRows(job, { today, first, videos, at }, oldRows) {
+  const now = at ? stampTime(at) : kst().slice(0, 16); // a saved file keeps the time it was collected
   const line = (label, from, to) => {
     const vs = videos.filter((v) => v.date >= from && v.date <= to);
     return [label, from, to, String(vs.length), String(vs.reduce((s, v) => s + v.views, 0)),
       vs.reduce((s, v) => s + v.gmv, 0).toFixed(2), String(vs.reduce((s, v) => s + v.sold, 0)),
-      String(vs.filter((v) => v.views >= job.minViews && v.sold >= job.minSold).length), now];
+      String(vs.filter((v) => meets(job, v)).length), now];
   };
   const ym = today.slice(0, 7);
   const rows = [
@@ -351,6 +359,7 @@ for (const [key, jobs] of byRegion) {
   } catch (err) { log(`✘ ${REGIONS[key].label}: ${err.message}`); failed += jobs.length; }
 }
 let context = null;
+const sent = new Set();
 try {
   for (const job of JOBS) {
     const d = collected.get(job.name);
@@ -374,10 +383,11 @@ try {
     if (DASH) {
       try {
         const r = await common.callWebApp({ action: "contentWrite", sheet: job.sheet, gid: job.gid, tab: job.tab, first: d.first,
-          product: job.product, recent,
+          product: job.product, recent, dataAt: d.at || stamp, saved: SAVED || undefined, min: job.min,
           rows: raw.map((x) => x.slice(0, 6)), summary: summaryRows(job, d, []) });
         log(`✔ [${job.name}] '${r.tab}' 영상 ${r.videos}행${r.kept ? ` (+ 90일 전 ${r.kept}행 유지)` : ""} · 기간 ${r.periods}행${r.recent == null ? "" : ` · 최근 영상 ${r.recent}행`}${r.recentError ? ` · 최근 영상 저장 실패: ${r.recentError}` : ""}`);
         if (r.recentError) failed++;
+        sent.add(job.product);
       } catch (err) { log(`✘ [${job.name}] ${err.message}`); failed++; }
       continue;
     }
@@ -397,5 +407,10 @@ try {
   }
 } finally {
   if (context) await context.close().catch(() => {});
+}
+// asked for by the dashboard (--pids): tell it which products this PC could not send, so another PC (or the next daily run) does
+if (SAVED && PIDS) {
+  const missing = PIDS.filter((x) => !sent.has(x));
+  if (missing.length) await common.callWebApp({ action: "resendFailed", pids: missing }, { tries: 3 }).catch((err) => log(`✘ 알리지 못함: ${err.message}`));
 }
 process.exit(failed ? 1 : 0);
