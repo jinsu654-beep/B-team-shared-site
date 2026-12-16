@@ -28,12 +28,15 @@ const REQUEST_ID = reqIdx >= 0 ? args[reqIdx + 1] : null;
 // sign-in button after the browser filled the form. Security puzzles are left to a person at the PC.
 const AUTO = args.includes("--auto") && !!REQUEST_ID;
 
+// Loaded at the start: a sign-in can take 20 minutes, and collector files changed (git pull) in that time must not
+// break the report at the end (the site would keep showing '로그인 진행 중')
+const common = REQUEST_ID ? await import("./common.mjs") : null;
+
 // Report to the site (only when the site asked for this window). extra: { hint, account, shot }
 async function report(status, error, extra = {}) {
   if (!REQUEST_ID) return null;
   try {
-    const { callWebApp } = await import("./common.mjs");
-    return await callWebApp({ action: "loginStatus", country: key, id: REQUEST_ID, status, error: error || "", ...extra }, { tries: 3 });
+    return await common.callWebApp({ action: "loginStatus", country: key, id: REQUEST_ID, status, error: error || "", ...extra }, { tries: 3 });
   } catch (err) {
     console.log(`could not report to the site: ${err.message}`);
     return null;
@@ -41,8 +44,7 @@ async function report(status, error, extra = {}) {
 }
 async function fetchCode() {
   try {
-    const { callWebApp } = await import("./common.mjs");
-    return (await callWebApp({ action: "loginCode", country: key, id: REQUEST_ID }, { tries: 2 })).code || "";
+    return (await common.callWebApp({ action: "loginCode", country: key, id: REQUEST_ID }, { tries: 2 })).code || "";
   } catch { return ""; }
 }
 // Small picture of the sign-in window for the site (so the person there can see what the PC shows).
