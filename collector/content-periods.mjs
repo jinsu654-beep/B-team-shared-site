@@ -363,7 +363,11 @@ for (const j of JOBS) byRegion.set(j.region, [...(byRegion.get(j.region) || []),
 const collected = new Map();
 // countries not read in full are tried once more after the others (Seller Center is often back by then)
 const again = [];
+let turns = 0;
 async function readRegion(key, jobs) {
+  // a short pause between countries: a waiting job (the sales update after a sign-in, about a minute) looks at the lock
+  // every 10 seconds, and without the pause it would wait until all countries are read
+  if (DASH && turns++) await new Promise((ok) => setTimeout(ok, 15_000));
   // --dashboard: the countries' browser profiles are shared with the daily collector, so take its lock
   // one country at a time (waits up to an hour for a run in progress)
   const got = DASH ? await common.withLock(() => collectRegion(key, jobs), { waitMs: 60 * 60_000 }) : await collectRegion(key, jobs);
