@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { ROOT, PROFILE_ROOT } from "./regions.mjs";
+import { ROOT, PROFILE_ROOT, googleSignedIn } from "./regions.mjs";
 
 const require = createRequire(path.join(ROOT, "package.json"));
 const { chromium } = require("playwright-core");
@@ -27,10 +27,17 @@ const deadline = Date.now() + 20 * 60_000;
 while (!closed && Date.now() < deadline) {
   await new Promise((res) => setTimeout(res, 3000));
   if (closed) break;
-  if (page.url().startsWith("https://docs.google.com/spreadsheets")) { ok = true; break; }
+  // in any tab: the sign-in may have gone on in another one
+  if (context.pages().some((p) => p.url().startsWith("https://docs.google.com/spreadsheets"))) { ok = true; break; }
 }
 if (ok) await page.waitForTimeout(2500).catch(() => {});
 if (!closed) await context.close().catch(() => {});
+// the window was closed before Google Sheets was seen: the sign-in may still be done, so look once without a window
+if (!ok) {
+  console.log("창이 닫혀 로그인됐는지 다시 확인합니다…");
+  await new Promise((res) => setTimeout(res, 3000));
+  ok = (await googleSignedIn()) === true;
+}
 if (!ok) {
   console.log("✘ 구글 로그인이 확인되지 않았습니다. 로그인_구글시트.cmd 를 다시 실행해 주세요.");
   process.exit(1);
