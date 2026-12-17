@@ -188,7 +188,12 @@ TikTok 타깃 협업 초대장 중 검색어(예: `3DCC`, `1DCC`)가 들어간 �
      1. 이름 검색 `--keyword <코드>`: 초대장 이름에 그 제품 코드(예 TXC, 5KBR)가 들어간 초대장
      2. PID 검색 `--product-id <ID>`: 그 PID 하나만 들어간 초대장
    - 제품 ID로 찾기: `--product-id <ID>`. **그 제품 하나만 들어간 초대장만** 씁니다 — 다른 제품이 함께 들어간 초대장은 제외. `--keyword`도 주면 그중 이름에 검색어가 있는 것만 씁니다.
-   - `--sync`는 탭을 지우지 않고 바뀐 것만 고칩니다(주간 자동화가 쓰는 방식). `--replace`는 탭의 기존 행이 모두 이 검색어 초대장일 때만 지웁니다. 다른 초대장 행을 함께 지우려면 `--drop-other <개수>`(그 개수일 때만) 또는 `--drop-other all` — 지운 행은 `data\invitations\…-removed-….tsv`에 백업됩니다.
+   - `--sync`는 탭을 지우지 않고 바뀐 것만 고칩니다(주간 자동화가 쓰는 방식).
+     - 닉네임이 바뀐 크리에이터: **기존 행**의 크리에이터명만 새 이름으로 바꿉니다. 계정이 삭제·비공개가 된 크리에이터: 기존 행과 이름을 두고 특이사항 끝에 「계정 삭제/비공개 추정」을 붙입니다(초대 목록에서 아예 빠졌으면 「틱톡 초대 목록에 없음」, 다시 돌아오면 그 문구만 지움). GMV·등급·팀이 적은 특이사항·K열 뒤는 그대로입니다.
+     - 같은 사람인지는 바뀌지 않는 크리에이터 번호(`data\invitations\creators-<나라>.json`에 저장)와 초대 목록의 순서로 찾습니다(`collector\invite-match.mjs`).
+     - 행을 지우는 경우는 초대장 자체가 틱톡에서 없어졌을 때와, 같은 크리에이터가 같은 캠페인에 두 번 적혀 있고 팀이 적은 내용이 없을 때뿐입니다.
+     - 바뀐 행이 너무 많으면(50행과 20% 중 큰 쪽보다 많이) 쓰지 않고 멈춥니다: 확인 후 `--allow-many-changes`(이름·계정) / `--allow-many-deletes`(삭제).
+   - `--replace`는 탭의 기존 행이 모두 이 검색어 초대장일 때만 지웁니다. 다른 초대장 행을 함께 지우려면 `--drop-other <개수>`(그 개수일 때만) 또는 `--drop-other all` — 지운 행은 `data\invitations\…-removed-….tsv`에 백업됩니다.
 3. 넣는 값: 담당자(이름 앞부분) · 요청일(이름 속 MMDD) · 마감일(Valid until) · 캠페인 명 · 제품 구분 · 크리에이터명 · 수락여부(제품을 추가한 크리에이터 = Y). 순서는 요청일 → 같은 이름 묶음 → 끝 번호.
 4. 탭이 머리글만 있을 때만 씁니다(기존 행을 지우지 않음). 아래에 이어 쓰려면 `--append`, 전부 새로 쓰려면 `--replace`(기존 행이 모두 같은 검색어 초대장일 때만 지움). 시트에 쓰지 않고 파일만 만들려면 `--no-push` → `data\invitations\*.tsv`.
 5. 크리에이터 목록은 TikTok 화면 대신 TikTok이 쓰는 목록 API로 읽습니다. 화면 표는 100명까지만 보여 주기 때문입니다(예: 307명 초대장).
@@ -280,6 +285,7 @@ Affiliate Center의 All videos에서 제품 ID로 검색하고, 게시일을 최
 | `프로그램_설치.cmd`, `collector\app.mjs`, `app\` | 「B팀 관리제품 자동화」 프로그램: 설치 · 본체 · 화면 (2-2) |
 | `collector\push-to-sheet.mjs` | (수동) `data\latest\*.json`을 시트로 다시 보내기 |
 | `collector\invitations.mjs`, `login-google.mjs` | (수동) 초대장 → 시트 기입, 구글 시트 로그인 창 |
+| `collector\invite-match.mjs` | 초대장 탭의 행과 틱톡 크리에이터 짝짓기 (닉네임 변경·계정 삭제도 기존 행에서) |
 | `collector\invitations-weekly.mjs`, `collector\invitation-jobs.json` | (지금 일 18:30) 제품별 초대장 탭 바뀐 것만 + 제품주간트래킹 (초대·수락, 일부 블록은 게시 수·주간 매출) |
 | `초대장_시트기입.cmd`, `로그인_구글시트.cmd` | 위 두 스크립트 실행 |
 | `collector\sheet-config.example.json` | 연결 정보 견본 → `sheet-config.json`으로 복사해 채움 |

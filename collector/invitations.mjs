@@ -22,6 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { ROOT, REGIONS, PROFILE_ROOT, openProfile, signedIn, profileInUse } from "./regions.mjs";
+import { matchCreators, withNote, NO_NAME, GONE, NOT_LISTED } from "./invite-match.mjs";
 
 const require = createRequire(path.join(ROOT, "package.json"));
 const { chromium } = require("playwright-core");
@@ -44,9 +45,10 @@ const GID = opt("gid");
 const PUSH = !flag("no-push");
 const APPEND = flag("append");
 const REPLACE = flag("replace");
-// --sync: keep the tab and change only what differs (rows matched by 캠페인 명 + 크리에이터명): fix A~F, update
-// 수락여부 (I), add new invitations' rows at the bottom, delete rows of this keyword's invitations that are gone.
-// The team's own columns (G GMV, H 등급, J 특이사항, K~) are never touched.
+// --sync: keep the tab and change only what differs (rows matched by collector/invite-match.mjs): fix A~F, update
+// 수락여부 (I), add new invitations' rows at the bottom, delete rows of this keyword's invitations that are gone from TikTok.
+// A creator who changed the nickname or whose account is gone keeps its row: the name is changed there / 특이사항 gets a note at its end.
+// The team's own columns (G GMV, H 등급, K~, and the team's text in J 특이사항) are never touched.
 const SYNC = flag("sync");
 // invitation_group_status values of the list API
 const STATUS_CODES = { ongoing: 1, expiring: 2, completed: 4 };
@@ -105,7 +107,7 @@ async function inPage(page, fn, arg, label) {
  * TikTok answers 98001xxx when requests come too fast: wait longer each time (10 s … 3 min).
  */
 async function readCreators(context, id, type) {
-  const names = [];
+  const names = [], list = []; // list: every creator in TikTok's order, with the number that stays the same when the name changes
   let total = 0, blank = 0;
   for (let p = 1; p <= 200; p++) {
     let j;
@@ -124,11 +126,15 @@ async function readCreators(context, id, type) {
     }
     total = j.data?.total || 0;
     const cs = j.data?.creators || [];
-    for (const c of cs) { const n = c.base_info?.user_name; if (n) names.push(n); else blank++; }
+    for (const c of cs) {
+      const n = c.base_info?.user_name;
+      if (n) names.push(n); else blank++;
+      list.push({ id: String(c.base_info?.creator_oec_id || c.base_info?.creator_id || ""), name: n || "" });
+    }
     if (!cs.length || p * 50 >= total) break;
     await sleep(300);
   }
-  return { names: [...new Set(names)], blank, expected: total, dup: names.length - new Set(names).size };
+  return { names: [...new Set(names)], blank, expected: total, dup: names.length - new Set(names).size, list };
 }
 
 /** "Valid until" = the end time's date in the shop's time zone (TikTok ends invitations at 23:59:59 there). */
@@ -217,14 +223,25 @@ function buildRows(results) {
     const suffix = /^\d{1,2}$/.test(last) && last !== dateTok ? Number(last) : 0;
     const words = parts.slice(1).filter((p) => p !== dateTok && !(suffix && p === last)).sort();
     const acc = new Set(x.accepted.names);
+    // the creator's number and place in TikTok's order (results saved before 2026-12-17 have only the names)
+    const list = x.invited.list || x.invited.names.map((name) => ({ id: "", name }));
+    const at = new Map(), accIds = new Set((x.accepted.list || []).map((a) => a.id).filter(Boolean));
+    list.forEach((c, i) => { if (c.name && !at.has(c.name)) at.set(c.name, i); });
+    const noName = list.map((c, i) => ({ ...c, i })).filter((c) => !c.name);
     const recs = x.invited.names.map((u) => [owner, req, due, x.name, PRODUCT, u, "", "", acc.has(u) ? "Y" : "", ""]);
-    for (let i = 0; i < x.invited.blank; i++) recs.push([owner, req, due, x.name, PRODUCT, "", "", "", i < x.accepted.blank ? "Y" : "", "크리에이터 정보 없음(탈퇴/비공개 추정)"]);
+    recs.forEach((rec) => { const i = at.get(rec[5]); rec.id = list[i]?.id || ""; rec.pos = i ?? 0; });
+    for (let i = 0; i < x.invited.blank; i++) {
+      const c = noName[i], rec = [owner, req, due, x.name, PRODUCT, "", "", "", (c?.id ? accIds.has(c.id) : i < x.accepted.blank) ? "Y" : "", NO_NAME];
+      rec.id = c?.id || ""; rec.pos = c?.i ?? list.length + i;
+      recs.push(rec);
+    }
     for (const a of acc) if (!x.invited.names.includes(a)) recs.push([owner, req, due, x.name, PRODUCT, a, "", "", "Y", "초대 목록에 없음"]);
     if (!x.ok) recs.forEach((rec) => { rec[9] = rec[9] || "인원 수 불일치 — 확인 필요"; });
     groups.push({ key: [req, [owner, ...words].join("_"), suffix, x.id], recs });
   }
   // same name and number (e.g. many "PJH_DCC_0919_") keep a fixed order by invitation id
   groups.sort((a, b) => a.key[0].localeCompare(b.key[0]) || a.key[1].localeCompare(b.key[1]) || a.key[2] - b.key[2] || a.key[3].localeCompare(b.key[3]));
+  groups.forEach((g, n) => g.recs.forEach((rec) => { rec.seq = n * 1e5 + (rec.pos ?? 99999); }));
   return dedupe(groups.flatMap((g) => g.recs));
 }
 
@@ -340,6 +357,18 @@ async function pushToSheet(rows) {
 }
 
 // ---- 3b. sync: change only what differs ----
+// every name seen for a creator number: { number: [names, latest last] } (this PC's own file; without it the order of the list is used)
+const IDS_FILE = path.join(OUT_DIR, `creators-${KEY}.json`);
+const readIds = () => { try { return JSON.parse(fs.readFileSync(IDS_FILE, "utf8")); } catch { return {}; } };
+function saveIds(ids, seen) {
+  for (const [id, name] of seen) {
+    if (!id || !name) continue;
+    const l = (ids[id] || []).filter((n) => n !== name);
+    ids[id] = [...l, name].slice(-10);
+  }
+  fs.writeFileSync(IDS_FILE + ".tmp", JSON.stringify(ids));
+  fs.renameSync(IDS_FILE + ".tmp", IDS_FILE);
+}
 const filledRow = (c) => c.some((v) => (v || "").replace(/[\s​]/g, ""));
 const runsOf = (items) => { // consecutive row numbers → [[item, item, …], …]
   const out = [];
@@ -385,43 +414,45 @@ async function syncSheet(rows) {
     raw.forEach((c, i) => { if (i > 0 && filledRow(c)) lastRow = i + 1; });
     const mineNames = new Set(rows.map((x) => x[3].trim()));
     const isMine = (d) => (KEYWORD ? d.toUpperCase().includes(KEYWORD.toUpperCase()) : mineNames.has(d.trim()));
-    const keyOf = (c) => `${(c[3] || "").trim()}\t${(c[5] || "").trim()}`;
-    const pool = new Map();
-    rows.forEach((w, i) => { const k = keyOf(w); if (!pool.has(k)) pool.set(k, []); pool.get(k).push(i); });
-    const used = new Set(), del = [], fix = [], acc = [];
-    let mine = 0;
-    for (let i = 1; i < lastRow; i++) {
-      const c = raw[i];
-      if (!filledRow(c) || !isMine(c[3] || "")) continue; // other invitations and blank rows stay as they are
-      mine++;
-      const q = pool.get(keyOf(c));
-      if (!q?.length) { del.push({ row: i + 1, c }); continue; }
-      const w = rows[q.shift()];
-      used.add(w);
-      if ([0, 1, 2, 3, 4, 5].some((k) => (c[k] || "").trim() !== (w[k] || "").trim())) fix.push({ row: i + 1, c, w });
-      if ((c[8] || "").trim() !== (w[8] || "").trim()) acc.push({ row: i + 1, c, w });
-    }
-    const add = rows.filter((w) => !used.has(w));
-    log(`'${tabName}' 탭: 이 초대장 행 ${mine}개 중 삭제 ${del.length} · 내용 수정 ${fix.length} · 수락여부 변경 ${acc.length} · 새로 추가 ${add.length}`);
+    const mineRows = [];
+    for (let i = 1; i < lastRow; i++) if (filledRow(raw[i]) && isMine(raw[i][3] || "")) mineRows.push({ row: i + 1, c: raw[i] }); // other invitations and blank rows stay as they are
+    const mine = mineRows.length, ids = readIds();
+    const { plan, add, del, learned } = matchCreators(mineRows, rows, ids);
+    const cell = (c, k) => (c[k] || "").trim();
+    const fix = plan.filter((x) => [0, 1, 2, 3, 4, 5].some((k) => cell(x.c, k) !== (x.to[k] || "").trim()));
+    const acc = plan.filter((x) => cell(x.c, 8) !== x.acc), notes = plan.filter((x) => cell(x.c, 9) !== x.note);
+    const renamed = plan.filter((x) => x.kind === "renamed"), lost = notes.filter((x) => x.kind === "gone" || x.kind === "missing");
+    log(`'${tabName}' 탭: 이 초대장 행 ${mine}개 중 삭제 ${del.length} · 내용 수정 ${fix.length} (닉네임 변경 ${renamed.length}) · 계정 삭제/목록에 없음 표시 ${lost.length} · 수락여부 변경 ${acc.length} · 새로 추가 ${add.length}`);
+    for (const x of renamed) log(`  ${x.row}행 닉네임 변경: ${cell(x.c, 5) || "(이름 없음)"} → ${x.to[5]}`);
+    for (const x of lost) log(`  ${x.row}행 ${cell(x.c, 5)}: ${x.kind === "gone" ? GONE : NOT_LISTED}`);
     // a wrong guess must not wipe the tab: many deletions at once need a person to look first
     if (del.length > Math.max(50, Math.floor(mine * 0.2)) && !flag("allow-many-deletes"))
       throw new Error(`지울 행이 ${del.length}개로 너무 많아 멈췄습니다 (이 초대장 행 ${mine}개). 확인 후 --allow-many-deletes 로 다시 실행하세요.`);
+    if (renamed.length + lost.length > Math.max(50, Math.floor(mine * 0.2)) && !flag("allow-many-changes"))
+      throw new Error(`닉네임 변경·계정 삭제로 보이는 행이 ${renamed.length + lost.length}개로 너무 많아 멈췄습니다 (이 초대장 행 ${mine}개). 확인 후 --allow-many-changes 로 다시 실행하세요.`);
 
     // the export can lag behind the sheet: check in the page that each place holds what was read before changing it
-    for (const run of [...runsOf(del), ...runsOf(fix), ...runsOf(acc)]) {
+    for (const run of [...runsOf(del), ...runsOf(fix), ...runsOf(acc), ...runsOf(notes)]) {
       for (const x of [run[0], run.at(-1)]) {
         const d = await cellText(`D${x.row}`);
         if (d !== (x.c[3] || "").trim()) throw new Error(`시트 ${x.row}행이 읽은 내용과 달라 멈췄습니다 (D: '${d}' / 예상 '${(x.c[3] || "").trim()}') — 잠시 뒤 다시 실행하세요`);
       }
     }
-    // 1) fix A~F and I in place, 2) add new rows below the last row, 3) delete rows from the bottom up
-    for (const run of runsOf(fix)) await paste(`A${run[0].row}`, run.map((x) => x.w.slice(0, 6).join("\t")));
+    // 1) fix A~F, I and our note in J in place, 2) add new rows below the last row, 3) delete rows from the bottom up
+    for (const run of runsOf(fix)) await paste(`A${run[0].row}`, run.map((x) => x.to.join("\t")));
     for (const run of runsOf(acc)) {
       // an empty paste changes nothing: clear blank 수락여부 with Delete, paste the Y's
-      for (const part of run.reduce((o, x) => { const l = o.at(-1); if (l && !!l[0].w[8] === !!x.w[8]) l.push(x); else o.push([x]); return o; }, [])) {
-        if (part[0].w[8]) await paste(`I${part[0].row}`, part.map((x) => x.w[8]));
+      for (const part of run.reduce((o, x) => { const l = o.at(-1); if (l && !!l[0].acc === !!x.acc) l.push(x); else o.push([x]); return o; }, [])) {
+        if (part[0].acc) await paste(`I${part[0].row}`, part.map((x) => x.acc));
         else { await goTo(`I${part[0].row}:I${part.at(-1).row}`); await page.keyboard.press("Delete"); await page.waitForTimeout(800); }
       }
+    }
+    // 특이사항 is the team's cell: look at what it really holds (the export flattens line breaks) and leave anything unusual alone
+    for (const x of notes) {
+      const now = await cellText(`J${x.row}`);
+      if (now !== cell(x.c, 9) || now.startsWith("=")) { log(`  ${x.row}행 특이사항은 여러 줄이거나 수식이라 그대로 둠`); x.note = cell(x.c, 9); continue; }
+      if (x.note) await paste(`J${x.row}`, [x.note]);
+      else { await goTo(`J${x.row}`); await page.keyboard.press("Delete"); await page.waitForTimeout(800); }
     }
     if (add.length) await paste(`A${lastRow + 1}`, add.map((w) => w.join("\t")));
     for (const run of runsOf(del).reverse()) {
@@ -430,9 +461,11 @@ async function syncSheet(rows) {
       await page.waitForTimeout(1500);
     }
 
-    // read back: this keyword's rows must now be exactly the new rows (same creators, same 수락여부)
-    const want = new Map();
-    for (const w of rows) { const k = `${keyOf(w)}\t${(w[8] || "").trim()}`; want.set(k, (want.get(k) || 0) + 1); }
+    // read back: this keyword's rows must now be exactly these (same creators, same 수락여부, same note of ours in 특이사항)
+    const ours = (j) => String((j || "").trim() !== withNote(j, ""));
+    const want = new Map(), keyOf = (d, f, i, j) => [d, f, i, ours(j)].map((v) => (v || "").trim()).join("\t");
+    const goal = [...plan.map((x) => keyOf(x.to[3], x.to[5], x.acc, x.note)), ...add.map((w) => keyOf(w[3], w[5], w[8], w[9]))];
+    for (const k of goal) want.set(k, (want.get(k) || 0) + 1);
     let bad = -1, count = 0;
     for (let i = 0; i < 30 && bad !== 0; i++) {
       await page.waitForTimeout(i ? 6000 : 3000);
@@ -441,14 +474,15 @@ async function syncSheet(rows) {
       for (const c of (await readTab2D(page)).slice(1)) {
         if (!filledRow(c) || !isMine(c[3] || "")) continue;
         count++;
-        const k = `${keyOf(c)}\t${(c[8] || "").trim()}`;
+        const k = keyOf(c[3], c[5], c[8], c[9]);
         got.set(k, (got.get(k) || 0) - 1);
       }
       bad = [...got.values()].reduce((n, v) => n + Math.abs(v), 0);
     }
-    if (bad !== 0) throw new Error(`시트 확인 실패: 이 초대장 행 ${count}/${rows.length}개, 맞지 않는 행 ${bad}개 — 시트를 확인하세요`);
-    log(`시트 확인 완료: 이 초대장 행 ${rows.length}개 모두 일치`);
-    return { tabName, deleted: del.length, fixed: fix.length, accepted: acc.length, added: add.length };
+    if (bad !== 0) throw new Error(`시트 확인 실패: 이 초대장 행 ${count}/${goal.length}개, 맞지 않는 행 ${bad}개 — 시트를 확인하세요`);
+    log(`시트 확인 완료: 이 초대장 행 ${goal.length}개 모두 일치`);
+    saveIds(ids, [...learned, ...rows.map((w) => [w.id, (w[5] || "").trim()])]);
+    return { tabName, deleted: del.length, fixed: fix.length, accepted: acc.length, added: add.length, renamed: renamed.length, lost: lost.length };
   } finally {
     await context.close().catch(() => {});
   }
@@ -469,7 +503,7 @@ try {
   if (PUSH) {
     if (SYNC) {
       res = await syncSheet(rows);
-      log(`✔ 완료: '${res.tabName}' 탭 — 삭제 ${res.deleted} · 수정 ${res.fixed} · 수락여부 ${res.accepted} · 추가 ${res.added}`);
+      log(`✔ 완료: '${res.tabName}' 탭 — 삭제 ${res.deleted} · 수정 ${res.fixed} (닉네임 변경 ${res.renamed}) · 계정 삭제 표시 ${res.lost} · 수락여부 ${res.accepted} · 추가 ${res.added}`);
     } else {
       res = await pushToSheet(rows);
       log(`✔ 완료: '${res.tabName}' 탭 A${res.startRow}:J${res.startRow + rows.length - 1}`);
