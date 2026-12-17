@@ -30,7 +30,9 @@ const AUTO = args.includes("--auto") && !!REQUEST_ID;
 // --give-up (auto-run.mjs, when another collection PC can take this country over): as soon as a verification code or a person
 // is needed, close the window and exit with code 4 instead of waiting. The other PC then updates the country.
 const GIVE_UP = AUTO && args.includes("--give-up");
-const GIVE_UP_MS = 5 * 60_000;
+// --give-up-by <time in ms>: the run's own limit (5 minutes from the scheduled time), shared by its countries
+const byIdx = args.indexOf("--give-up-by");
+const GIVE_UP_AT = Math.min(Date.now() + 5 * 60_000, Number(byIdx >= 0 && args[byIdx + 1]) || Infinity);
 
 // Loaded at the start: a sign-in can take 20 minutes, and collector files changed (git pull) in that time must not
 // break the report at the end (the site would keep showing '로그인 진행 중')
@@ -222,10 +224,10 @@ try {
   context.on("close", () => { closed = true; });
   const page = context.pages()[0] ?? (await context.newPage());
   await page.bringToFront().catch(() => {});
-  await page.goto(r.loginUrl, { waitUntil: "domcontentloaded", timeout: 90_000 }).catch(() => {});
+  await page.goto(r.loginUrl, { waitUntil: "domcontentloaded", timeout: GIVE_UP ? Math.max(5000, Math.min(90_000, GIVE_UP_AT - Date.now())) : 90_000 }).catch(() => {});
 
   // Signed in = the seller home is showing (seller*.tiktok.com/homepage) or the affiliate page answers.
-  const deadline = Date.now() + (GIVE_UP ? GIVE_UP_MS : 20 * 60_000);
+  const deadline = GIVE_UP ? GIVE_UP_AT : Date.now() + 20 * 60_000;
   let lastEmail = "";
   const auto = AUTO ? makeAuto(page, (e) => { lastEmail = e; }) : null;
   while (!closed && Date.now() < deadline) {

@@ -100,8 +100,9 @@ function autoRow([kind, name]) {
   const can = Object.entries(st.pcs).filter(([, p]) => isOn(p) && (p.can || []).includes(kind) && (kind !== 'invites' || signin(p, 'GOOGLE').cls === 'ok'));
   const who = (can.find(([, p]) => p.main) || can[0] || [])[0];
   const recent = (q, min) => q && Date.now() - new Date(q.startedAt || q.at).getTime() < min * 60e3;
-  const asked = req && (req.status === 'requested' || req.status === 'started') && recent(req, kind === 'sales' ? 30 : 150) ? req : null;
-  const going = asked || (r && ((r.status === 'started' && recent(r, 150)) || r.status === 'handover') ? r : null);
+  const long = kind === 'invites' ? 270 : 150;   // minutes a run may take (same as the site)
+  const asked = req && (req.status === 'requested' || req.status === 'started') && recent(req, kind === 'sales' ? 30 : long) ? req : null;
+  const going = asked || (r && ((r.status === 'started' && recent(r, long)) || r.status === 'handover') ? r : null);
   // the newest of the scheduled run and the button run
   const last = [r, req].filter((q) => q && q.finishedAt).sort((a, b) => b.finishedAt.localeCompare(a.finishedAt))[0];
   const bad = last && (last.status === 'failed' || Object.values(last.result || {}).some((v) => !v.ok));

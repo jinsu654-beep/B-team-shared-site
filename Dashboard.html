@@ -1790,7 +1790,7 @@ function drawAutoCard(flash) {
       .catch((err) => { save.disabled = false; msg.className = 'msg bad'; msg.textContent = errText(err); });
   } });
   box.replaceChildren(
-    el('p', { class: 'meta', style: 'margin:0 0 4px', text: '고른 요일 · 시각(한국 시간)에 켜져 있는 수집 PC 한 대가 실행합니다 (PC가 여러 대여도 한 번만). 실행 전에 나라별 틱톡 로그인을 확인해 풀려 있으면 저장된 비밀번호로 다시 로그인하고, 인증번호가 필요하면 위 「수집 PC 로그인」에 입력칸이 뜹니다. 수집 PC가 두 대 이상이면 로그인이 풀린 나라는 다른 PC가 이어받습니다 (매출 · 콘텐츠). PC가 꺼져 있었으면 3시간 안에 켜질 때 실행합니다.' }),
+    el('p', { class: 'meta', style: 'margin:0 0 4px', text: '고른 요일 · 시각(한국 시간)에 켜져 있는 수집 PC 한 대가 실행합니다 (PC가 여러 대여도 한 번만). 실행 전에 나라별 틱톡 로그인을 확인해 풀려 있으면 저장된 비밀번호로 다시 로그인하고, 인증번호가 필요하면 위 「수집 PC 로그인」에 입력칸이 뜹니다. 수집 PC가 두 대 이상이면, 5분 안에 로그인되지 않을 때 다른 PC가 이어받습니다. PC가 꺼져 있었으면 3시간 안에 켜질 때 실행합니다.' }),
     ...rows, el('div', { style: 'margin-top:12px' }, save), msg);
 }
 
@@ -1822,8 +1822,8 @@ function drawLoginCard() {
   box.replaceChildren(
     el('p', { class: 'meta', style: 'margin:0 0 12px', text: '수집 PC마다 따로 로그인합니다. 「사이트에서 로그인」은 그 PC가 저장된 비밀번호로 로그인하고 TikTok 인증번호는 이 화면에서 입력합니다. 「로그인 창 열기」는 그 PC에 로그인 창만 띄웁니다.' }),
     el('p', { class: 'meta', style: 'margin:0 0 12px', text: many
-      ? '매출 · 콘텐츠 · 초대/수락 수 자동화는 「먼저 실행」 PC가 맡습니다. 그 PC가 꺼져 있으면 다른 PC가 실행하고, 로그인이 풀린 나라는 다른 PC가 이어받습니다 (매출 · 콘텐츠).'
-      : '수집 PC가 두 대 이상이면, 로그인이 풀린 나라를 다른 PC가 이어받아 업데이트합니다 (매출 · 콘텐츠).' }),
+      ? '매출 · 콘텐츠 · 초대/수락 수 자동화는 「먼저 실행」 PC가 맡습니다. 그 PC가 꺼져 있거나 틱톡 로그인이 풀려 5분 안에 시작하지 못하면 다른 PC가 이어받습니다. 매출 · 콘텐츠는 로그인이 풀린 나라만, 초대/수락 수는 전체를 넘깁니다.'
+      : '수집 PC가 두 대 이상이면, 틱톡 로그인이 풀렸을 때 다른 PC가 이어받아 업데이트합니다.' }),
     ...groups);
   for (const [id, v] of Object.entries(keep)) { const i = document.getElementById(id); if (i && v) i.value = v; }
   if (focused) document.getElementById(focused)?.focus();
@@ -2269,7 +2269,7 @@ function renderStatus(u) {
   for (const h of taking) {
     const names = h.countries.map((c) => COUNTRY_NAME[c].split(' ')[0]).join('·');
     items.push(el('div', { class: 'alert info' }, svgIcon(ICON_SYNC), el('div', { class: 'body' },
-      el('b', { text: names + ' ' + (h.kind === 'sales' ? '매출' : '콘텐츠') + ' 업데이트를 다른 PC가 이어받습니다' }),
+      el('b', { text: names + ' ' + ({ sales: '매출', content: '콘텐츠', invites: '초대/수락 수' }[h.kind]) + ' 업데이트를 다른 PC가 이어받습니다' }),
       el('div', { text: h.from + ' 로그인이 풀려 ' + (h.status === 'started' ? h.pc + '가 이어서 업데이트하고 있습니다.' : '다른 수집 PC에 넘겼습니다. 2분 안에 시작합니다.') }))));
   }
   const takenSales = new Set(taking.filter((h) => h.kind === 'sales').flatMap((h) => h.countries));

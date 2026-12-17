@@ -7,7 +7,9 @@
 // 1. Checks each needed country's TikTok sign-in (its own browser profile, no window). A country that is
 //    signed out is signed in with the password its browser profile saved (collector/login.mjs --auto);
 //    if TikTok asks for a verification code, an admin types it on the site's admin page — unless another collection PC is on:
-//    then that country is handed over to it at once (action "handover") and this PC runs the other countries.
+//    then that country is handed over to it (action "handover") and this PC runs the other countries: at once when a code or a
+//    person is needed, and in any case when it is not signed in 5 minutes after the scheduled time.
+//    The invitation run is handed over whole (two PCs must not write the same sheets at the same time).
 // 2. Runs the job:  sales → collector/daily.mjs · content → collector/content-periods.mjs --dashboard
 //                   invites → collector/invitations-weekly.mjs (needs collector\invitation-jobs.json, or data\invitation-jobs.json on this PC)
 //    A country whose sign-in turns out to be gone during the run is handed over too.
@@ -34,6 +36,13 @@ const JOBS = {
 const job = JOBS[KIND];
 if (!job) { console.error("사용법: node collector/auto-run.mjs sales|content|invites [--slot …] [--request …]"); process.exit(2); }
 const report = (ok, note) => callWebApp({ action: "autoDone", kind: KIND, slot: SLOT, id: KIND === "content" ? REQ : null, req: REQ, handover: TAKEN, ok, note }, { tries: TAKEN ? 5 : 3 }).catch(() => {});
+
+// A country that is not signed in by this time goes to another PC: 5 minutes from the scheduled time (from now for a button,
+// a run taken over, or a PC that was switched on later)
+const HAND_BY = (() => {
+  const now = Date.now(), due = SLOT && !TAKEN ? Date.parse(SLOT.replace(" ", "T") + ":00+09:00") : NaN;
+  return (now - due >= 0 && now - due < 3 * 60_000 ? due : now) + 5 * 60_000;
+})();
 
 // the same job already running on this PC (e.g. the button pressed during the scheduled run): leave it to that run
 const RUN_LOCK = path.join(DATA, `auto-${KIND}.lock`);
@@ -100,22 +109,24 @@ async function signedOut(list) {
 }
 // Sign in with the saved password. quick = another PC can do this country: do not wait for a code or a person
 async function signIn(c, quick) {
+  if (quick && HAND_BY - Date.now() < 15_000) { log(`${c}: 5분 안에 로그인되지 않아 다른 PC에 넘김`); return { ok: false, quick }; }
   const res = await callWebApp({ action: "autoLogin", country: c, kind: KIND, handover: TAKEN }, { tries: 3 }).catch((e) => ({ error: e.message }));
   quick = quick && res.backup?.length > 0;
   if (!res.id) { log(`${c}: 자동 로그인 요청 못 함 (${res.busy ? "다른 로그인 진행 중" : res.error})`); return { ok: false, quick }; }
   log(`${c}: 로그인이 풀려 저장된 비밀번호로 로그인 (${quick ? `안 되면 ${res.backup.join(", ")} 에 넘김` : "인증번호는 관리자 페이지에서"})`);
   const out = fs.openSync(path.join(DATA, `login-${c}.log`), "a");
-  const lr = spawnSync(process.execPath, ["--no-deprecation", path.join(ROOT, "collector", "login.mjs"), c, "--request", res.id, "--auto", ...(quick ? ["--give-up"] : [])], {
-    cwd: ROOT, stdio: ["ignore", out, out], windowsHide: false, timeout: 25 * 60_000,
+  const lr = spawnSync(process.execPath, ["--no-deprecation", path.join(ROOT, "collector", "login.mjs"), c, "--request", res.id, "--auto", ...(quick ? ["--give-up", "--give-up-by", String(HAND_BY)] : [])], {
+    cwd: ROOT, stdio: ["ignore", out, out], windowsHide: false, timeout: quick ? Math.max(0, HAND_BY - Date.now()) + 60_000 : 25 * 60_000,
   });
   fs.closeSync(out);
   return { ok: lr.status === 0, quick };
 }
 // Leave these countries to another PC. → the PCs that can take them, or null when there is none
-async function handOver(cs) {
-  const res = await callWebApp({ action: "handover", kind: KIND, slot: SLOT, id: REQ, countries: cs, from: TAKEN }, { tries: 3 }).catch((e) => ({ error: e.message }));
-  if (!res.id) { log(`${cs.join(", ")}: 다른 PC에 넘기지 못함 (${res.error || "켜져 있는 다른 수집 PC가 없음"})`); return null; }
-  log(`${cs.join(", ")}: 로그인이 풀려 있어 ${res.pcs.join(", ")} 에 넘김`);
+async function handOver(lost) {
+  const cs = KIND === "invites" ? all : lost;   // invitations: the whole run
+  const res = await callWebApp({ action: "handover", kind: KIND, slot: SLOT, id: REQ, countries: cs, lost, from: TAKEN }, { tries: 3 }).catch((e) => ({ error: e.message }));
+  if (!res.id) { log(`${lost.join(", ")}: 다른 PC에 넘기지 못함 (${res.error || "켜져 있는 다른 수집 PC가 없음"})`); return null; }
+  log(`${lost.join(", ")}: 로그인이 풀려 있어 ${KIND === "invites" ? "전체를 " : ""}${res.pcs.join(", ")} 에 넘김`);
   return res.pcs;
 }
 
@@ -134,28 +145,32 @@ if (KIND === "check") {
   process.exit(0);
 }
 
-// the invitation run also needs the Google sign-in: not handed over. A run by hand (no slot, no request) has nothing to hand over
-const CAN_HAND = KIND !== "invites" && Boolean(SLOT || REQ);
-let note = "", mine = [];
+// A run by hand (no slot, no request) has nothing to hand over
+const CAN_HAND = Boolean(SLOT || REQ);
+let note = "", mine = [], all = [];
 try {
-  const list = (await countries()).filter((c) => REGIONS[c] && (!ONLY.length || ONLY.includes(c)));
+  const list = all = (await countries()).filter((c) => REGIONS[c] && (!ONLY.length || ONLY.includes(c)));
   log(`${job.name} 시작${SLOT ? ` (일정 ${SLOT})` : REQ ? " (사이트 버튼)" : ""}${TAKEN ? " · 다른 PC에서 이어받음" : ""} · 나라 ${list.join(", ") || "없음"}`);
   const again = [];      // signed in again
   let handed = [];       // left to another PC
-  for (const c of await signedOut(list)) {
+  const out = await signedOut(list);
+  for (const c of out) {
     const r = await signIn(c, CAN_HAND);
     log(`${c}: 로그인 ${r.ok ? "완료" : "실패"}`);
     if (r.ok) again.push(c);
-    else if (r.quick) handed.push(c);   // not quick: a person had the time to type the code; the job is tried anyway
+    else if (r.quick) {   // not quick: a person had the time to type the code; the job is tried anyway
+      handed.push(c);
+      if (KIND === "invites") break;   // the whole run goes: no need to try the others
+    }
   }
   if (handed.length && !(await handOver(handed))) {
     // the other PC went off in the meantime: sign in the usual way, with the code typed on the admin page
-    for (const c of handed) { const r = await signIn(c, false); log(`${c}: 로그인 ${r.ok ? "완료" : "실패 — 이 나라는 이번 실행에서 빠질 수 있음"}`); if (r.ok) again.push(c); }
+    for (const c of out.filter((x) => !again.includes(x))) { const r = await signIn(c, false); log(`${c}: 로그인 ${r.ok ? "완료" : "실패 — 이 나라는 이번 실행에서 빠질 수 있음"}`); if (r.ok) again.push(c); }
     handed = [];
   }
-  mine = list.filter((c) => !handed.includes(c));
+  mine = handed.length && KIND === "invites" ? [] : list.filter((c) => !handed.includes(c));
   if (!mine.length && handed.length) {
-    note = `${handed.join(", ")} 는 다른 PC에 넘김`;
+    note = KIND === "invites" ? `${handed.join(", ")} 로그인이 풀려 전체를 다른 PC에 넘김` : `${handed.join(", ")} 는 다른 PC에 넘김`;
     log(`${job.name}: 이 PC에서 할 나라가 없음 — ${note}`);
     await report(!TAKEN, note);   // taken over and passed on again: the next PC's result counts
   } else {
@@ -181,10 +196,11 @@ try {
     note = ok ? `완료${again.length ? ` (로그인 다시 함: ${again.join(", ")})` : ""}` : (bad.slice(-2).join(" / ") || `종료 코드 ${res.status}`);
     // a sign-in that ended during the run (or that the check could not see)
     if (!ok && CAN_HAND) {
-      const lost = failed.filter(([c, why]) => REGIONS[c] && /로그인/.test(why)).map(([c]) => c);
+      // (the invitation run has no result file: look at the sign-ins again)
+      const lost = KIND === "invites" ? await signedOut(list) : failed.filter(([c, why]) => REGIONS[c] && /로그인/.test(why)).map(([c]) => c);
       if (lost.length && (await handOver(lost))) {
         mine = mine.filter((c) => !lost.includes(c));
-        if (lost.length === failed.length && !result.other) {   // everything else went well
+        if (KIND === "invites" || (lost.length === failed.length && !result.other)) {   // everything else went well (invitations: the next PC does it all again)
           ok = !TAKEN;
           note = `${lost.join(", ")} 는 다른 PC에 넘김`;
         }

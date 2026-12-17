@@ -361,15 +361,16 @@ function pcsStatus_() {
 }
 
 // ===== 로그인이 풀리면 다른 수집 PC가 이어받기 =====
-// 먼저 실행하는 PC(AUTO_MAIN)가 일을 맡고, 그 PC에서 로그인이 풀린 나라만 다른 PC에 넘김.
-//   PC → handover { kind, slot?, id?, countries } : 저장된 비밀번호로도 로그인하지 못한 나라
+// 먼저 실행하는 PC(AUTO_MAIN)가 일을 맡고, 그 PC에서 로그인이 풀린 나라만 다른 PC에 넘김. 정한 시각부터 5분 안에 로그인되지 않으면 넘김 (auto-run.mjs).
+// 초대/수락 수는 두 PC가 같은 시트에 함께 쓰지 않도록 나라를 나누지 않고 전체를 넘김 (구글 시트에 로그인된 PC에만).
+//   PC → handover { kind, slot?, id?, countries, lost? } : 넘길 나라, lost = 그중 로그인이 풀린 나라 (없으면 countries 모두)
 //   다른 PC가 2분마다 확인(pending)할 때 받아서 그 나라만 실행하고 autoDone { handover: id, ok } 로 알림
 // HANDOVER 속성: [{ id, kind, slot, reqId, countries, from, tried: [PC], status: requested|started|done|failed, pc, at, startedAt, finishedAt, note }]
-var HANDOVER_KINDS = { sales: true, content: true };
+var HANDOVER_KINDS = { sales: true, content: true, invites: true };
 var HANDOVER_WAIT_MIN = 20;  // 이 시간 안에 이어받는 PC가 없으면 실패로 끝냄
 var HANDOVER_KEEP = 12;      // 남겨 두는 기록 수 (스크립트 속성 하나에 9KB까지)
 var PC_ON_MIN = 10;          // 이 시간 안에 연락한 PC는 켜져 있는 것으로 봄
-var MAIN_WAIT_MIN = 10;      // 먼저 실행하는 PC가 켜져 있으면 다른 PC는 이만큼 기다렸다가 맡음
+var MAIN_WAIT_MIN = 5;       // 먼저 실행하는 PC가 켜져 있으면 다른 PC는 이만큼 기다렸다가 맡음
 var SIGNIN_CHECK_MIN = 60;   // 자동화 시각 이만큼 전에 PC마다 로그인이 살아 있는지 미리 확인
 function minutesSince_(iso) { var t = new Date(iso || 0).getTime(); return t ? (Date.now() - t) / 60000 : Infinity; }
 function pcOn_(e) { return Boolean(e) && minutesSince_(e.lastPoll) <= PC_ON_MIN; }
@@ -404,7 +405,7 @@ function backups_(kind, tried) {
   var all = readJsonProp_('PCS') || {};
   return Object.keys(all).filter(function (n) {
     var can = all[n].can || [];
-    return tried.indexOf(n) < 0 && pcOn_(all[n]) && can.indexOf('takeover') >= 0 && can.indexOf(kind) >= 0;
+    return tried.indexOf(n) < 0 && pcOn_(all[n]) && can.indexOf('takeover') >= 0 && can.indexOf(kind) >= 0 && !(kind === 'invites' && googleLost_(all[n]));
   });
 }
 function saveSignin_(pc, country, ok) {
@@ -460,7 +461,8 @@ function handover_(pc, b) {
   var kind = String(b.kind || ''), list = handovers_(), slot = String(b.slot || ''), reqId = String(b.id || '');
   var cs = (b.countries || []).map(String).filter(function (c, i, a) { return COUNTRY_INFO[c] && a.indexOf(c) === i; });
   if (!pc || !HANDOVER_KINDS[kind] || !cs.length || (!slot && !reqId)) throw new Error('이어받기 요청이 올바르지 않습니다.');
-  cs.forEach(function (c) { saveSignin_(pc, c, false); });
+  var lost = Array.isArray(b.lost) ? cs.filter(function (c) { return b.lost.indexOf(c) >= 0; }) : cs;
+  lost.forEach(function (c) { saveSignin_(pc, c, false); });
   var parent = list.filter(function (x) { return b.from && x.id === b.from; })[0];
   var tried = (parent ? parent.tried : []).concat(pc), pcs = backups_(kind, tried);
   if (!pcs.length) return { ok: true, none: true };
@@ -470,7 +472,7 @@ function handover_(pc, b) {
   // 매출 버튼 요청은 결과를 먼저 알렸을 수 있음 → 이어받기가 끝날 때까지 다시 '진행 중'
   var req = kind === 'sales' && reqId ? readJsonProp_('UPDATE_REQUEST') : null;
   if (req && req.id === reqId) { req.status = 'started'; req.startedAt = now; writeJsonProp_('UPDATE_REQUEST', req); }
-  log_('경고', '자동화', pc + ' 에서 ' + countryNames_(cs) + ' 로그인이 풀려 ' + AUTO_KINDS[kind] + '를 ' + pcs.join(', ') + ' 에 넘김');
+  log_('경고', '자동화', pc + ' 에서 ' + countryNames_(lost) + ' 로그인이 풀려 ' + AUTO_KINDS[kind] + '를 ' + pcs.join(', ') + ' 에 넘김');
   return { ok: true, id: id, pcs: pcs };
 }
 // 이 PC가 이어받을 일 (잠금 안에서 부름)
@@ -493,7 +495,7 @@ function sweepHandovers_() {
   var list = handovers_(), hit = [];
   list.forEach(function (x) {
     if (x.status === 'requested' && minutesSince_(x.at) > HANDOVER_WAIT_MIN) x.note = '이어받을 PC가 응답하지 않음';
-    else if (x.status === 'started' && minutesSince_(x.startedAt) > AUTO_CLAIM_MIN) x.note = (x.pc || '') + ' 에서 결과가 오지 않음';
+    else if (x.status === 'started' && minutesSince_(x.startedAt) > claimMin_(x.kind)) x.note = (x.pc || '') + ' 에서 결과가 오지 않음';
     else return;
     x.status = 'failed'; x.finishedAt = new Date().toISOString();
     hit.push(x);
@@ -586,7 +588,7 @@ function appAction_(pc, b) {
 function newRequest_(kind, who) {
   var prop = reqProp_(kind), cur = readJsonProp_(prop);
   var busy = kind === 'sales' ? isUpdateBusy_(cur)
-    : cur && (cur.status === 'requested' || (cur.status === 'started' && minutesSince_(cur.startedAt || cur.at) < AUTO_CLAIM_MIN));
+    : cur && (cur.status === 'requested' || (cur.status === 'started' && minutesSince_(cur.startedAt || cur.at) < claimMin_(kind)));
   if (busy) return;
   var req = { id: Utilities.getUuid(), at: new Date().toISOString(), by: who, status: 'requested' };
   if (kind === 'sales') {
@@ -633,6 +635,8 @@ var AUTO_DEFAULT = {
 };
 var AUTO_GRACE_MIN = 180;  // PC가 꺼져 있었으면 정한 시각부터 이 시간 안에 켜질 때 실행
 var AUTO_CLAIM_MIN = 150;  // 맡은 PC가 이 시간 안에 결과를 안 보내면 다른 PC가 다시 맡을 수 있음
+// 초대/수락 수는 몇 시간 걸림(PC에서 최대 4시간): 아직 쓰고 있는데 다른 PC가 또 맡지 않게 더 기다림
+function claimMin_(kind) { return kind === 'invites' ? 270 : AUTO_CLAIM_MIN; }
 function autoSchedule_() {
   var s = readJsonProp_('AUTO_SCHEDULE') || {}, out = {};
   Object.keys(AUTO_KINDS).forEach(function (k) {
@@ -678,7 +682,7 @@ function autoDue_(pc, can) {
     var slot = day + ' ' + x.time, at = Utilities.parseDate(slot, AUTO_TZ, 'yyyy-MM-dd HH:mm').getTime();
     if (now < at || now - at > AUTO_GRACE_MIN * 60000) return;
     var r = runs[k];
-    if (r && r.slot === slot && (r.status !== 'started' || now - new Date(r.at).getTime() < AUTO_CLAIM_MIN * 60000)) return;
+    if (r && r.slot === slot && (r.status !== 'started' || now - new Date(r.at).getTime() < claimMin_(k) * 60000)) return;
     if (behindMain_(pc, k, new Date(at).toISOString()) || (k === 'invites' && invitesElsewhere_(pc))) return;
     runs[k] = { slot: slot, pc: pc, at: new Date(now).toISOString(), status: 'started' };
     out.push({ kind: k, slot: slot });
@@ -713,7 +717,7 @@ function claimContentRequest_(pc, can) {
 function claimInvitesRequest_(pc, can) {
   if (can.indexOf('invites') < 0 || can.indexOf('takeover') < 0) return null;
   var r = readJsonProp_('INVITES_REQUEST');
-  if (!r || (r.status !== 'requested' && !(r.status === 'started' && minutesSince_(r.startedAt || r.at) > AUTO_CLAIM_MIN))) return null;
+  if (!r || (r.status !== 'requested' && !(r.status === 'started' && minutesSince_(r.startedAt || r.at) > claimMin_('invites')))) return null;
   if (r.status === 'requested' && minutesSince_(r.at) > 12 * 60) return null;   // 하루 지난 요청을 뒤늦게 실행하지 않음
   if (behindMain_(pc, 'invites', r.at) || invitesElsewhere_(pc)) return null;
   r.status = 'started'; r.pc = pc; r.startedAt = new Date().toISOString(); delete r.own;
