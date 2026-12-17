@@ -15,7 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-import { ROOT, REGIONS, openProfile, signedIn, startUrl, profileInUse } from "./regions.mjs";
+import { ROOT, REGIONS, GOOGLE_PROFILE, googleSignedIn, openProfile, signedIn, startUrl, profileInUse } from "./regions.mjs";
 import { DATA, log, callWebApp, withLock } from "./common.mjs";
 
 const argv = process.argv.slice(2);
@@ -122,6 +122,12 @@ async function handOver(cs) {
 if (KIND === "check") {
   try {
     const out = await signedOut(await checkList());
+    // the Google sign-in of the invitation run (초대/수락 수), when this PC has one
+    if (fs.existsSync(GOOGLE_PROFILE)) {
+      const google = await googleSignedIn();
+      if (google !== null) await callWebApp({ action: "signinReport", regions: { GOOGLE: google } }, { tries: 2 }).catch(() => {});
+      if (google === false) out.push("구글 시트");
+    }
     log(out.length ? `로그인 확인: ${out.join(", ")} 로그인이 풀려 있음` : "로그인 확인: 모두 정상");
   } catch (err) { log(`로그인 확인 실패 — ${err.message}`); }
   cleanup();

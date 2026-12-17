@@ -1,0 +1,57 @@
+:root {
+  color-scheme: light;
+  --ink: #1d1d1f; --muted: #5f6068; --line: #e3e4ea; --bg: #f4f5f9; --card: #fff; --blue: #0060c7; --blue-deep: #004c9e;
+  --ok: #14713a; --ok-bg: #e6f5eb; --bad: #b3202c; --bad-bg: #fdecee; --warn: #7c4400; --warn-bg: #fff3e0; --busy-bg: #e5f0fd;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 Pretendard, "Malgun Gothic", "Segoe UI", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+h1 { margin: 0; font-size: 18px; }
+h2 { margin: 0; font-size: 16px; }
+h3 { margin: 0; font-size: 15px; }
+header p, .help { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; max-width: 1080px; margin: 0 auto; padding: 20px 24px 40px; }
+section > .help { margin: 4px 0 10px; }
+section > .card + .help { margin: 8px 0 0; }
+section > h2 + .card { margin-top: 10px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px 16px; }
+.pcs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
+.pc { padding: 14px 16px 6px; }
+.pc.main { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.pc-head { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; min-height: 36px; }
+.pc-head .end { margin-left: auto; }
+.meta { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+.pc > .meta { margin-bottom: 6px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); }
+.card:not(.pc) > .row:first-child { border-top: 0; }
+.row .grow { flex: 1 1 220px; min-width: 0; }
+.pc .row { padding: 6px 0; min-height: 49px; }
+.pc .row .grow { flex-basis: 90px; }
+.chip { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; background: #eeeff3; color: var(--muted); white-space: nowrap; }
+.chip.ok { background: var(--ok-bg); color: var(--ok); }
+.chip.bad { background: var(--bad-bg); color: var(--bad); }
+.chip.warn { background: var(--warn-bg); color: var(--warn); }
+.chip.busy { background: var(--busy-bg); color: var(--blue-deep); }
+.chip.main { background: var(--blue); color: #fff; }
+.badtext { color: var(--bad); }
+button { font: inherit; font-weight: 600; min-height: 36px; padding: 6px 14px; border-radius: 99px; border: 1px solid transparent; cursor: pointer; white-space: nowrap; }
+button.primary { background: var(--blue); color: #fff; }
+button.primary:hover:not(:disabled) { background: var(--blue-deep); }
+button.ghost { background: #fff; color: var(--ink); border-color: #c9cbd4; }
+button.ghost:hover:not(:disabled) { background: #f1f3f8; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid #4a95ea; outline-offset: 2px; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; }
+#notice { display: grid; gap: 8px; }
+#notice:empty { margin-bottom: -24px; }
+.note { padding: 10px 14px; border-radius: 12px; background: var(--busy-bg); color: var(--blue-deep); }
+.note.ok { background: var(--ok-bg); color: var(--ok); }
+.note.bad { background: var(--bad-bg); color: var(--bad); }
+.note.warn { background: var(--warn-bg); color: var(--warn); }
+details { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+summary { cursor: pointer; font-weight: 700; }
+pre { max-height: 300px; overflow: auto; margin: 10px 0 0; font: 12.5px/1.6 Consolas, "Malgun Gothic", monospace; white-space: pre-wrap; }
+dialog { border: 0; border-radius: 16px; padding: 22px; width: min(440px, calc(100vw - 32px)); color: var(--ink); }
+dialog::backdrop { background: rgb(20 22 30 / .4); }
+dialog .acts { justify-content: flex-end; margin-top: 18px; }
+dialog p { margin: 8px 0 0; white-space: pre-line; }

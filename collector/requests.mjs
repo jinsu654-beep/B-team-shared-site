@@ -19,16 +19,16 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { ROOT, REGIONS, PROFILE_ROOT } from "./regions.mjs";
 import { canStart } from "./thumbs.mjs";
-import { DATA, LATEST, log, toast, callWebApp, sendRows, collectRegion, withLock, LoginNeeded } from "./common.mjs";
+import { DATA, LATEST, VERSION, log, toast, callWebApp, sendRows, collectRegion, withLock, LoginNeeded } from "./common.mjs";
 
-let pending, days, update, logins, thumbs, auto, contentReq, resend, scheduleOn, handover, checkSignin;
+let pending, days, update, logins, thumbs, auto, contentReq, invitesReq, resend, scheduleOn, handover, checkSignin;
 // jobs this PC can run: sales and content always; invites only with its job list and the Google sign-in it writes with
 // takeover: this PC knows how to take over a country from another PC, and to hand one over
 const CAN = ["sales", "content", "resend", "takeover"];
 // (the job list: data\invitation-jobs.json on this PC, or the team's shared collector\invitation-jobs.json)
 if ([path.join(DATA, "invitation-jobs.json"), path.join(ROOT, "collector", "invitation-jobs.json")].some((f) => fs.existsSync(f)) && fs.existsSync(path.join(PROFILE_ROOT, "google-chrome"))) CAN.push("invites");
 try {
-  const res = await callWebApp({ action: "pending", can: CAN }, { tries: 2 });
+  const res = await callWebApp({ action: "pending", can: CAN, ver: VERSION }, { tries: 2 });
   pending = res.pending ?? [];
   days = res.days ?? 90;
   update = res.update ?? null;
@@ -36,6 +36,7 @@ try {
   thumbs = res.thumbs ?? [];
   auto = res.auto ?? [];
   contentReq = res.content ?? null;
+  invitesReq = res.invites ?? null;
   resend = res.resend ?? [];
   handover = res.handover ?? [];
   checkSignin = res.checkSignin === true;
@@ -49,6 +50,7 @@ if (scheduleOn) retireFixedTasks();
 // scheduled runs and the content button: each in its own process (a run takes minutes; this check repeats every 2 minutes)
 for (const a of auto) { log(`schedule: ${a.kind} ${a.slot} → auto-run`); startAutoRun([a.kind, "--slot", a.slot]); }
 if (contentReq) { log(`content update requested on the site by ${contentReq.by} → auto-run`); startAutoRun(["content", "--request", contentReq.id]); }
+if (invitesReq) { log(`invitation update requested by ${invitesReq.by} → auto-run`); startAutoRun(["invites", "--request", invitesReq.id]); }
 for (const h of handover) {
   log(`taking over ${h.kind} ${h.countries.join(", ")} from another PC → auto-run`);
   startAutoRun([h.kind, "--handover", h.id, "--countries", h.countries.join(","), ...(h.slot ? ["--slot", h.slot] : []), ...(h.reqId ? ["--request", h.reqId] : [])]);

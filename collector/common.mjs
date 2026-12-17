@@ -15,6 +15,16 @@ if (!fs.existsSync(CFG_FILE)) {
 }
 export const cfg = JSON.parse(fs.readFileSync(CFG_FILE, "utf8"));
 // 이 PC 이름: 사이트 관리자 「수집 PC 로그인」에 PC별로 나뉘어 보임. sheet-config.json 의 "pcName" 으로 바꿀 수 있음 (없으면 컴퓨터 이름)
+/** The commit this PC's program is at (read from .git, no git program needed); "" when it came as a zip. */
+export const VERSION = (() => {
+  try {
+    const git = path.join(ROOT, ".git"), head = fs.readFileSync(path.join(git, "HEAD"), "utf8").trim();
+    if (!head.startsWith("ref: ")) return head.slice(0, 7);
+    const ref = head.slice(5);
+    if (fs.existsSync(path.join(git, ref))) return fs.readFileSync(path.join(git, ref), "utf8").slice(0, 7);
+    return (fs.readFileSync(path.join(git, "packed-refs"), "utf8").split("\n").find((l) => l.endsWith(" " + ref)) || "").slice(0, 7);
+  } catch { return ""; }
+})();
 export const PC_NAME = String(cfg.pcName || os.hostname() || "수집 PC").trim().slice(0, 40);
 const PAYLOAD = fs.readFileSync(path.join(ROOT, "collector", "sc-product-daily.js"), "utf8").replace(/^\s*\/\/.*$/gm, "").trim().replace(/;\s*$/, "");
 

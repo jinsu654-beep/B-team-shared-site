@@ -169,8 +169,11 @@ process.on("exit", () => { try { if (fs.readFileSync(RUN, "utf8") === String(pro
 const every = ((await callWebApp({ action: "contentJobs" })).jobs || [])
   .map((j) => ({ ...j, product: String(j.product || ""), region: String(j.region || "US").toUpperCase() }))
   .filter((j) => REGIONS[j.region] && /^\d{15,22}$/.test(j.product) && (!REGION.length || REGION.includes(j.region)));
-const jobs = COVERS ? [] : every.filter((j) => (PIDS ? PIDS.includes(j.product) : due(j.product)))
-  .sort((a, b) => age(oldFile(b.product)) - age(oldFile(a.product)) || 0).slice(0, MAX);
+// products this PC has never read come on top of --max: a PC that has just become the one that runs first (관리자 「먼저 실행」) needs them all
+const todo = COVERS ? [] : every.filter((j) => (PIDS ? PIDS.includes(j.product) : due(j.product)))
+  .sort((a, b) => (age(oldFile(b.product)) === age(oldFile(a.product)) ? 0 : age(oldFile(b.product)) - age(oldFile(a.product))));
+const fresh = todo.filter((j) => !fs.existsSync(oldFile(j.product)));
+const jobs = [...fresh, ...todo.filter((j) => !fresh.includes(j)).slice(0, Math.max(0, MAX - fresh.length))];
 fs.mkdirSync(OLD_DIR, { recursive: true });
 let failed = 0;
 const read = new Set(), skip = new Set();   // signed-out countries

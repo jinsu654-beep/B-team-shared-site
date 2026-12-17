@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B팀 관리제품 자동화</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>B팀 관리제품 자동화</h1>
+    <p id="sub">불러오는 중…</p>
+  </div>
+  <div class="acts">
+    <button type="button" class="ghost" id="check">로그인 확인</button>
+    <button type="button" class="ghost" id="site">사이트 열기</button>
+  </div>
+</header>
+<main>
+  <div id="notice" role="status" aria-live="polite"></div>
+  <section aria-labelledby="h-pc">
+    <h2 id="h-pc">컴퓨터</h2>
+    <p class="help">「먼저 실행」 컴퓨터가 매출 · 콘텐츠 · 초대/수락 수 자동화를 모두 맡습니다. 그 컴퓨터가 꺼져 있으면 다른 컴퓨터가 실행합니다.</p>
+    <div id="pcs" class="pcs"></div>
+  </section>
+  <section aria-labelledby="h-auto">
+    <h2 id="h-auto">자동화</h2>
+    <div id="autos" class="card"></div>
+    <p class="help">요일과 시각은 사이트의 관리자 페이지 「자동화 일정」에서 바꿉니다. 두 컴퓨터가 같은 일정을 따릅니다.</p>
+  </section>
+  <section aria-labelledby="h-set">
+    <h2 id="h-set">이 컴퓨터 설정</h2>
+    <div class="card" id="settings"></div>
+  </section>
+  <details>
+    <summary>이 컴퓨터의 최근 실행 기록</summary>
+    <pre id="log" tabindex="0"></pre>
+  </details>
+</main>
+<dialog id="ask" aria-labelledby="ask-title" aria-describedby="ask-text">
+  <form method="dialog">
+    <h2 id="ask-title"></h2>
+    <p id="ask-text"></p>
+    <div class="acts"><button class="ghost" value="no">취소</button><button class="primary" value="yes" id="ask-yes"></button></div>
+  </form>
+</dialog>
+<script src="/app.js"></script>
+</body>
+</html>

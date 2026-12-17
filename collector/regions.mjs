@@ -109,6 +109,22 @@ export function profileInUse(r) {
 /** While a sign-in window is open for a country, the collectors leave that browser profile alone. */
 export const loginMarker = (key) => path.join(ROOT, "data", `login-open-${key}`);
 
+/** The Google sign-in used for the invitation sheets (login-google.mjs): true / false, or null when it is in use or cannot be seen now */
+export const GOOGLE_PROFILE = path.join(PROFILE_ROOT, "google-chrome");
+export async function googleSignedIn() {
+  if (!fs.existsSync(GOOGLE_PROFILE)) return false;
+  if (profileInUse({ profile: GOOGLE_PROFILE, engine: chromium })) return null;
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(GOOGLE_PROFILE, { headless: true, channel: "chrome", locale: "ko-KR" });
+    const page = context.pages()[0] ?? (await context.newPage());
+    await page.goto("https://docs.google.com/spreadsheets/", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForTimeout(2000);
+    const url = page.url();
+    return url.startsWith("https://docs.google.com/spreadsheets") ? true : /^https:\/\/(accounts|workspace)\.google\.com|^https:\/\/www\.google\.com\/(sheets|intl)/.test(url) ? false : null;
+  } catch { return null; } finally { await context?.close().catch(() => {}); }
+}
+
 /** True when the page is signed in to this country's shop (UK and DE share the address, so the shop must match). */
 export async function signedIn(page, r) {
   if (!page.url().startsWith(r.origin)) return false;

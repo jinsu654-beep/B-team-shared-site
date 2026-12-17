@@ -1815,18 +1815,26 @@ function drawLoginCard() {
             many ? (p.main ? el('span', { class: 'conn unk', text: '먼저 실행' })
               : el('button', { class: 'ghost', type: 'button', text: '먼저 실행으로 바꾸기', 'aria-label': name + ' 을 먼저 실행할 PC로 바꾸기', onclick: (e) => setMain(name, e.currentTarget) })) : null,
             el('span', { class: 'when', text: '마지막 확인 ' + agoText(p.lastPollMinutes) })),
-          el('div', {}, rowsFor(name)));
+          el('div', {}, rowsFor(name), p.takeover ? googleRow(p) : null));
       })
     : [el('section', { class: 'pc-group' }, el('div', {}, rowsFor(''))),
        el('p', { class: 'meta', text: '수집 PC가 아직 이름을 보내지 않았습니다. 새 collector\\common.mjs 를 각 PC에 복사하면 PC별로 나뉘어 보입니다.' })];
   box.replaceChildren(
     el('p', { class: 'meta', style: 'margin:0 0 12px', text: '수집 PC마다 따로 로그인합니다. 「사이트에서 로그인」은 그 PC가 저장된 비밀번호로 로그인하고 TikTok 인증번호는 이 화면에서 입력합니다. 「로그인 창 열기」는 그 PC에 로그인 창만 띄웁니다.' }),
     el('p', { class: 'meta', style: 'margin:0 0 12px', text: many
-      ? '자동화는 「먼저 실행」 PC가 맡습니다. 그 PC에서 로그인이 풀린 나라는 켜져 있는 다른 PC가 이어받아 업데이트합니다 (매출 · 콘텐츠).'
+      ? '매출 · 콘텐츠 · 초대/수락 수 자동화는 「먼저 실행」 PC가 맡습니다. 그 PC가 꺼져 있으면 다른 PC가 실행하고, 로그인이 풀린 나라는 다른 PC가 이어받습니다 (매출 · 콘텐츠).'
       : '수집 PC가 두 대 이상이면, 로그인이 풀린 나라를 다른 PC가 이어받아 업데이트합니다 (매출 · 콘텐츠).' }),
     ...groups);
   for (const [id, v] of Object.entries(keep)) { const i = document.getElementById(id); if (i && v) i.value = v; }
   if (focused) document.getElementById(focused)?.focus();
+}
+// 구글 시트 로그인: 초대/수락 수 자동화가 시트에 쓸 때 사용. 로그인은 그 PC의 「B팀 관리제품 자동화」 프로그램에서
+function googleRow(p) {
+  const has = (p.can || []).includes('invites'), g = (p.signin || {}).GOOGLE, lost = has && g && !g.ok;
+  return el('div', { class: 'login-row' }, el('div', { class: 'who' },
+    el('div', {}, el('b', { text: '구글 시트' }), el('span', { class: 'conn ' + (!has ? 'unk' : lost ? 'lost' : 'ok'), text: !has ? '로그인 안 함' : lost ? '끊김' : '연결됨' })),
+    el('div', { class: 'sub' + (lost ? ' bad' : ''), text: has && !lost ? '초대/수락 수 자동화를 할 수 있음' + (g ? ' · ' + when(g.at) + ' 확인' : '')
+      : '초대/수락 수 자동화에 필요합니다. 그 PC의 「B팀 관리제품 자동화」 프로그램에서 로그인하세요.' })));
 }
 function setMain(name, btn) {
   btn.disabled = true;

@@ -320,6 +320,7 @@ function updateStatus_() {
   return {
     request: readJsonProp_('UPDATE_REQUEST'),
     content: readJsonProp_('CONTENT_REQUEST'),
+    invites: readJsonProp_('INVITES_REQUEST'),
     auto: { schedule: autoSchedule_(), runs: readJsonProp_('AUTO_RUNS') || {} },
     collect: readJsonProp_('COLLECT_STATUS') || {},
     login: readJsonProp_('LOGIN_REQUESTS') || {},
@@ -353,7 +354,8 @@ function pcsStatus_() {
     var min = e.lastPoll ? Math.round((Date.now() - new Date(e.lastPoll).getTime()) / 60000) : null;
     if (min == null || min > PC_HIDE_DAYS * 1440) return;
     out[n] = { lastPollMinutes: min, collect: e.collect || {}, accounts: e.accounts || {},
-               signin: e.signin || {}, main: n === main, takeover: (e.can || []).indexOf('takeover') >= 0 };
+               signin: e.signin || {}, main: n === main, takeover: (e.can || []).indexOf('takeover') >= 0,
+               can: e.can || [], ver: e.ver || '' };
   });
   return out;
 }
@@ -372,11 +374,22 @@ var SIGNIN_CHECK_MIN = 60;   // 자동화 시각 이만큼 전에 PC마다 로�
 function minutesSince_(iso) { var t = new Date(iso || 0).getTime(); return t ? (Date.now() - t) / 60000 : Infinity; }
 function pcOn_(e) { return Boolean(e) && minutesSince_(e.lastPoll) <= PC_ON_MIN; }
 function mainPc_() { return PropertiesService.getScriptProperties().getProperty('AUTO_MAIN') || ''; }
+// 버튼 요청이 저장되는 속성
+function reqProp_(kind) { return { sales: 'UPDATE_REQUEST', content: 'CONTENT_REQUEST', invites: 'INVITES_REQUEST' }[kind]; }
+// 초대/수락 수: 이 PC의 구글 시트 로그인이 풀려 있고, 켜져 있는 다른 PC는 할 수 있으면 그 PC가 맡음
+function googleLost_(e) { return (((e || {}).signin || {}).GOOGLE || {}).ok === false; }
+function invitesElsewhere_(pc) {
+  var all = readJsonProp_('PCS') || {};
+  return googleLost_(all[pc]) && Object.keys(all).some(function (n) {
+    return n !== pc && pcOn_(all[n]) && (all[n].can || []).indexOf('invites') >= 0 && !googleLost_(all[n]);
+  });
+}
 // 먼저 실행하는 PC가 켜져 있고 그 일을 할 수 있으면, 다른 PC는 sinceIso 부터 잠시 양보함
 function behindMain_(pc, kind, sinceIso) {
   var main = mainPc_();
   if (!main || main === pc) return false;
   var e = (readJsonProp_('PCS') || {})[main];
+  if (kind === 'invites' && googleLost_(e)) return false;
   return pcOn_(e) && (e.can || []).indexOf(kind) >= 0 && minutesSince_(sinceIso) < MAIN_WAIT_MIN;
 }
 // 새 제품 수집: 먼저 실행하는 PC가 맡되, 그 나라 로그인이 풀려 있으면 이어받을 수 있는 다른 PC가 맡음
@@ -403,9 +416,9 @@ function signinReport_(pc, b) {
   touchPc_(pc, function (e) {
     e.signin = e.signin || {};
     Object.keys(b.regions || {}).forEach(function (c) {
-      if (!COUNTRY_INFO[c]) return;
+      if (!COUNTRY_INFO[c] && c !== 'GOOGLE') return;
       var ok = b.regions[c] === true;
-      if (!ok && (e.signin[c] || {}).ok !== false) lost.push(COUNTRY_INFO[c].label);
+      if (!ok && (e.signin[c] || {}).ok !== false) lost.push(c === 'GOOGLE' ? '구글 시트' : COUNTRY_INFO[c].label);
       e.signin[c] = { at: now, ok: ok };
     });
   });
@@ -468,7 +481,7 @@ function claimHandover_(pc, can) {
     if (x.status !== 'requested' || x.tried.indexOf(pc) >= 0 || can.indexOf(x.kind) < 0) return;
     x.status = 'started'; x.pc = pc; x.startedAt = now;
     out.push({ id: x.id, kind: x.kind, slot: x.slot, reqId: x.reqId, countries: x.countries });
-    var prop = x.kind === 'sales' ? 'UPDATE_REQUEST' : 'CONTENT_REQUEST', req = x.reqId ? readJsonProp_(prop) : null;
+    var prop = reqProp_(x.kind), req = x.reqId ? readJsonProp_(prop) : null;
     if (req && req.id === x.reqId) { req.startedAt = now; writeJsonProp_(prop, req); }
     log_('정보', '자동화', AUTO_KINDS[x.kind] + ' ' + countryNames_(x.countries) + ' → ' + pc + ' 가 이어받음 (' + x.from + ' 로그인 풀림)');
   });
@@ -531,7 +544,7 @@ function settleRun_(kind, slot, reqId) {
     if (r && r.slot === slot) { apply(r, 'handover'); writeJsonProp_('AUTO_RUNS', runs); }
   }
   if (reqId) {
-    var prop = kind === 'sales' ? 'UPDATE_REQUEST' : 'CONTENT_REQUEST', q = readJsonProp_(prop);
+    var prop = reqProp_(kind), q = readJsonProp_(prop);
     if (q && q.id === reqId && q.own) {
       apply(q, 'started');
       if (kind === 'sales' && q.status === 'failed') q.status = 'done';   // 매출 버튼은 나라별 결과(result)로 실패를 보여 줌
@@ -541,12 +554,47 @@ function settleRun_(kind, slot, reqId) {
 }
 // 관리자: 자동화를 먼저 실행할 PC
 function setMainPc(name) {
-  var me = requireAdmin_();
+  changeMain_(name, requireAdmin_());
+  return updateStatus_();
+}
+function changeMain_(name, who) {
   name = pcName_(name);
   if (!(readJsonProp_('PCS') || {})[name]) throw new Error('수집 PC 「' + name + '」를 찾지 못했습니다. 새로고침해 주세요.');
+  if (mainPc_() === name) return;
   PropertiesService.getScriptProperties().setProperty('AUTO_MAIN', name);
-  log_('정보', '자동화', me + ' — 먼저 실행할 PC: ' + name);
-  return updateStatus_();
+  log_('정보', '자동화', who + ' — 먼저 실행할 PC: ' + name);
+}
+// 「B팀 관리제품 자동화」 프로그램(collector/app.mjs)이 쓰는 요청. 토큰이 있는 수집 PC만
+//   appStatus            → 두 PC의 상태 · 일정 · 마지막 실행
+//   appMain { name }     → 먼저 실행할 PC 바꾸기
+//   appRun { kind }      → 매출 · 콘텐츠 · 초대/수락 수를 바로 실행 (먼저 실행하는 PC가 2분 안에 시작)
+function appAction_(pc, b) {
+  var who = (pc || '수집 PC') + ' 프로그램';
+  if (b.action === 'appMain') changeMain_(b.name, who);
+  if (b.action === 'appRun') {
+    var kind = String(b.kind || '');
+    if (!AUTO_KINDS[kind]) throw new Error('실행할 자동화를 알 수 없습니다: ' + kind);
+    if (kind === 'invites') {
+      var all = readJsonProp_('PCS') || {};
+      if (!Object.keys(all).some(function (n) { return pcOn_(all[n]) && (all[n].can || []).indexOf('invites') >= 0; })) throw new Error('구글 시트에 로그인된 수집 PC가 켜져 있지 않습니다. 먼저 구글 시트에 로그인해 주세요.');
+    }
+    newRequest_(kind, who);
+  }
+  return { ok: true, pc: pc, names: AUTO_KINDS, status: updateStatus_() };
+}
+// 버튼 요청을 만듦. 이미 진행 중이면 새로 만들지 않음 (잠금 안에서 부름)
+function newRequest_(kind, who) {
+  var prop = reqProp_(kind), cur = readJsonProp_(prop);
+  var busy = kind === 'sales' ? isUpdateBusy_(cur)
+    : cur && (cur.status === 'requested' || (cur.status === 'started' && minutesSince_(cur.startedAt || cur.at) < AUTO_CLAIM_MIN));
+  if (busy) return;
+  var req = { id: Utilities.getUuid(), at: new Date().toISOString(), by: who, status: 'requested' };
+  if (kind === 'sales') {
+    req.countries = [];
+    products_().forEach(function (p) { if (req.countries.indexOf(p.country) < 0) req.countries.push(p.country); });
+  }
+  writeJsonProp_(prop, req);
+  log_('정보', '업데이트', who + ' — ' + AUTO_KINDS[kind].replace(' 자동화', '') + ' 업데이트 요청');
 }
 // id로 로그인 요청 찾기 (키가 'US' 든 'PC|US' 든)
 function loginKeyById_(all, id) {
@@ -566,13 +614,7 @@ function requestUpdate() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 눌러 주세요.');
   try {
-    var cur = readJsonProp_('UPDATE_REQUEST');
-    if (!isUpdateBusy_(cur)) {
-      var countries = [];
-      products_().forEach(function (p) { if (countries.indexOf(p.country) < 0) countries.push(p.country); });
-      writeJsonProp_('UPDATE_REQUEST', { id: Utilities.getUuid(), at: new Date().toISOString(), by: me, countries: countries, status: 'requested' });
-      log_('정보', '업데이트', me + ' — 매출 업데이트 요청 (' + countries.join(', ') + ')');
-    }
+    newRequest_('sales', me);
   } finally {
     lock.releaseLock();
   }
@@ -637,7 +679,7 @@ function autoDue_(pc, can) {
     if (now < at || now - at > AUTO_GRACE_MIN * 60000) return;
     var r = runs[k];
     if (r && r.slot === slot && (r.status !== 'started' || now - new Date(r.at).getTime() < AUTO_CLAIM_MIN * 60000)) return;
-    if (behindMain_(pc, k, new Date(at).toISOString())) return;
+    if (behindMain_(pc, k, new Date(at).toISOString()) || (k === 'invites' && invitesElsewhere_(pc))) return;
     runs[k] = { slot: slot, pc: pc, at: new Date(now).toISOString(), status: 'started' };
     out.push({ kind: k, slot: slot });
     log_('정보', '자동화', AUTO_KINDS[k] + ' (' + slot + ') → ' + pc + ' 에서 시작');
@@ -651,12 +693,7 @@ function requestContentUpdate() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 눌러 주세요.');
   try {
-    var cur = readJsonProp_('CONTENT_REQUEST');
-    var busy = cur && (cur.status === 'requested' || (cur.status === 'started' && Date.now() - new Date(cur.startedAt || cur.at).getTime() < AUTO_CLAIM_MIN * 60000));
-    if (!busy) {
-      writeJsonProp_('CONTENT_REQUEST', { id: Utilities.getUuid(), at: new Date().toISOString(), by: me, status: 'requested' });
-      log_('정보', '업데이트', me + ' — 콘텐츠 업데이트 요청');
-    }
+    newRequest_('content', me);
   } finally {
     lock.releaseLock();
   }
@@ -671,6 +708,16 @@ function claimContentRequest_(pc, can) {
   if (behindMain_(pc, 'content', r.at) || openHandover_('content', '', r.id)) return null;
   r.status = 'started'; r.pc = pc; r.startedAt = new Date().toISOString(); delete r.own;
   writeJsonProp_('CONTENT_REQUEST', r);
+  return { id: r.id, by: r.by };
+}
+function claimInvitesRequest_(pc, can) {
+  if (can.indexOf('invites') < 0 || can.indexOf('takeover') < 0) return null;
+  var r = readJsonProp_('INVITES_REQUEST');
+  if (!r || (r.status !== 'requested' && !(r.status === 'started' && minutesSince_(r.startedAt || r.at) > AUTO_CLAIM_MIN))) return null;
+  if (r.status === 'requested' && minutesSince_(r.at) > 12 * 60) return null;   // 하루 지난 요청을 뒤늦게 실행하지 않음
+  if (behindMain_(pc, 'invites', r.at) || invitesElsewhere_(pc)) return null;
+  r.status = 'started'; r.pc = pc; r.startedAt = new Date().toISOString(); delete r.own;
+  writeJsonProp_('INVITES_REQUEST', r);
   return { id: r.id, by: r.by };
 }
 // PC가 알리는 결과: { kind, slot?, id?, ok, note } (id = 버튼 요청, 매출은 req 로 보냄), 이어받은 일이면 handover: id 도 보냄
@@ -688,7 +735,7 @@ function autoDone_(b) {
   }
   var own = { ok: Boolean(b.ok), note: note };
   if (reqId) {
-    var prop = b.kind === 'sales' ? 'UPDATE_REQUEST' : 'CONTENT_REQUEST', r = readJsonProp_(prop);
+    var prop = reqProp_(b.kind), r = readJsonProp_(prop);
     if (r && r.id === reqId) { r.own = own; writeJsonProp_(prop, r); }
   }
   if (b.slot && AUTO_KINDS[b.kind]) {
@@ -824,6 +871,12 @@ function doPost(e) {
       if (!lockL2.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
       try { return json_(autoLogin_(pc, body)); } finally { lockL2.releaseLock(); }
     }
+    if (body.action === 'appStatus') return json_(appAction_(pc, body));
+    if (body.action === 'appMain' || body.action === 'appRun') {
+      var lockApp = LockService.getScriptLock();
+      if (!lockApp.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
+      try { return json_(appAction_(pc, body)); } finally { lockApp.releaseLock(); }
+    }
     if (body.action === 'handover' || body.action === 'signinReport') {
       var lockH = LockService.getScriptLock();
       if (!lockH.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
@@ -853,7 +906,7 @@ function doPost(e) {
       if (pc) {
         var lockP = LockService.getScriptLock();
         if (lockP.tryLock(5000)) { try {
-          touchPc_(pc, function (e) { e.lastPoll = new Date().toISOString(); if (Array.isArray(body.can)) e.can = body.can.map(String); });
+          touchPc_(pc, function (e) { e.lastPoll = new Date().toISOString(); if (Array.isArray(body.can)) e.can = body.can.map(String); if (body.ver != null) e.ver = String(body.ver).slice(0, 12); });
           // 먼저 실행하는 PC를 아직 정하지 않았으면, 새 프로그램으로 처음 연락한 PC
           if (!mainPc_() && Array.isArray(body.can) && body.can.indexOf('takeover') >= 0) PropertiesService.getScriptProperties().setProperty('AUTO_MAIN', pc);
         } finally { lockP.releaseLock(); } }
@@ -869,15 +922,15 @@ function doPost(e) {
       var thumbWant = thumbNext_(60);
       // 자동화 일정·콘텐츠 업데이트 버튼: 할 수 있다고 알린 PC(can) 한 대에만 맡김 (PC가 두 대여도 한 번만 실행)
       var can = Array.isArray(body.can) ? body.can.map(String) : [];
-      var auto = [], contentReq = null, resend = [], over = [], check = false;
+      var auto = [], contentReq = null, resend = [], over = [], check = false, invitesReq = null;
       if (pc && can.length) {
         var lockA = LockService.getScriptLock();
         if (lockA.tryLock(10000)) {
-          try { auto = autoDue_(pc, can); contentReq = claimContentRequest_(pc, can); resend = claimResend_(pc, can);
+          try { auto = autoDue_(pc, can); contentReq = claimContentRequest_(pc, can); invitesReq = claimInvitesRequest_(pc, can); resend = claimResend_(pc, can);
             sweepHandovers_(); over = claimHandover_(pc, can); check = signinCheckDue_(pc, can); } finally { lockA.releaseLock(); }
         }
       }
-      return json_({ ok: true, days: NEW_PRODUCT_DAYS, update: offer, logins: logins, thumbs: thumbWant, auto: auto, content: contentReq, resend: resend, handover: over, checkSignin: check, pending: allProducts_().filter(function (p) { return p.status === STATUS.PENDING && productFor_(pc, p.country); })
+      return json_({ ok: true, days: NEW_PRODUCT_DAYS, update: offer, logins: logins, thumbs: thumbWant, auto: auto, content: contentReq, invites: invitesReq, resend: resend, handover: over, checkSignin: check, pending: allProducts_().filter(function (p) { return p.status === STATUS.PENDING && productFor_(pc, p.country); })
         .map(function (p) { return { pid: p.pid, country: p.country, name: p.name }; }) });
     }
     if (body.action === 'videoMore') {
@@ -932,7 +985,7 @@ function doPost(e) {
     }
     if (body.action === 'updateStarted') {
       var r0 = readJsonProp_('UPDATE_REQUEST');
-      if (r0 && r0.id === body.id) { r0.status = 'started'; r0.startedAt = new Date().toISOString(); delete r0.own; writeJsonProp_('UPDATE_REQUEST', r0); }
+      if (r0 && r0.id === body.id) { r0.status = 'started'; r0.startedAt = new Date().toISOString(); if (pc) r0.pc = pc; delete r0.own; writeJsonProp_('UPDATE_REQUEST', r0); }
       return json_({ ok: true });
     }
     if (body.action === 'runReport') {
