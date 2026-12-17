@@ -46,14 +46,15 @@ let remote = null, remoteError = commonError, remoteAt = 0, asking = null;
 function ask(payload = { action: "appStatus" }, tries = 2) {
   if (!common) return Promise.reject(new Error(commonError));
   return common.callWebApp(payload, { tries }).then((r) => {
-    if (!r.status) throw new Error("사이트가 아직 이 프로그램을 지원하지 않습니다. 사이트를 새 버전으로 배포해 주세요.");
+    // an older site does not know this request and answers it like an empty save (with a log line): ask it only every 5 minutes
+    if (!r.status) throw Object.assign(new Error("사이트가 아직 이전 버전이라 이 프로그램과 연결되지 않습니다. 사이트를 새 버전으로 배포하면 저절로 연결됩니다."), { old: true });
     remote = r; remoteError = ""; remoteAt = Date.now();
     return r;
   });
 }
 function refresh() {
   if (asking || Date.now() - remoteAt < 15_000) return;
-  asking = ask().catch((err) => { remoteError = err.message.replace(/^sheet: /, ""); remoteAt = Date.now() - 5000; }).finally(() => { asking = null; });
+  asking = ask().catch((err) => { remoteError = err.message.replace(/^sheet: /, ""); remoteAt = Date.now() + (err.old ? 5 * 60_000 : -5000); }).finally(() => { asking = null; });
 }
 
 // ---- this PC ----
