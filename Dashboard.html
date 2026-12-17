@@ -518,9 +518,39 @@
   .fgroup-head h2 .chip { margin-right: 6px; }
   .prod-sel { min-height: 38px; max-width: min(260px, 100%); padding: 0 10px; border: 1px solid #d2d2d7; border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
   .fgroup .vgrid { margin-top: var(--gap-s); }
-  /* 피드백 완료: 완료한 날짜 고르기 (‹ 이전 날짜 · 고르는 칸 · 다음 날짜 ›) */
-  .day-pick { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
-  .day-pick .prod-sel { font-variant-numeric: tabular-nums; }
+  /* 고르는 목록을 사이트 모양으로. 지원하지 않는 브라우저(아이폰 등)는 원래 목록 그대로 */
+  @supports (appearance: base-select) {
+    .prod-sel.nice, .prod-sel.nice::picker(select) { appearance: base-select; }
+    .prod-sel.nice { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: min(300px, 100%); padding: 0 10px 0 14px; border: 0; border-radius: 999px; background: var(--glass-btn); box-shadow: var(--edge), 0 0 0 1px rgba(30,60,90,.12), 0 1px 3px rgba(22,50,80,.08); }
+    .prod-sel.nice:hover { background: #fff; }
+    .prod-sel.nice:open { box-shadow: 0 0 0 2px var(--blue); }
+    .prod-sel.nice > button { display: flex; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+    .prod-sel.nice selectedcontent { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+    .prod-sel.nice::picker-icon { content: ''; flex: none; width: 7px; height: 7px; margin: -4px 4px 0 2px; border: solid var(--muted); border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
+    .prod-sel.nice:open::picker-icon { transform: translateY(4px) rotate(225deg); }
+    .prod-sel.nice::picker(select) { position-try-order: normal; margin: 6px 0; padding: 6px; min-width: max(anchor-size(width), 220px); max-width: calc(100vw - 24px); max-height: min(520px, 75dvh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border: 0; border-radius: 18px; background: rgba(255,255,255,.97); box-shadow: var(--edge), 0 0 0 1px rgba(30,60,90,.09), 0 16px 44px rgba(22,50,80,.2); }
+    .prod-sel.nice option { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border-radius: 12px; color: var(--ink); font-size: 13.5px; font-weight: 500; cursor: pointer; }
+    .prod-sel.nice option::checkmark { display: none; }
+    .prod-sel.nice option:hover, .prod-sel.nice option:focus-visible { background: rgba(0,113,227,.08); outline: none; }
+    .prod-sel.nice option:focus-visible { box-shadow: inset 0 0 0 2px var(--blue); }
+    .prod-sel.nice option:checked { background: var(--blue-soft); color: var(--blue-strong); font-weight: 700; }
+    .prod-sel.nice option.first:not(:last-child) { margin-bottom: 4px; }
+    .prod-sel.nice .chip { flex: none; min-width: 32px; margin: 0; text-align: center; }
+    .prod-sel.nice option:checked .chip { background: #fff; }
+    .prod-sel.nice .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .prod-sel.nice .n { flex: none; padding-left: 12px; color: var(--muted); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .prod-sel.nice selectedcontent .n { padding-left: 0; }
+    .prod-sel.nice option:checked .n { color: inherit; }
+  }
+  /* 피드백 완료: 달력 아이콘으로 완료한 날짜 고르기. 달력에는 날짜마다 완료한 개수가 나옴 */
+  .day-btn { flex: none; min-width: 38px; min-height: 38px; background: var(--glass-btn); box-shadow: var(--edge), 0 0 0 1px rgba(30,60,90,.12), 0 1px 3px rgba(22,50,80,.08); }
+  .day-btn.on { padding: 0 14px; font-variant-numeric: tabular-nums; } .day-btn.on:hover { color: #fff; }
+  .day-cal .cal-head { margin-top: 0; }
+  .day-cal .cday { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 46px; line-height: 1.25; font-weight: 600; }
+  .day-cal .cday.zero { font-weight: 400; } .day-cal .cday.zero:not(.edge, .mid, :disabled) { color: var(--muted); }
+  .day-cal .cday small { color: var(--blue-strong); font-size: 11px; font-weight: 700; min-height: 1.25em; }
+  .day-cal .cday.edge small { color: #fff; }
+  .day-cal .cal-acts { flex-wrap: wrap; margin-top: 10px; }
   .undo-bar { position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: var(--gap-m);
     padding: 10px 12px 10px 18px; border-radius: 14px; background: #1d1d1f; color: #fff; font-size: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.25); }
   .undo-bar .ghost { background: transparent; color: #fff; border-color: rgba(255,255,255,.4); }
@@ -829,7 +859,8 @@
     .ctools > .seg, .ctools-r > .seg { display: flex; } .ctools > .seg label, .ctools-r > .seg label { flex: 1; padding: 0 4px; }
     .ctools-r { flex-direction: column; align-items: stretch; margin-left: 0; }
     .ctools-r .prod-sel { flex: none; width: 100%; }
-    .day-pick { width: 100%; } .day-pick .prod-sel, .ctools-r .day-pick .prod-sel { flex: 1 1 0; width: auto; min-width: 0; }
+    .ctools-r:has(> .day-btn) { flex-flow: row wrap; gap: 10px; } .ctools-r:has(> .day-btn) > .prod-sel { flex: 1 1 0; width: auto; min-width: 0; } .ctools-r:has(> .day-btn) > .seg { flex: 1 1 100%; }
+    .day-btn { min-width: 44px; min-height: 44px; }
     .vsearch input { min-height: 44px; font-size: 16px; }
     .vgrid { grid-template-columns: minmax(0, 1fr); gap: 10px; }   /* 영상 왼쪽 · 메모 오른쪽이라 한 줄에 하나 */
     /* 알림: 글을 넓게, 버튼은 그 아래 줄에 */
@@ -868,7 +899,7 @@
     .cat-chip { margin-bottom: 5px; }
     .bold-btn { width: 44px; height: 44px; }
     .chat-form textarea { min-height: 44px; border-radius: 22px; padding-top: 10px; padding-bottom: 10px; }
-    .linkish, .sort-btn, .vnote-add, .prod-sel { min-height: 44px; }
+    .linkish, .sort-btn, .vnote-add, .prod-sel, .prod-sel.nice option { min-height: 44px; }
   }
   @media (pointer: coarse) { .cal-btn, .cday { min-height: 44px; } .chg-names summary { padding: 10px 0; } }
 
@@ -3600,27 +3631,92 @@ function dayName(day) {
   return (day.slice(0, 4) !== kstDay(new Date()).slice(0, 4) ? y + '년 ' : '') + m + '월 ' + d + '일 (' + week + ')';
 }
 const dayNear = (day) => (!day ? '' : day === kstDay(new Date()) ? '오늘' : day === kstDay(Date.now() - 86400000) ? '어제' : '');
-// 날짜 고르는 칸. 고른 날짜(state.doneDay)에 영상이 없으면 모든 날짜로 되돌림
-function doneDayPick(marks) {
-  const n = new Map();
-  marks.forEach((f) => n.set(doneDay(f), (n.get(doneDay(f)) || 0) + 1));
-  const days = [...n.keys()].sort().reverse(), key = (d) => d || 'none';
-  if (state.doneDay && !days.some((d) => key(d) === state.doneDay)) state.doneDay = '';
-  if (!days.length) return null;
-  const go = (v, focus) => { state.doneDay = v; state.memoFocus = focus; drawContent(); };
-  const sel = el('select', { class: 'prod-sel', id: 'done-day', 'aria-label': '피드백 완료한 날짜 고르기' }, el('option', { value: '', text: '모든 날짜 (' + marks.length + ')' }),
-    days.map((d) => el('option', { value: key(d), text: (dayNear(d) ? dayNear(d) + ' · ' : '') + dayName(d) + ' (' + n.get(d) + ')' })));
-  sel.value = state.doneDay || '';
-  sel.addEventListener('change', () => go(sel.value, 'done-day'));
-  const at = days.findIndex((d) => key(d) === state.doneDay);   // 없으면 -1: ‹ 를 누르면 가장 최근 날짜로
-  const step = (to, id, label) => {
-    const c = svgChevron(), off = to < 0 || to >= days.length; if (id === 'done-prev') c.style.transform = 'scaleX(-1)';
-    return el('button', { class: 'mnav-btn', type: 'button', id, disabled: off || null, 'aria-label': label + (off ? '' : ' (' + dayName(days[to]) + ')'), onclick: () => {
-      const last = id === 'done-prev' ? to === days.length - 1 : to === 0; go(key(days[to]), last ? 'done-day' : id); } }, c);
-  };
-  return el('div', { class: 'day-pick', role: 'group', 'aria-label': '완료한 날짜' }, step(at + 1, 'done-prev', '이전 날짜'), sel, step(at < 0 ? -1 : at - 1, 'done-next', '다음 날짜'));
+// 제품 고르는 목록. items = [{ value, chip, name, n }] — 이름표 · 이름 · 개수를 줄 맞춰 보여 줌
+const NICE_SELECT = Boolean(window.CSS && CSS.supports('appearance', 'base-select'));
+function nicePick(id, label, items, value, onpick) {
+  const sel = el('select', { class: 'prod-sel' + (NICE_SELECT ? ' nice' : ''), id, 'aria-label': label },
+    NICE_SELECT ? el('button', { type: 'button' }, document.createElement('selectedcontent')) : null,
+    items.map((o, i) => (NICE_SELECT
+      ? el('option', { value: o.value, class: i ? null : 'first', 'aria-label': (o.chip ? o.chip + ' ' : '') + o.name + ' ' + o.n + '개' },
+        o.chip ? el('span', { class: 'chip', text: o.chip }) : null, el('span', { class: 'nm', text: o.name }), el('span', { class: 'n', text: String(o.n) }))
+      : el('option', { value: o.value, text: (o.chip ? o.chip + ' · ' : '') + o.name + ' (' + o.n + ')' }))));
+  sel.value = value || '';
+  sel.addEventListener('change', () => onpick(sel.value));
+  return sel;
 }
-const onDoneDay = (marks) => (state.doneDay ? marks.filter((f) => (doneDay(f) || 'none') === state.doneDay) : marks);
+// 날짜·기간 고르는 달력 아이콘. state.doneDay = '' 모든 날짜 · 'none' 날짜를 알 수 없음 · { from, to }
+const doneText = () => (!state.doneDay ? '모든 날짜' : state.doneDay === 'none' ? '날짜를 알 수 없음' : state.doneDay.from === state.doneDay.to ? dayName(state.doneDay.from) : rangeText(state.doneDay));
+const onDoneDay = (marks) => (!state.doneDay ? marks : marks.filter((f) => { const d = doneDay(f); return state.doneDay === 'none' ? !d : d && d >= state.doneDay.from && d <= state.doneDay.to; }));
+function doneDayPick(marks) {
+  const n = new Map(), on = Boolean(state.doneDay);
+  marks.forEach((f) => n.set(doneDay(f), (n.get(doneDay(f)) || 0) + 1));
+  if (!marks.length && !on) return null;
+  return el('button', { class: 'cal-btn day-btn' + (on ? ' on' : ''), type: 'button', id: 'done-day', 'aria-haspopup': 'dialog', 'aria-expanded': String(Boolean(dayCal.el)), title: '완료한 날짜·기간 고르기',
+    'aria-label': on ? '완료한 날짜 ' + doneText() + ' — 바꾸기' : '완료한 날짜·기간 고르기 (지금은 모든 날짜)', onclick: () => (dayCal.el ? closeDayCal(true) : openDayCal(n, marks.length)) }, svgIcon(CAL_ICON), on ? el('span', { text: doneText() }) : null);
+}
+const CAL_ICON = ['M6 4.5h12a3 3 0 0 1 3 3V18a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7.5a3 3 0 0 1 3-3z', 'M3 10h18', 'M8 2.5v4', 'M16 2.5v4'];
+const dayCal = { el: null };
+function closeDayCal(refocus) {
+  if (!dayCal.el) return;
+  dayCal.el.remove(); dayCal.el = null;
+  const b = document.getElementById('done-day');
+  if (b) { b.setAttribute('aria-expanded', 'false'); if (refocus) b.focus({ preventScroll: true }); }
+}
+// n = 날짜 → 완료한 개수. 위쪽 기간 달력처럼 하루는 한 번, 기간은 시작일·종료일을 차례로 누르고 「영상 보기」
+function openDayCal(n, total) {
+  const today = kstDay(new Date()), days = [...n.keys()].filter(Boolean).sort(), min = days[0] || today, max = (days.at(-1) || '') > today ? days.at(-1) : today;
+  const box = el('div', { class: 'cal day-cal', role: 'dialog', 'aria-label': '완료한 날짜·기간 고르기' });
+  const go = (v) => { closeDayCal(); state.doneDay = v; state.doneMore = 0; state.memoFocus = 'done-day'; drawContent(); window.scrollTo({ top: 0 }); };
+  let { from = '', to = '' } = state.doneDay && state.doneDay !== 'none' ? state.doneDay : {}, month = (to || days.at(-1) || today).slice(0, 7);
+  const pick = (d) => {
+    if (!from || to) { from = d; to = ''; } else if (d < from) { to = from; from = d; } else to = d;
+    draw(d);
+  };
+  const draw = (focus) => {
+    const first = month + '-01', lead = new Date(first + 'T00:00:00Z').getUTCDay(), end = to || from, size = daysInMonth(first);
+    const nav = (dir) => {
+      const m = shiftMonth(month, dir), off = dir < 0 ? m < min.slice(0, 7) : m > max.slice(0, 7), c = svgChevron();
+      if (dir < 0) c.style.transform = 'scaleX(-1)';
+      return el('button', { class: 'mnav-btn', type: 'button', id: dir < 0 ? 'dcal-prev' : 'dcal-next', disabled: off || null, 'aria-label': (dir < 0 ? '이전 달 (' : '다음 달 (') + monthLabel(m) + ')', onclick: () => { month = m; draw(dir < 0 ? 'dcal-prev' : 'dcal-next'); } }, c);
+    };
+    const inMonth = (d) => d && d.slice(0, 7) === month, last = month + '-' + pad2(size);
+    const stop = inMonth(focus) ? focus : inMonth(end) ? end : last > max ? max : last;
+    const cells = Array.from({ length: size }, (_, i) => {
+      const d = month + '-' + pad2(i + 1), k = n.get(d), edge = d === from || d === to, mid = from && d > from && d < end;
+      return el('button', { type: 'button', 'data-day': d, class: 'cday' + (edge ? ' edge' : mid ? ' mid' : '') + (d === from && end > from ? ' s' : '') + (d === to && to > from ? ' e' : '') + (k ? '' : ' zero'), style: i ? null : 'grid-column-start:' + (lead + 1),
+        disabled: d < min || d > max || null, tabindex: d === stop ? '0' : '-1', 'aria-pressed': String(Boolean(edge || mid)),
+        'aria-label': dayName(d) + ' ' + (k || 0) + '개 완료', onclick: () => pick(d) }, String(i + 1), el('small', { text: k ? String(k) : '' }));
+    });
+    const sum = from ? days.reduce((x, d) => x + (d >= from && d <= end ? n.get(d) : 0), 0) : 0;
+    box.replaceChildren(...[
+      el('div', { class: 'cal-head' }, nav(-1), el('strong', { 'aria-live': 'polite', text: monthLabel(month) }), nav(1)),
+      el('div', { class: 'cal-grid', role: 'group', 'aria-label': monthLabel(month) }, ['일', '월', '화', '수', '목', '금', '토'].map((w) => el('span', { class: 'cal-w', 'aria-hidden': 'true', text: w })), cells),
+      el('p', { class: 'cal-tip', role: 'status', text: !from ? '하루만 보려면 날짜 하나, 기간은 시작일과 종료일을 차례로 누르세요.' : rangeText({ from, to: end }) + ' · 완료 ' + sum + '개' + (to ? '' : ' · 기간으로 보려면 종료일도 누르세요.') }),
+      el('div', { class: 'cal-acts' },
+        n.has('') ? el('button', { class: 'ghost sm', type: 'button', text: '날짜 모름 ' + n.get(''), onclick: () => go('none') }) : null,
+        el('button', { class: 'ghost sm', type: 'button', text: '모든 날짜 ' + total, onclick: () => go('') }),
+        el('button', { class: 'primary sm', type: 'button', disabled: !from || null, text: '영상 보기', onclick: () => go({ from, to: end }) })),
+    ]);
+    const f = /^dcal-/.test(focus || '') ? document.getElementById(focus) : null;
+    (f && !f.disabled ? f : box.querySelector('.cday[tabindex="0"]:not(:disabled)') || box.querySelector('button:not(:disabled)')).focus({ preventScroll: true });
+  };
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); closeDayCal(true); return; }
+    const d = e.target.dataset && e.target.dataset.day, step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    if (!d || !step) return;
+    e.preventDefault();
+    const go2 = addDays(d, step);
+    if (go2 >= min && go2 <= max) { month = go2.slice(0, 7); draw(go2); }
+  });
+  dayCal.el = box; document.body.append(box); draw(to);
+  const b = document.getElementById('done-day'), r = b.getBoundingClientRect();
+  b.setAttribute('aria-expanded', 'true');
+  box.style.left = Math.max(8, Math.min(r.left, innerWidth - box.offsetWidth - 8)) + 'px';
+  box.style.top = Math.max(8, Math.min(r.bottom + 8, innerHeight - box.offsetHeight - 8)) + 'px';
+}
+document.addEventListener('pointerdown', (e) => { if (dayCal.el && !dayCal.el.contains(e.target) && !e.target.closest('#done-day')) closeDayCal(); }, true);
+window.addEventListener('resize', () => closeDayCal());
+window.addEventListener('popstate', () => closeDayCal());
 // 날짜마다 한 묶음 (최근 날짜부터). 한 번에 60개쯤까지 그리고, 나머지 날짜는 「이전 날짜 더 보기」
 function doneByDay(rows, make, shown) {
   const by = new Map(), DAY_MAX = 24, out = [];
@@ -3629,7 +3725,7 @@ function doneByDay(rows, make, shown) {
   state.markOpen = state.markOpen || {};
   let cards = 0, i = 0;
   for (; i < days.length && (i === 0 || cards < 60 * (state.doneMore || 1)); i++) {
-    const d = days[i], list = by.get(d), open = state.markOpen['day' + d] || state.doneDay || list.length <= DAY_MAX, vis = open ? list : list.slice(0, DAY_MAX);
+    const d = days[i], list = by.get(d), open = state.markOpen['day' + d] || days.length === 1 || list.length <= DAY_MAX, vis = open ? list : list.slice(0, DAY_MAX);
     cards += vis.length; shown.push(...vis.filter((x) => x.tab));
     out.push(el('section', { class: 'fgroup', 'aria-label': dayName(d) + ' 피드백 완료' },
       el('div', { class: 'fgroup-head' }, el('h2', {}, dayNear(d) ? el('span', { class: 'chip', text: dayNear(d) }) : null, dayName(d), el('span', { class: 'n', text: list.length + '개' }))),
@@ -4321,6 +4417,7 @@ function drawContent() {
   closeMenu();
   syncPeriodSeg();
   drawContentBody();
+  if (!document.getElementById('done-day')) closeDayCal();   // 달력 아이콘이 없는 화면으로 바뀌면 달력도 닫음
   syncChat();
   const want = state.memoFocus ? { id: state.memoFocus, end: true } : keep;
   state.memoFocus = null;
@@ -4435,8 +4532,7 @@ function drawContentBody() {
     const byUrl = videoIndex(tabs.filter((t) => !t.error));
     const marks = (state.cnotes && state.cnotes[MARKS[kind].list]) || [];
     // 피드백 완료는 완료한 날짜별(기본) 또는 제품별로 묶음
-    const byDay = isDone && state.doneGroup !== 'prod';
-    const make = (x) => (x.tab ? vidCard(x, 0, sortKey, { by: markLine(kind, x.mark), product: byDay }) : goneCard(kind, x.mark, { product: byDay }));
+    const make = (x) => (x.tab ? vidCard(x, 0, sortKey, { by: markLine(kind, x.mark), product: isDone }) : goneCard(kind, x.mark, { product: isDone }));
     const sortBar = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' }, MARK_SORT(isDone ? '완료순' : '추가순').map(([k, label]) =>
       radio('msort', k, sortKey === k, label, () => { if (isDone) state.doneSort = k; else state.favSort = k; drawContent(); })));
     const undo = undoBar();
@@ -4453,20 +4549,17 @@ function drawContentBody() {
     }
     const all = [...prods.values()].filter((g) => g.list.length);
     if (!all.some((g) => g.key === state.markProd)) state.markProd = '';
-    const prodSel = el('select', { class: 'prod-sel', id: 'mark-prod', 'aria-label': '제품 고르기' }, el('option', { value: '', text: '모든 제품 (' + list.length + ')' }),
-      all.map((g) => el('option', { value: g.key, text: (g.country ? g.country + ' · ' : '') + g.name + ' (' + g.list.length + ')' })));
-    prodSel.value = state.markProd;
-    prodSel.addEventListener('change', () => { state.markProd = prodSel.value; state.memoFocus = 'mark-prod'; drawContent(); });
+    const prodSel = nicePick('mark-prod', '제품 고르기', [{ value: '', name: '모든 제품', n: list.length }].concat(all.map((g) => ({ value: g.key, chip: g.country, name: g.name, n: g.list.length }))),
+      state.markProd, (v) => { state.markProd = v; state.memoFocus = 'mark-prod'; drawContent(); });
     const inProd = all.filter((x) => !state.markProd || x.key === state.markProd);
     const dayPick = isDone ? doneDayPick(inProd.flatMap((g) => g.list)) : null;   // 고른 제품 안에서 날짜를 고름
     if (isDone) inProd.forEach((g) => { g.list = onDoneDay(g.list); });
-    const groupSeg = isDone ? el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '묶어 보기' }, [['day', '날짜별'], ['prod', '제품별']].map(([k, label]) =>
-      radio('dgroup', k, byDay === (k === 'day'), label, () => { state.doneGroup = k; drawContent(); }))) : null;
-    const tools = el('div', { class: 'ctools' }, cf ? cf.bar : groupSeg, el('div', { class: 'ctools-r' }, dayPick, prodSel, sortBar));
+    const doneN = inProd.reduce((x, g) => x + g.list.length, 0);
+    const tools = el('div', { class: 'ctools' }, cf ? cf.bar : isDone ? el('span', { class: 'meta', role: 'status', text: doneText() + ' · 영상 ' + doneN + '개' }) : null, el('div', { class: 'ctools-r' }, prodSel, dayPick, sortBar));
     const body = [];
     const MORE = 12;   // 제품마다 처음 12개. 「더 보기」로 모두
     state.markOpen = state.markOpen || {};
-    if (byDay) body.push(...doneByDay(markRows(inProd.flatMap((g) => g.list), byUrl, sortKey), make, shown));
+    if (isDone) body.push(...(doneN || !state.doneDay ? [] : [el('div', { class: 'empty', text: '고른 날짜에 피드백을 완료한 영상이 없습니다.' })]), ...doneByDay(markRows(inProd.flatMap((g) => g.list), byUrl, sortKey), make, shown));
     else for (const g of inProd.filter((x) => x.list.length)) {
       const rowsG = markRows(g.list, byUrl, sortKey), open = state.markOpen[kind + g.key] || state.markProd || rowsG.length <= MORE, vis = open ? rowsG : rowsG.slice(0, MORE);
       shown.push(...vis.filter((x) => x.tab));
@@ -4481,7 +4574,7 @@ function drawContentBody() {
     view.replaceChildren(...[
       backTo('콘텐츠 대시보드', () => { state.contentPage = ''; }),
       el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: MARKS[kind].what }), actions('')),
-      el('p', { class: 'page-sub', text: state.cnotes ? '팀이 함께 보는 목록 · ' + (byDay ? '피드백을 완료한 날짜별로 나눠' : '제품별로 나눠') + ' 기간과 관계없이 모두 보여 줍니다'
+      el('p', { class: 'page-sub', text: state.cnotes ? '팀이 함께 보는 목록 · ' + (isDone ? '피드백을 완료한 날짜별로 나눠' : '제품별로 나눠') + ' 기간과 관계없이 모두 보여 줍니다'
         : state.cnotesErr ? MARKS[kind].what + ' 목록을 불러오지 못했습니다: ' + state.cnotesErr : '불러오는 중…' }),
       favErr, undo, tools, cf ? cf.sub : null, ...body].filter(Boolean));
     loadThumbs(shown);
@@ -4529,12 +4622,12 @@ function drawContentBody() {
       state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
       favErr, undoBar(), mark ? null : recentNote, mark || below ? null : oldNote, belowNote,
       el('div', { class: 'ctools' },
-        el('div', { class: 'cperiod' }, state.cnotes ? favSeg : null, mark ? null : mNav, dayPick,
-          el('span', { class: 'meta', text: mark ? (isDone && state.doneDay ? '고른 날짜에 완료한 영상 ' + doneNow.length + '개' : (isDone ? '피드백 완료는 기간과 관계없이 모두 · 영상 ' + doneNow.length : '즐겨찾기는 기간과 관계없이 모두 · 영상 ' + rows.length) + '개') : (cr.by && cr.by[selTab.country || ''] && cr.by[selTab.country || ''].end ? cr.label + ' · ' + cr.span(cr.by[selTab.country || '']) : periodText) + ' · 영상 ' + fmtInt.format(rows.length) + '개' }), belowBtn),
-        isDone ? el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' }, MARK_SORT('완료순').map(([k, label]) => radio('csort', k, sortKey === k, label, () => { state.doneSort = k; drawContent(); })))
+        el('div', { class: 'cperiod' }, state.cnotes ? favSeg : null, mark ? null : mNav,
+          el('span', { class: 'meta', text: mark ? (isDone && state.doneDay ? doneText() + ' · 영상 ' + doneNow.length + '개' : (isDone ? '피드백 완료는 기간과 관계없이 모두 · 영상 ' + doneNow.length : '즐겨찾기는 기간과 관계없이 모두 · 영상 ' + rows.length) + '개') : (cr.by && cr.by[selTab.country || ''] && cr.by[selTab.country || ''].end ? cr.label + ' · ' + cr.span(cr.by[selTab.country || '']) : periodText) + ' · 영상 ' + fmtInt.format(rows.length) + '개' }), belowBtn),
+        isDone ? el('div', { class: 'ctools-r' }, dayPick, el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' }, MARK_SORT('완료순').map(([k, label]) => radio('csort', k, sortKey === k, label, () => { state.doneSort = k; drawContent(); }))))
           : sortSeg('csort', sortKey, (k) => { state.contentSort = k; drawContent(); })),
       cf ? cf.bar : null, cf ? cf.sub : null,
-      ...(dayNodes.length ? dayNodes : rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: cf && cf.name && favRows.length ? '이 제품의 「' + cf.name + '」 카테고리에는 아직 영상이 없습니다.' : mark === 'done' ? '이 제품에는 아직 피드백을 완료한 영상이 없습니다. 「전체 영상」에서 카드의 ✓를 누르세요.' : mark ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드의 ☆를 누르세요.'
+      ...(dayNodes.length ? dayNodes : rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: cf && cf.name && favRows.length ? '이 제품의 「' + cf.name + '」 카테고리에는 아직 영상이 없습니다.' : isDone && state.doneDay && doneRows.length ? '고른 날짜에 피드백을 완료한 영상이 없습니다.' : mark === 'done' ? '이 제품에는 아직 피드백을 완료한 영상이 없습니다. 「전체 영상」에서 카드의 ✓를 누르세요.' : mark ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드의 ☆를 누르세요.'
           : allVids(selTab).length ? emptyText : '이 탭에는 아직 영상이 없습니다.' })])].filter(Boolean));
     loadThumbs(shown);
     return;
