@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { REGIONS } from "./regions.mjs";
-import { DATA, LATEST, log, toast, callWebApp, sendRows, collectRegion, withLock } from "./common.mjs";
+import { DATA, LATEST, log, toast, callWebApp, sendRows, collectRegion, withLock, runResult } from "./common.mjs";
 
 const args = process.argv.slice(2);
 if (args.includes("--test-alert")) {
@@ -63,6 +63,7 @@ run.ok = Object.values(run.regions).every((x) => x.ok);
 run.finished = new Date().toISOString();
 if (REQUEST_ID) run.request = REQUEST_ID;
 fs.appendFileSync(path.join(DATA, "sync-log.jsonl"), JSON.stringify(run) + "\n");
+runResult({ failed: Object.fromEntries(Object.entries(run.regions).filter(([, x]) => !x.ok).map(([k, x]) => [k, x.error])) });
 log(run.ok ? "done: all countries updated" : "done with failures (see above)");
 // 사이트에 결과 알림 (나라별 성공/실패 → 사이트 위쪽 알림, 버튼으로 시작했으면 그 요청을 완료 처리)
 try {

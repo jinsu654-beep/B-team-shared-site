@@ -24,6 +24,7 @@ const PIDS = opt("pids") ? opt("pids").split(",").map((x) => x.trim()).filter(Bo
 const DUE = argv.includes("--due"), COVERS = argv.includes("--covers"), MAX = Number(opt("max")) || 99, PUSH = !argv.includes("--no-push");
 if (!PIDS && !DUE && !COVERS) { console.error("사용법: node collector/content-old.mjs --due | --pids <PID,PID> | --covers [--no-push]"); process.exit(2); }
 
+const REGION = (opt("region") || "").toUpperCase().split(",").filter(Boolean);   // only these countries (auto-run.mjs: those this PC has read)
 const WIN = 90, PIECES = 3;          // three 90-day pieces = 270 days
 const CHUNK = 7;                     // post dates asked for at once; split when a list does not come back complete
 const FRESH_MS = 5.5 * 86400_000;    // --due: read again after this
@@ -167,7 +168,7 @@ fs.writeFileSync(RUN, String(process.pid));
 process.on("exit", () => { try { if (fs.readFileSync(RUN, "utf8") === String(process.pid)) fs.rmSync(RUN); } catch {} });
 const every = ((await callWebApp({ action: "contentJobs" })).jobs || [])
   .map((j) => ({ ...j, product: String(j.product || ""), region: String(j.region || "US").toUpperCase() }))
-  .filter((j) => REGIONS[j.region] && /^\d{15,22}$/.test(j.product));
+  .filter((j) => REGIONS[j.region] && /^\d{15,22}$/.test(j.product) && (!REGION.length || REGION.includes(j.region)));
 const jobs = COVERS ? [] : every.filter((j) => (PIDS ? PIDS.includes(j.product) : due(j.product)))
   .sort((a, b) => age(oldFile(b.product)) - age(oldFile(a.product)) || 0).slice(0, MAX);
 fs.mkdirSync(OLD_DIR, { recursive: true });

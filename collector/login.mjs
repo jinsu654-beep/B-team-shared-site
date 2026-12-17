@@ -27,6 +27,10 @@ const REQUEST_ID = reqIdx >= 0 ? args[reqIdx + 1] : null;
 // verification code typed on the site. The script never sees or types a password: it only presses the
 // sign-in button after the browser filled the form. Security puzzles are left to a person at the PC.
 const AUTO = args.includes("--auto") && !!REQUEST_ID;
+// --give-up (auto-run.mjs, when another collection PC can take this country over): as soon as a verification code or a person
+// is needed, close the window and exit with code 4 instead of waiting. The other PC then updates the country.
+const GIVE_UP = AUTO && args.includes("--give-up");
+const GIVE_UP_MS = 5 * 60_000;
 
 // Loaded at the start: a sign-in can take 20 minutes, and collector files changed (git pull) in that time must not
 // break the report at the end (the site would keep showing '로그인 진행 중')
@@ -164,6 +168,8 @@ function makeAuto(page, onEmail) {
   };
   return async function tick() {
     await step();
+    // the code is not asked for on the site: another PC does this country
+    if (GIVE_UP && /^need(Code|Pc)$/.test(st.want?.status ?? "")) return st.want.status === "needCode" ? "인증번호가 필요함" : st.want.hint;
     await sync();
     // keep the site's picture of the PC fresh while someone waits there
     if (Date.now() - st.lastShot > 20_000) {
@@ -194,6 +200,7 @@ fs.writeFileSync(marker, `${process.pid} ${new Date().toISOString()}`);
 
 let ok = false;
 let account = null;
+let gaveUp = "";
 try {
   if (r.egoProfile) {
     // ego lite: the sign-in page opens as a tab handed to you. Sign in, then hand control back in ego lite.
@@ -218,7 +225,7 @@ try {
   await page.goto(r.loginUrl, { waitUntil: "domcontentloaded", timeout: 90_000 }).catch(() => {});
 
   // Signed in = the seller home is showing (seller*.tiktok.com/homepage) or the affiliate page answers.
-  const deadline = Date.now() + 20 * 60_000;
+  const deadline = Date.now() + (GIVE_UP ? GIVE_UP_MS : 20 * 60_000);
   let lastEmail = "";
   const auto = AUTO ? makeAuto(page, (e) => { lastEmail = e; }) : null;
   while (!closed && Date.now() < deadline) {
@@ -230,7 +237,10 @@ try {
     const typed = await page.locator(SEL.email).filter({ visible: true }).first().inputValue({ timeout: 500 }).catch(() => "");
     if (typed.includes("@")) lastEmail = typed;
     const onSignIn = /^https:\/\/seller[^/]*\.tiktok\.com\/(account|login|passport)/.test(url) || (await isShown(page, SEL.password)) || (await isShown(page, SEL.code));
-    if (auto && onSignIn) await auto().catch((err) => console.log(`site sign-in step failed: ${err.message}`));
+    if (auto && onSignIn) {
+      gaveUp = (await auto().catch((err) => console.log(`site sign-in step failed: ${err.message}`))) || "";
+      if (gaveUp) break;
+    }
     if (url.startsWith(r.origin) && (await signedIn(page, r))) { ok = true; break; }
     if (/^https:\/\/seller[^/]*\.tiktok\.com\/homepage/.test(url)) {
       await page.waitForTimeout(3000);
@@ -249,7 +259,8 @@ try {
   }
   if (!closed) await context.close().catch(() => {});
 
-  if (!ok) {
+  if (!ok && GIVE_UP) gaveUp ||= "저장된 비밀번호로 로그인되지 않음";
+  else if (!ok) {
     // Window closed by hand (or time ran out): check once without a window.
     const check = await openProfile(r);
     ok = await openAnalytics(check.pages()[0] ?? (await check.newPage()), r).catch(() => false);
@@ -260,6 +271,11 @@ try {
   fs.rmSync(marker, { force: true });
 }
 
+if (!ok && gaveUp) {
+  console.log(`${r.label}: ${gaveUp} → 다른 수집 PC에 넘김`);
+  await report("failed", `${gaveUp} — 이번에는 다른 수집 PC가 이어받습니다. 시간이 될 때 다시 로그인해 주세요.`);
+  process.exit(4);
+}
 if (!ok) {
   console.log(`✘ ${r.label} 상점(${r.shopRegion})으로 로그인되지 않았습니다. 로그인_${r.label}.cmd 를 다시 실행해 ${r.label} 계정으로 로그인해 주세요.`);
   await report("failed", `${r.label} 로그인이 확인되지 않았습니다 (창을 닫았거나 20분이 지남). 다시 눌러 주세요.`);

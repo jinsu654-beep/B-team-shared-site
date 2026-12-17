@@ -7,6 +7,8 @@
 //      password if needed, runs daily.mjs / content-periods.mjs / invitations-weekly.mjs, reports the result)
 //      · a product's 콘텐츠 기준 changed on the admin page → content-periods.mjs --dashboard --saved --pids … (sends the newest
 //        saved video list again with the new minimums; TikTok is not read)
+//      · a country another PC could not update because its TikTok sign-in had ended → auto-run.mjs --handover … (that country only)
+//      · an hour before a scheduled run → auto-run.mjs check (are the sign-ins still good? shown on the admin page)
 //   3. the site's '로그인 창 열기' button → open that country's sign-in window on this PC (collector/login.mjs);
 //      after the sign-in, login.mjs updates that country and tells the site
 //   4. video thumbnails the content dashboard is missing → collector/thumbs.mjs reads each TikTok video page's cover image and sends it
@@ -19,9 +21,10 @@ import { ROOT, REGIONS, PROFILE_ROOT } from "./regions.mjs";
 import { canStart } from "./thumbs.mjs";
 import { DATA, LATEST, log, toast, callWebApp, sendRows, collectRegion, withLock, LoginNeeded } from "./common.mjs";
 
-let pending, days, update, logins, thumbs, auto, contentReq, resend, scheduleOn;
+let pending, days, update, logins, thumbs, auto, contentReq, resend, scheduleOn, handover, checkSignin;
 // jobs this PC can run: sales and content always; invites only with its job list and the Google sign-in it writes with
-const CAN = ["sales", "content", "resend"];
+// takeover: this PC knows how to take over a country from another PC, and to hand one over
+const CAN = ["sales", "content", "resend", "takeover"];
 // (the job list: data\invitation-jobs.json on this PC, or the team's shared collector\invitation-jobs.json)
 if ([path.join(DATA, "invitation-jobs.json"), path.join(ROOT, "collector", "invitation-jobs.json")].some((f) => fs.existsSync(f)) && fs.existsSync(path.join(PROFILE_ROOT, "google-chrome"))) CAN.push("invites");
 try {
@@ -34,6 +37,8 @@ try {
   auto = res.auto ?? [];
   contentReq = res.content ?? null;
   resend = res.resend ?? [];
+  handover = res.handover ?? [];
+  checkSignin = res.checkSignin === true;
   scheduleOn = Array.isArray(res.auto); // the dashboard runs the schedule (관리자 「자동화 일정」)
 } catch (err) {
   // The PC may be offline for a moment; the next run (2 minutes later) tries again.
@@ -44,6 +49,11 @@ if (scheduleOn) retireFixedTasks();
 // scheduled runs and the content button: each in its own process (a run takes minutes; this check repeats every 2 minutes)
 for (const a of auto) { log(`schedule: ${a.kind} ${a.slot} → auto-run`); startAutoRun([a.kind, "--slot", a.slot]); }
 if (contentReq) { log(`content update requested on the site by ${contentReq.by} → auto-run`); startAutoRun(["content", "--request", contentReq.id]); }
+for (const h of handover) {
+  log(`taking over ${h.kind} ${h.countries.join(", ")} from another PC → auto-run`);
+  startAutoRun([h.kind, "--handover", h.id, "--countries", h.countries.join(","), ...(h.slot ? ["--slot", h.slot] : []), ...(h.reqId ? ["--request", h.reqId] : [])]);
+}
+if (checkSignin && !auto.length) startAutoRun(["check"]);
 if (resend.length) {
   log(`content minimums changed for ${resend.join(", ")} → sending the saved lists again`);
   const out = fs.openSync(path.join(DATA, "content-run.log"), "a");

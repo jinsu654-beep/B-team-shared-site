@@ -70,6 +70,12 @@ export async function callWebApp(payload, { tries = 4 } = {}) {
   throw new Error(`sheet: ${last}`);
 }
 
+/** For auto-run.mjs, which started this program: the countries that failed and why ({ failed: { UK: "…" }, other: n }). */
+export function runResult(result) {
+  if (!process.env.AUTO_RESULT) return;
+  try { fs.writeFileSync(process.env.AUTO_RESULT, JSON.stringify(result)); } catch {}
+}
+
 /** Sends collected rows to the sheet in parts. Returns { inserted, updated }. */
 export async function sendRows(out, onlyPids) {
   const keep = onlyPids ? new Set(onlyPids) : null;

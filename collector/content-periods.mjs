@@ -46,7 +46,7 @@ const opt = (name, def = null) => { const i = argv.indexOf(`--${name}`); return 
 const flag = (name) => argv.includes(`--${name}`);
 const JOBS_FILE = path.resolve(ROOT, opt("jobs", path.join("data", "content-jobs.json")));
 const ONLY = opt("only");
-const REGION = (opt("region") || "").toUpperCase(); // only this country's jobs
+const REGION = (opt("region") || "").toUpperCase().split(",").map((x) => x.trim()).filter(Boolean); // only these countries' jobs (US or US,DE)
 const PUSH = !flag("no-push");
 const DASH = flag("dashboard");
 const SAVED = DASH && flag("saved");
@@ -69,7 +69,7 @@ if (!DASH && !fs.existsSync(JOBS_FILE)) {
   process.exit(2);
 }
 const JOBS = (DASH ? (await common.callWebApp({ action: "contentJobs" })).jobs || [] : JSON.parse(fs.readFileSync(JOBS_FILE, "utf8")))
-  .filter((j) => (!ONLY || j.name === ONLY) && (!PIDS || PIDS.includes(String(j.product))) && (!REGION || String(j.region || "US").toUpperCase() === REGION));
+  .filter((j) => (!ONLY || j.name === ONLY) && (!PIDS || PIDS.includes(String(j.product))) && (!REGION.length || REGION.includes(String(j.region || "US").toUpperCase())));
 for (const j of JOBS) {
   j.region = String(j.region || "US").toUpperCase();
   j.product = String(j.product || "").replace(/\D/g, "");
@@ -99,6 +99,7 @@ const prevMonth = (ym) => { const [y, m] = ym.split("-").map(Number); return ymd
 // all jobs of one region share one browser session. A product that cannot be read is tried once more in a newly opened
 // browser. The products already read are always returned: one country that hangs must not throw away the others
 const REGION_MS = 32 * 60_000;   // stop reading before withLock's 40 minutes end the whole program (normally up to 15 minutes)
+const signedOff = new Map();   // countries that could not be read because TikTok is signed out → why
 async function collectRegion(key, jobs) {
   const r = REGIONS[key];
   if (profileInUse(r)) throw new Error(`${r.label} Chrome 프로필이 다른 작업에서 열려 있습니다. 잠시 뒤 다시 실행하세요.`);
@@ -161,6 +162,7 @@ async function collectRegion(key, jobs) {
         break;
       } catch (err) {
         if (attempt === 1 && !err.late) { log(`${err.message.startsWith("[") ? "" : `[${job.name}] `}${err.message} → 브라우저를 새로 열어 다시 읽음`); continue; }
+        if (/로그인/.test(err.message)) signedOff.set(key, err.message);
         // the products already read are kept; after two failures in a row the rest of this country is left out
         log(`✘ ${err.message.startsWith("[") ? "" : `[${job.name}] `}${err.message}`);
         if (++bad >= 2 || err.late) {
@@ -358,7 +360,7 @@ async function pushTab(page, job, data, raw) {
 }
 
 // ---- run ----
-let failed = 0;
+let failed = 0, lostJobs = 0;
 const byRegion = new Map();
 for (const j of JOBS) byRegion.set(j.region, [...(byRegion.get(j.region) || []), j]);
 const collected = new Map();
@@ -381,16 +383,17 @@ for (const [key, jobs] of byRegion) {
     continue;
   }
   let final = false;
-  try { await readRegion(key, jobs); } catch (err) { log(`✘ ${REGIONS[key].label}: ${err.message}`); final = err.final || /로그인/.test(err.message); }
+  try { await readRegion(key, jobs); } catch (err) { log(`✘ ${REGIONS[key].label}: ${err.message}`); if (/로그인/.test(err.message)) signedOff.set(key, err.message); final = err.final || signedOff.has(key); }
   if (!final && jobs.some((x) => !collected.has(x.name))) again.push(key);
 }
 for (const key of again) {
   const jobs = byRegion.get(key).filter((x) => !collected.has(x.name));
   log(`${REGIONS[key].label}: 읽지 못한 ${jobs.length}개 제품을 한 번 더 읽음 (${jobs.map((x) => x.name).join(", ")})`);
-  try { await readRegion(key, jobs); } catch (err) { log(`✘ ${REGIONS[key].label}: ${err.message}`); }
+  try { await readRegion(key, jobs); } catch (err) { log(`✘ ${REGIONS[key].label}: ${err.message}`); if (/로그인/.test(err.message)) signedOff.set(key, err.message); }
 }
 if (!SAVED) {
   const miss = JOBS.filter((x) => !collected.has(x.name));
+  for (const key of signedOff.keys()) if (miss.some((x) => x.region === key)) lostJobs += miss.filter((x) => x.region === key).length; else signedOff.delete(key);
   failed += miss.length;
   if (miss.length) log(`✘ 이번에 읽지 못한 제품 ${miss.length}개: ${miss.map((x) => x.name).join(", ")} (읽은 제품은 그대로 저장)`);
 }
@@ -441,10 +444,13 @@ try {
         sent.add(job.product);
         // all numbers of every video with a sale or 1,000 views (the site reads them when someone opens them)
         try {
+          // a PC that has not read this product's older videos yet (it took a country over): the site keeps the packs it has, and
+          // content-old.mjs sends full ones when it has read them
+          const noOld = old ? undefined : true;
           const more = packMore(job.product);
-          if (more) { const r = await common.callWebApp({ action: "videoMore", product: job.product, ...more }, { tries: 3 }); log(r.stale ? `[${job.name}] 자세한 지표: 사이트에 더 새 것이 있어 바꾸지 않음` : `[${job.name}] 자세한 지표 ${more.n}개 보냄 (${Math.round(more.data.length / 1024)}KB)`); }
+          if (more) { const r = await common.callWebApp({ action: "videoMore", product: job.product, noOld, ...more }, { tries: 3 }); log(r.kept ? `[${job.name}] 자세한 지표: 이 PC에 예전 영상이 아직 없어 사이트에 있는 것을 그대로 둠` : r.stale ? `[${job.name}] 자세한 지표: 사이트에 더 새 것이 있어 바꾸지 않음` : `[${job.name}] 자세한 지표 ${more.n}개 보냄 (${Math.round(more.data.length / 1024)}KB)`); }
           const covers = packCovers(job.product);
-          if (covers) { await common.callWebApp({ action: "videoMore", product: job.product, ...covers }, { tries: 3 }); log(`[${job.name}] 썸네일 묶음 ${covers.n}개 보냄 (${Math.round(covers.data.length / 1024)}KB)`); }
+          if (covers) { await common.callWebApp({ action: "videoMore", product: job.product, noOld, ...covers }, { tries: 3 }); if (!noOld) log(`[${job.name}] 썸네일 묶음 ${covers.n}개 보냄 (${Math.round(covers.data.length / 1024)}KB)`); }
         } catch (err) { log(`[${job.name}] 자세한 지표를 보내지 못함 (다음에 다시 보냄): ${err.message}`); }
         // today's cover addresses go along, so nobody waits for thumbs.mjs when opening the site (an address works for about a day)
         if (!SAVED) try {
@@ -477,4 +483,6 @@ if (SAVED && PIDS) {
   const missing = PIDS.filter((x) => !sent.has(x));
   if (missing.length) await common.callWebApp({ action: "resendFailed", pids: missing }, { tries: 3 }).catch((err) => log(`✘ 알리지 못함: ${err.message}`));
 }
+// other = what went wrong besides the signed-out countries
+if (common) common.runResult({ failed: Object.fromEntries(signedOff), other: failed - lostJobs });
 process.exit(failed ? 1 : 0);

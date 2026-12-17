@@ -325,6 +325,7 @@ function updateStatus_() {
     login: readJsonProp_('LOGIN_REQUESTS') || {},
     accounts: readJsonProp_('LOGIN_ACCOUNTS') || {},
     pcs: pcsStatus_(),
+    handover: handoverPublic_(),
     lastPollMinutes: poll ? Math.round((Date.now() - new Date(poll).getTime()) / 60000) : null
   };
 }
@@ -346,14 +347,206 @@ function touchPc_(pc, fn) {
   writeJsonProp_('PCS', all);
 }
 function pcsStatus_() {
-  var all = readJsonProp_('PCS') || {}, out = {};
+  var all = readJsonProp_('PCS') || {}, out = {}, main = mainPc_();
   Object.keys(all).forEach(function (n) {
     var e = all[n];
     var min = e.lastPoll ? Math.round((Date.now() - new Date(e.lastPoll).getTime()) / 60000) : null;
     if (min == null || min > PC_HIDE_DAYS * 1440) return;
-    out[n] = { lastPollMinutes: min, collect: e.collect || {}, accounts: e.accounts || {} };
+    out[n] = { lastPollMinutes: min, collect: e.collect || {}, accounts: e.accounts || {},
+               signin: e.signin || {}, main: n === main, takeover: (e.can || []).indexOf('takeover') >= 0 };
   });
   return out;
+}
+
+// ===== 로그인이 풀리면 다른 수집 PC가 이어받기 =====
+// 먼저 실행하는 PC(AUTO_MAIN)가 일을 맡고, 그 PC에서 로그인이 풀린 나라만 다른 PC에 넘김.
+//   PC → handover { kind, slot?, id?, countries } : 저장된 비밀번호로도 로그인하지 못한 나라
+//   다른 PC가 2분마다 확인(pending)할 때 받아서 그 나라만 실행하고 autoDone { handover: id, ok } 로 알림
+// HANDOVER 속성: [{ id, kind, slot, reqId, countries, from, tried: [PC], status: requested|started|done|failed, pc, at, startedAt, finishedAt, note }]
+var HANDOVER_KINDS = { sales: true, content: true };
+var HANDOVER_WAIT_MIN = 20;  // 이 시간 안에 이어받는 PC가 없으면 실패로 끝냄
+var HANDOVER_KEEP = 12;      // 남겨 두는 기록 수 (스크립트 속성 하나에 9KB까지)
+var PC_ON_MIN = 10;          // 이 시간 안에 연락한 PC는 켜져 있는 것으로 봄
+var MAIN_WAIT_MIN = 10;      // 먼저 실행하는 PC가 켜져 있으면 다른 PC는 이만큼 기다렸다가 맡음
+var SIGNIN_CHECK_MIN = 60;   // 자동화 시각 이만큼 전에 PC마다 로그인이 살아 있는지 미리 확인
+function minutesSince_(iso) { var t = new Date(iso || 0).getTime(); return t ? (Date.now() - t) / 60000 : Infinity; }
+function pcOn_(e) { return Boolean(e) && minutesSince_(e.lastPoll) <= PC_ON_MIN; }
+function mainPc_() { return PropertiesService.getScriptProperties().getProperty('AUTO_MAIN') || ''; }
+// 먼저 실행하는 PC가 켜져 있고 그 일을 할 수 있으면, 다른 PC는 sinceIso 부터 잠시 양보함
+function behindMain_(pc, kind, sinceIso) {
+  var main = mainPc_();
+  if (!main || main === pc) return false;
+  var e = (readJsonProp_('PCS') || {})[main];
+  return pcOn_(e) && (e.can || []).indexOf(kind) >= 0 && minutesSince_(sinceIso) < MAIN_WAIT_MIN;
+}
+// 새 제품 수집: 먼저 실행하는 PC가 맡되, 그 나라 로그인이 풀려 있으면 이어받을 수 있는 다른 PC가 맡음
+function productFor_(pc, country) {
+  var all = readJsonProp_('PCS') || {}, main = mainPc_(), e = all[main];
+  if (!pc || !main || !pcOn_(e)) return true;
+  var lost = ((e.signin || {})[country] || {}).ok === false && backups_('sales', [main]).length > 0;
+  return pc === main ? !lost : lost;
+}
+// 지금 켜져 있고 이어받을 수 있는 PC 이름들
+function backups_(kind, tried) {
+  var all = readJsonProp_('PCS') || {};
+  return Object.keys(all).filter(function (n) {
+    var can = all[n].can || [];
+    return tried.indexOf(n) < 0 && pcOn_(all[n]) && can.indexOf('takeover') >= 0 && can.indexOf(kind) >= 0;
+  });
+}
+function saveSignin_(pc, country, ok) {
+  touchPc_(pc, function (e) { e.signin = e.signin || {}; e.signin[country] = { at: new Date().toISOString(), ok: Boolean(ok) }; });
+}
+// PC가 확인한 나라별 로그인 { regions: { US: true, UK: false } }
+function signinReport_(pc, b) {
+  var now = new Date().toISOString(), lost = [];
+  touchPc_(pc, function (e) {
+    e.signin = e.signin || {};
+    Object.keys(b.regions || {}).forEach(function (c) {
+      if (!COUNTRY_INFO[c]) return;
+      var ok = b.regions[c] === true;
+      if (!ok && (e.signin[c] || {}).ok !== false) lost.push(COUNTRY_INFO[c].label);
+      e.signin[c] = { at: now, ok: ok };
+    });
+  });
+  if (lost.length) log_('경고', '로그인', pc + ' · ' + lost.join('·') + ' 로그인이 풀려 있습니다');
+  return { ok: true };
+}
+// 다음 자동화 1시간 전부터 그 시각까지, PC마다 한 번 로그인 확인을 시킴 (잠금 안에서 부름)
+function signinCheckDue_(pc, can) {
+  if (can.indexOf('takeover') < 0) return false;
+  var sch = autoSchedule_(), now = Date.now(), slots = [];
+  var day = Utilities.formatDate(new Date(), AUTO_TZ, 'yyyy-MM-dd'), dow = Number(Utilities.formatDate(new Date(), AUTO_TZ, 'u')) % 7;
+  Object.keys(sch).forEach(function (k) {
+    var x = sch[k];
+    if (!x.on || x.days.indexOf(dow) < 0) return;
+    var slot = day + ' ' + x.time, left = Utilities.parseDate(slot, AUTO_TZ, 'yyyy-MM-dd HH:mm').getTime() - now;
+    if (left > 0 && left <= SIGNIN_CHECK_MIN * 60000) slots.push(slot);
+  });
+  if (!slots.length) return false;
+  var last = slots.sort()[slots.length - 1], e = (readJsonProp_('PCS') || {})[pc] || {};
+  if (e.checked && e.checked >= last) return false;
+  touchPc_(pc, function (x) { x.checked = last; });
+  return true;
+}
+function handovers_() { var l = readJsonProp_('HANDOVER'); return Array.isArray(l) ? l : []; }
+function saveHandovers_(l) { writeJsonProp_('HANDOVER', l.slice(-HANDOVER_KEEP)); }
+function handoverOpen_(x) { return x.status === 'requested' || x.status === 'started'; }
+// 같은 실행(일정이면 slot, 버튼이면 요청 id)의 이어받기인지
+function sameRun_(x, kind, slot, reqId) { return x.kind === kind && (reqId ? x.reqId === reqId : Boolean(slot) && x.slot === slot); }
+function openHandover_(kind, slot, reqId) {
+  return handovers_().some(function (x) { return handoverOpen_(x) && sameRun_(x, kind, slot, reqId); });
+}
+function handoverPublic_() {
+  return handovers_().filter(function (x) { return handoverOpen_(x) || minutesSince_(x.finishedAt) < 24 * 60; }).map(function (x) {
+    return { id: x.id, kind: x.kind, countries: x.countries, from: x.from, pc: x.pc || '', status: x.status, at: x.at, finishedAt: x.finishedAt || '', note: x.note || '' };
+  });
+}
+function countryNames_(cs) { return cs.map(function (c) { return (COUNTRY_INFO[c] || {}).label || c; }).join('·'); }
+function handover_(pc, b) {
+  var kind = String(b.kind || ''), list = handovers_(), slot = String(b.slot || ''), reqId = String(b.id || '');
+  var cs = (b.countries || []).map(String).filter(function (c, i, a) { return COUNTRY_INFO[c] && a.indexOf(c) === i; });
+  if (!pc || !HANDOVER_KINDS[kind] || !cs.length || (!slot && !reqId)) throw new Error('이어받기 요청이 올바르지 않습니다.');
+  cs.forEach(function (c) { saveSignin_(pc, c, false); });
+  var parent = list.filter(function (x) { return b.from && x.id === b.from; })[0];
+  var tried = (parent ? parent.tried : []).concat(pc), pcs = backups_(kind, tried);
+  if (!pcs.length) return { ok: true, none: true };
+  var now = new Date().toISOString(), id = Utilities.getUuid();
+  list.push({ id: id, kind: kind, slot: slot, reqId: reqId, countries: cs, from: pc, tried: tried, status: 'requested', at: now });
+  saveHandovers_(list);
+  // 매출 버튼 요청은 결과를 먼저 알렸을 수 있음 → 이어받기가 끝날 때까지 다시 '진행 중'
+  var req = kind === 'sales' && reqId ? readJsonProp_('UPDATE_REQUEST') : null;
+  if (req && req.id === reqId) { req.status = 'started'; req.startedAt = now; writeJsonProp_('UPDATE_REQUEST', req); }
+  log_('경고', '자동화', pc + ' 에서 ' + countryNames_(cs) + ' 로그인이 풀려 ' + AUTO_KINDS[kind] + '를 ' + pcs.join(', ') + ' 에 넘김');
+  return { ok: true, id: id, pcs: pcs };
+}
+// 이 PC가 이어받을 일 (잠금 안에서 부름)
+function claimHandover_(pc, can) {
+  if (can.indexOf('takeover') < 0) return [];
+  var list = handovers_(), now = new Date().toISOString(), out = [];
+  list.forEach(function (x) {
+    if (x.status !== 'requested' || x.tried.indexOf(pc) >= 0 || can.indexOf(x.kind) < 0) return;
+    x.status = 'started'; x.pc = pc; x.startedAt = now;
+    out.push({ id: x.id, kind: x.kind, slot: x.slot, reqId: x.reqId, countries: x.countries });
+    var prop = x.kind === 'sales' ? 'UPDATE_REQUEST' : 'CONTENT_REQUEST', req = x.reqId ? readJsonProp_(prop) : null;
+    if (req && req.id === x.reqId) { req.startedAt = now; writeJsonProp_(prop, req); }
+    log_('정보', '자동화', AUTO_KINDS[x.kind] + ' ' + countryNames_(x.countries) + ' → ' + pc + ' 가 이어받음 (' + x.from + ' 로그인 풀림)');
+  });
+  if (out.length) saveHandovers_(list);
+  return out;
+}
+// 이어받는 PC가 없거나 끝내지 못한 것을 실패로 정리 (잠금 안에서 부름)
+function sweepHandovers_() {
+  var list = handovers_(), hit = [];
+  list.forEach(function (x) {
+    if (x.status === 'requested' && minutesSince_(x.at) > HANDOVER_WAIT_MIN) x.note = '이어받을 PC가 응답하지 않음';
+    else if (x.status === 'started' && minutesSince_(x.startedAt) > AUTO_CLAIM_MIN) x.note = (x.pc || '') + ' 에서 결과가 오지 않음';
+    else return;
+    x.status = 'failed'; x.finishedAt = new Date().toISOString();
+    hit.push(x);
+  });
+  if (!hit.length) return;
+  saveHandovers_(list);
+  hit.forEach(handoverLost_);
+}
+// 끝내 업데이트하지 못한 나라를 사이트 위쪽 알림에 남기고, 그 실행의 결과를 정리
+function handoverLost_(x) {
+  if (x.kind === 'sales') {
+    var st = readJsonProp_('COLLECT_STATUS') || {}, at = new Date().toISOString();
+    x.countries.forEach(function (c) {
+      var old = st[c] || {};
+      if (old.at && old.at > x.at && old.ok) return;   // 그 사이 다른 실행이 업데이트함
+      st[c] = { at: at, ok: false, through: old.through || '', error: '로그인이 필요합니다 — ' + x.from + ' 로그인이 풀렸고 ' + x.note, lastOkAt: old.lastOkAt || '', pc: x.from };
+    });
+    writeJsonProp_('COLLECT_STATUS', st);
+    var req = x.reqId ? readJsonProp_('UPDATE_REQUEST') : null;
+    if (req && req.id === x.reqId) {
+      req.result = req.result || {};
+      x.countries.forEach(function (c) { if (!(req.result[c] || {}).ok) req.result[c] = { ok: false, error: x.note }; });
+      writeJsonProp_('UPDATE_REQUEST', req);
+    }
+  }
+  log_('경고', '자동화', AUTO_KINDS[x.kind] + ' ' + countryNames_(x.countries) + ' 이어받기 실패 — ' + x.note);
+  settleRun_(x.kind, x.slot, x.reqId);
+}
+// 한 실행의 최종 결과: 맡은 PC의 결과(own) + 이어받은 결과. 이어받기가 남아 있으면 아직 끝나지 않은 것으로 둠
+function settleRun_(kind, slot, reqId) {
+  var mine = handovers_().filter(function (x) { return sameRun_(x, kind, slot, reqId); });
+  var open = mine.filter(handoverOpen_), bad = mine.filter(function (x) { return x.status === 'failed'; }), now = new Date().toISOString();
+  // 한 PC가 실패한 나라를 그다음 PC가 해냈으면 성공
+  bad = bad.filter(function (x) { return !x.countries.every(function (c) { return mine.some(function (y) { return y.status === 'done' && y.countries.indexOf(c) >= 0; }); }); });
+  var note = mine.map(function (x) {
+    return countryNames_(x.countries) + ': ' + (x.status === 'done' ? x.pc + ' 가 이어받아 완료' : x.status === 'failed' ? '이어받기 실패 (' + (x.note || '') + ')'
+      : x.status === 'started' ? x.pc + ' 가 이어받아 진행 중' : '이어받을 PC를 기다리는 중');
+  }).join(' · ');
+  var apply = function (r, running) {
+    r.handover = mine.length > 0;
+    if (!r.own || open.length) { if (r.own) { r.status = running; r.note = note; delete r.finishedAt; } return; }
+    r.status = r.own.ok && !bad.length ? 'done' : 'failed';
+    r.finishedAt = now;
+    r.note = [r.own.ok && mine.length ? '' : r.own.note, note].filter(Boolean).join(' / ').slice(0, 300);
+  };
+  if (slot) {
+    var runs = readJsonProp_('AUTO_RUNS') || {}, r = runs[kind];
+    if (r && r.slot === slot) { apply(r, 'handover'); writeJsonProp_('AUTO_RUNS', runs); }
+  }
+  if (reqId) {
+    var prop = kind === 'sales' ? 'UPDATE_REQUEST' : 'CONTENT_REQUEST', q = readJsonProp_(prop);
+    if (q && q.id === reqId && q.own) {
+      apply(q, 'started');
+      if (kind === 'sales' && q.status === 'failed') q.status = 'done';   // 매출 버튼은 나라별 결과(result)로 실패를 보여 줌
+      writeJsonProp_(prop, q);
+    }
+  }
+}
+// 관리자: 자동화를 먼저 실행할 PC
+function setMainPc(name) {
+  var me = requireAdmin_();
+  name = pcName_(name);
+  if (!(readJsonProp_('PCS') || {})[name]) throw new Error('수집 PC 「' + name + '」를 찾지 못했습니다. 새로고침해 주세요.');
+  PropertiesService.getScriptProperties().setProperty('AUTO_MAIN', name);
+  log_('정보', '자동화', me + ' — 먼저 실행할 PC: ' + name);
+  return updateStatus_();
 }
 // id로 로그인 요청 찾기 (키가 'US' 든 'PC|US' 든)
 function loginKeyById_(all, id) {
@@ -444,6 +637,7 @@ function autoDue_(pc, can) {
     if (now < at || now - at > AUTO_GRACE_MIN * 60000) return;
     var r = runs[k];
     if (r && r.slot === slot && (r.status !== 'started' || now - new Date(r.at).getTime() < AUTO_CLAIM_MIN * 60000)) return;
+    if (behindMain_(pc, k, new Date(at).toISOString())) return;
     runs[k] = { slot: slot, pc: pc, at: new Date(now).toISOString(), status: 'started' };
     out.push({ kind: k, slot: slot });
     log_('정보', '자동화', AUTO_KINDS[k] + ' (' + slot + ') → ' + pc + ' 에서 시작');
@@ -474,21 +668,34 @@ function claimContentRequest_(pc, can) {
   if (!r) return null;
   var stale = r.status === 'started' && Date.now() - new Date(r.startedAt || r.at).getTime() > AUTO_CLAIM_MIN * 60000;
   if (r.status !== 'requested' && !stale) return null;
-  r.status = 'started'; r.pc = pc; r.startedAt = new Date().toISOString();
+  if (behindMain_(pc, 'content', r.at) || openHandover_('content', '', r.id)) return null;
+  r.status = 'started'; r.pc = pc; r.startedAt = new Date().toISOString(); delete r.own;
   writeJsonProp_('CONTENT_REQUEST', r);
   return { id: r.id, by: r.by };
 }
-// PC가 알리는 결과: { kind, slot?, id?, ok, note }
+// PC가 알리는 결과: { kind, slot?, id?, ok, note } (id = 버튼 요청, 매출은 req 로 보냄), 이어받은 일이면 handover: id 도 보냄
 function autoDone_(b) {
-  var now = new Date().toISOString(), note = String(b.note || '').slice(0, 300), st = b.ok ? 'done' : 'failed';
-  if (b.id) {
-    var r = readJsonProp_('CONTENT_REQUEST');
-    if (r && r.id === b.id) { r.status = st; r.finishedAt = now; r.note = note; writeJsonProp_('CONTENT_REQUEST', r); }
+  var now = new Date().toISOString(), note = String(b.note || '').slice(0, 300), reqId = String(b.id || b.req || '');
+  if (b.handover) {
+    var list = handovers_(), h = list.filter(function (y) { return y.id === b.handover; })[0];
+    if (h) {
+      h.status = b.ok ? 'done' : 'failed'; h.finishedAt = now; h.note = note; h.pc = b.pc || h.pc;
+      saveHandovers_(list);
+      settleRun_(h.kind, h.slot, h.reqId);
+    }
+    log_(b.ok ? '정보' : '경고', '자동화', (AUTO_KINDS[b.kind] || b.kind) + ' 이어받기 ' + (b.ok ? '완료' : '실패') + (note ? ' — ' + note : '') + ' · ' + (b.pc || ''));
+    return { ok: true };
+  }
+  var own = { ok: Boolean(b.ok), note: note };
+  if (reqId) {
+    var prop = b.kind === 'sales' ? 'UPDATE_REQUEST' : 'CONTENT_REQUEST', r = readJsonProp_(prop);
+    if (r && r.id === reqId) { r.own = own; writeJsonProp_(prop, r); }
   }
   if (b.slot && AUTO_KINDS[b.kind]) {
     var runs = readJsonProp_('AUTO_RUNS') || {}, x = runs[b.kind];
-    if (x && x.slot === b.slot) { x.status = st; x.finishedAt = now; x.note = note; writeJsonProp_('AUTO_RUNS', runs); }
+    if (x && x.slot === b.slot) { x.own = own; writeJsonProp_('AUTO_RUNS', runs); }
   }
+  settleRun_(b.kind, String(b.slot || ''), reqId);
   if (b.kind === 'invites') { try { inviteDiffDue_(Boolean(b.ok)); } catch (e) { log_('경고', '초대장', '지난주 대비 계산을 예약하지 못했습니다: ' + errMsg_(e)); } }
   log_(b.ok ? '정보' : '경고', '자동화', (AUTO_KINDS[b.kind] || b.kind) + (b.slot ? ' (' + b.slot + ')' : ' (버튼)') + ' ' + (b.ok ? '완료' : '실패') + (note ? ' — ' + note : '') + ' · ' + (b.pc || ''));
   return { ok: true };
@@ -497,13 +704,16 @@ function autoDone_(b) {
 function autoLogin_(pc, b) {
   var country = String(b.country || '').toUpperCase();
   if (!COUNTRY_INFO[country]) throw new Error('나라를 알 수 없습니다: ' + country);
+  // 이어받을 PC가 있으면 인증번호를 기다리지 않고 그 PC에 넘김 (b.handover: 이 PC도 이어받은 것이면 그 앞의 PC들은 뺌)
+  var before = handovers_().filter(function (x) { return b.handover && x.id === b.handover; })[0];
+  var backup = HANDOVER_KINDS[b.kind] ? backups_(b.kind, (before ? before.tried : []).concat(pc)) : [];
   var all = readJsonProp_('LOGIN_REQUESTS') || {}, key = loginKey_(pc, country), cur = all[key];
-  if (cur && LOGIN_ACTIVE.test(cur.status) && Date.now() - new Date(cur.at).getTime() < 25 * 60000) return { ok: true, busy: true };
+  if (cur && LOGIN_ACTIVE.test(cur.status) && Date.now() - new Date(cur.at).getTime() < 25 * 60000) return { ok: true, busy: true, backup: backup };
   var id = Utilities.getUuid();
   all[key] = { id: id, at: new Date().toISOString(), by: '자동화(' + (AUTO_KINDS[b.kind] || '') + ')', status: 'signing', mode: 'auto', country: country, pc: pc };
   writeJsonProp_('LOGIN_REQUESTS', all);
   log_('정보', '로그인', (pc ? pc + ' · ' : '') + COUNTRY_INFO[country].label + ' 로그인이 풀려 자동화 전에 저장된 비밀번호로 로그인 시작');
-  return { ok: true, id: id };
+  return { ok: true, id: id, backup: backup };
 }
 
 // '로그인 창 열기' 버튼: 수집 PC가 2분 안에 그 나라 로그인 창을 띄움 (로그인은 PC 앞에서 사람이 직접)
@@ -564,13 +774,14 @@ function saveRunReport_(b) {
       if (!COUNTRY_INFO[c]) return;
       var r = b.regions[c], old = e.collect[c] || {};
       e.collect[c] = { at: at, ok: !!r.ok, through: r.through || old.through || '', error: r.ok ? '' : String(r.error || '').slice(0, 300), lastOkAt: r.ok ? at : old.lastOkAt || '' };
+      if (r.ok || /로그인이 필요/.test(String(r.error || ''))) { e.signin = e.signin || {}; e.signin[c] = { at: at, ok: Boolean(r.ok) }; }
     });
   });
   var req = readJsonProp_('UPDATE_REQUEST');
   if (req && b.id && req.id === b.id) {
-    req.status = 'done';
-    req.finishedAt = at;
-    req.result = b.regions || {};
+    // 다른 PC가 이어받은 나라가 남아 있으면 그 결과까지 모은 뒤 끝냄 (settleRun_)
+    req.result = Object.assign({}, req.result || {}, b.regions || {});
+    if (!openHandover_('sales', '', req.id)) { req.status = 'done'; req.finishedAt = at; }
     writeJsonProp_('UPDATE_REQUEST', req);
   }
   return { ok: true };
@@ -613,6 +824,11 @@ function doPost(e) {
       if (!lockL2.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
       try { return json_(autoLogin_(pc, body)); } finally { lockL2.releaseLock(); }
     }
+    if (body.action === 'handover' || body.action === 'signinReport') {
+      var lockH = LockService.getScriptLock();
+      if (!lockH.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
+      try { return json_(body.action === 'handover' ? handover_(pc, body) : signinReport_(pc, body)); } finally { lockH.releaseLock(); }
+    }
     if (body.action === 'contentJobs') {
       return json_({ ok: true, jobs: contentJobs_() });
     }
@@ -636,11 +852,16 @@ function doPost(e) {
       PropertiesService.getScriptProperties().setProperty('LAST_POLL', new Date().toISOString());
       if (pc) {
         var lockP = LockService.getScriptLock();
-        if (lockP.tryLock(5000)) { try { touchPc_(pc, function (e) { e.lastPoll = new Date().toISOString(); }); } finally { lockP.releaseLock(); } }
+        if (lockP.tryLock(5000)) { try {
+          touchPc_(pc, function (e) { e.lastPoll = new Date().toISOString(); if (Array.isArray(body.can)) e.can = body.can.map(String); });
+          // 먼저 실행하는 PC를 아직 정하지 않았으면, 새 프로그램으로 처음 연락한 PC
+          if (!mainPc_() && Array.isArray(body.can) && body.can.indexOf('takeover') >= 0) PropertiesService.getScriptProperties().setProperty('AUTO_MAIN', pc);
+        } finally { lockP.releaseLock(); } }
       }
       try { syncTriggerHours_(); } catch (err) { log_('경고', '시스템', '자동 점검 시각 변경 실패: ' + err); }
       var req = readJsonProp_('UPDATE_REQUEST');
       var offer = req && req.status !== 'done' && (req.status === 'requested' || !isUpdateBusy_(req)) ? req : null;
+      if (offer && (behindMain_(pc, 'sales', offer.at) || openHandover_('sales', '', offer.id))) offer = null;
       var lr = readJsonProp_('LOGIN_REQUESTS') || {};
       // 이 PC에 보낸 요청 + PC를 정하지 않은 예전 요청
       var logins = Object.keys(lr).filter(function (k) { return lr[k].status === 'requested' && (!lr[k].pc || lr[k].pc === pc); })
@@ -648,14 +869,15 @@ function doPost(e) {
       var thumbWant = thumbNext_(60);
       // 자동화 일정·콘텐츠 업데이트 버튼: 할 수 있다고 알린 PC(can) 한 대에만 맡김 (PC가 두 대여도 한 번만 실행)
       var can = Array.isArray(body.can) ? body.can.map(String) : [];
-      var auto = [], contentReq = null, resend = [];
+      var auto = [], contentReq = null, resend = [], over = [], check = false;
       if (pc && can.length) {
         var lockA = LockService.getScriptLock();
         if (lockA.tryLock(10000)) {
-          try { auto = autoDue_(pc, can); contentReq = claimContentRequest_(pc, can); resend = claimResend_(pc, can); } finally { lockA.releaseLock(); }
+          try { auto = autoDue_(pc, can); contentReq = claimContentRequest_(pc, can); resend = claimResend_(pc, can);
+            sweepHandovers_(); over = claimHandover_(pc, can); check = signinCheckDue_(pc, can); } finally { lockA.releaseLock(); }
         }
       }
-      return json_({ ok: true, days: NEW_PRODUCT_DAYS, update: offer, logins: logins, thumbs: thumbWant, auto: auto, content: contentReq, resend: resend, pending: allProducts_().filter(function (p) { return p.status === STATUS.PENDING; })
+      return json_({ ok: true, days: NEW_PRODUCT_DAYS, update: offer, logins: logins, thumbs: thumbWant, auto: auto, content: contentReq, resend: resend, handover: over, checkSignin: check, pending: allProducts_().filter(function (p) { return p.status === STATUS.PENDING && productFor_(pc, p.country); })
         .map(function (p) { return { pid: p.pid, country: p.country, name: p.name }; }) });
     }
     if (body.action === 'videoMore') {
@@ -692,6 +914,7 @@ function doPost(e) {
           e0.shotAt = saved ? new Date().toISOString() : (e0.shotAt || '');
           e0[e0.status + 'At'] = new Date().toISOString();
           writeJsonProp_('LOGIN_REQUESTS', lm);
+          if (e0.status === 'updating' || e0.status === 'done') saveSignin_(pc, body.country, true);
           if (e0.status === 'done' || e0.status === 'failed') {
             log_(e0.status === 'done' ? '정보' : '경고', '로그인', (COUNTRY_INFO[body.country] || {}).label + ' 로그인 ' + (e0.status === 'done' ? '완료 후 업데이트함' : '실패: ' + e0.error));
           }
@@ -709,7 +932,7 @@ function doPost(e) {
     }
     if (body.action === 'updateStarted') {
       var r0 = readJsonProp_('UPDATE_REQUEST');
-      if (r0 && r0.id === body.id) { r0.status = 'started'; r0.startedAt = new Date().toISOString(); writeJsonProp_('UPDATE_REQUEST', r0); }
+      if (r0 && r0.id === body.id) { r0.status = 'started'; r0.startedAt = new Date().toISOString(); delete r0.own; writeJsonProp_('UPDATE_REQUEST', r0); }
       return json_({ ok: true });
     }
     if (body.action === 'runReport') {
@@ -2453,6 +2676,7 @@ function claimResend_(pc, can) {
     var r = all[pid], stale = r.status === 'started' && now - new Date(r.startedAt || r.at).getTime() > RESEND_CLAIM_MIN * 60000;
     if ((r.status !== 'requested' && !stale) || (r.tried || []).indexOf(pc) >= 0) return;
     if (now - new Date(r.at).getTime() > 24 * 3600000) { r.status = 'later'; late = true; return; }
+    if (behindMain_(pc, 'resend', r.at)) return;   // 저장된 목록은 매일 실행하는 PC에 있음
     r.status = 'started'; r.pc = pc; r.startedAt = new Date(now).toISOString();
     out.push(pid);
   });
@@ -2741,6 +2965,7 @@ function saveVideoMore_(b) {
   if (!data || data.length > VMORE_MAX || !/^[A-Za-z0-9+\/]+=*$/.test(data)) throw new Error('videoMore: 내용이 올바르지 않습니다.');
   if (b.kind === 'covers') pid += ':c';   // 그 제품 영상들의 썸네일 주소 묶음 [[영상 번호, 주소], …]
   var sh = vmoreTab_(true), r = vmoreRow_(sh, pid);
+  if (r && b.noOld) return { ok: true, kept: true };   // 예전 영상 파일이 없는 PC(이어받은 PC): 있던 묶음을 90일치로 줄이지 않음. content-old.mjs 가 읽은 뒤 다시 보냄
   if (r && String(sh.getRange(r, 2).getDisplayValue()) > at) return { ok: true, stale: true };   // 다른 PC가 더 새로 보낸 것이 있음
   var row = [pid, at, String(Number(b.n) || 0)];
   for (var i = 0; i < data.length; i += VMORE_CHUNK) row.push('d' + data.slice(i, i + VMORE_CHUNK));   // 앞의 d: 시트가 수식·숫자로 바꾸지 못하게
