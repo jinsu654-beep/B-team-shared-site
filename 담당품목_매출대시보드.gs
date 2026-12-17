@@ -3447,7 +3447,9 @@ function setVideoMark_(url, on, info, sheetName, head, what, extra, setExtra) {
     if (on && at < 0) {
       if (urls.length >= FAV_MAX) throw new Error(what + ' 영상은 ' + FAV_MAX + '개까지입니다. 안 쓰는 것을 빼 주세요.');
       var row = sh.getLastRow() + 1;
-      var vals = [url, clip(info.pid, 30), clip(info.tab, 120), clip(info.country, 4), me, new Date().toISOString()];
+      // 「되돌리기」면 처음 표시한 사람·시각을 그대로 (피드백 완료는 완료한 날짜별로 보므로 날짜가 바뀌면 안 됨)
+      var was = info.was || {}, wasAt = new Date(was.at || NaN).getTime(), back = wasAt <= Date.now() && sameDomain_(String(was.by || ''));
+      var vals = [url, clip(info.pid, 30), clip(info.tab, 120), clip(info.country, 4), back ? clip(was.by, 120) : me, new Date(back ? wasAt : Date.now()).toISOString()];
       if (extra) vals.push(cat = extra());
       sh.getRange(row, 1, 1, head.length).setNumberFormat('@').setValues([vals]);
       var item = { url: vals[0], pid: vals[1], tab: vals[2], country: vals[3], by: vals[4], at: vals[5] };

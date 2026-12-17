@@ -518,6 +518,9 @@
   .fgroup-head h2 .chip { margin-right: 6px; }
   .prod-sel { min-height: 38px; max-width: min(260px, 100%); padding: 0 10px; border: 1px solid #d2d2d7; border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
   .fgroup .vgrid { margin-top: var(--gap-s); }
+  /* 피드백 완료: 완료한 날짜 고르기 (‹ 이전 날짜 · 고르는 칸 · 다음 날짜 ›) */
+  .day-pick { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+  .day-pick .prod-sel { font-variant-numeric: tabular-nums; }
   .undo-bar { position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: var(--gap-m);
     padding: 10px 12px 10px 18px; border-radius: 14px; background: #1d1d1f; color: #fff; font-size: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.25); }
   .undo-bar .ghost { background: transparent; color: #fff; border-color: rgba(255,255,255,.4); }
@@ -638,6 +641,17 @@
   .rxf { display: inline-flex; align-items: center; justify-content: center; width: 1.25em; height: 1.25em; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-size: 15px; font-weight: 400; line-height: 1; }
   .rxf.check { border-radius: 50%; background: var(--blue); color: #fff; }
   .rxf.check svg { width: .8em; height: .8em; stroke-width: 4; }
+  /* 누가 공감했는지: 이모티콘 줄 오른쪽에 세로 목록 */
+  .rxs .rx { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .rxwho { position: fixed; z-index: 60; min-width: 148px; max-width: min(240px, calc(100vw - 16px)); padding: 12px 16px 12px 12px; border-radius: 14px; background: #fff; box-shadow: 0 10px 32px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.06); pointer-events: none; }
+  .rxwho .cnt { margin: 0 0 8px 2px; font-size: 13px; line-height: 18px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .rxwho ul { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .rxwho li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; line-height: 20px; color: var(--ink); }
+  .rxwho .face { flex: none; display: flex; align-items: flex-end; justify-content: center; width: 30px; height: 30px; border-radius: 11px; background: #a5cdf3; color: #fff; overflow: hidden; }
+  .rxwho .face svg { width: 24px; height: 24px; fill: currentColor; stroke: none; }
+  .rxwho .me { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: #5f6368; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
+  .rxwho .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rxwho .etc { color: var(--muted); font-size: 13px; padding-left: 38px; }
   /* 오른쪽 클릭 메뉴 */
   .cmenu { position: fixed; z-index: 60; min-width: 132px; padding: 6px; border-radius: 12px; background: #fff; box-shadow: 0 10px 32px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.06); display: flex; flex-direction: column; }
   .cmenu { max-height: min(440px, calc(100dvh - 16px)); overflow-y: auto; }
@@ -815,6 +829,7 @@
     .ctools > .seg, .ctools-r > .seg { display: flex; } .ctools > .seg label, .ctools-r > .seg label { flex: 1; padding: 0 4px; }
     .ctools-r { flex-direction: column; align-items: stretch; margin-left: 0; }
     .ctools-r .prod-sel { flex: none; width: 100%; }
+    .day-pick { width: 100%; } .day-pick .prod-sel, .ctools-r .day-pick .prod-sel { flex: 1 1 0; width: auto; min-width: 0; }
     .vsearch input { min-height: 44px; font-size: 16px; }
     .vgrid { grid-template-columns: minmax(0, 1fr); gap: 10px; }   /* 영상 왼쪽 · 메모 오른쪽이라 한 줄에 하나 */
     /* 알림: 글을 넓게, 버튼은 그 아래 줄에 */
@@ -3498,7 +3513,7 @@ function undoBar() {
   const mine = state.markUndo;
   if (!mine) return null;
   const bar = el('div', { class: 'undo-bar', role: 'status' }, el('span', { text: mine.kind === 'done' ? '피드백 완료를 취소했습니다.' : '즐겨찾기에서 뺐습니다.' }),
-    el('button', { class: 'ghost sm', type: 'button', text: '되돌리기', onclick: () => { state.markUndo = null; setMark(mine.kind, mine.url, mine.info, true, mine.cat); } }));
+    el('button', { class: 'ghost sm', type: 'button', text: '되돌리기', onclick: () => { state.markUndo = null; setMark(mine.kind, mine.url, Object.assign({}, mine.info, { was: mine.was }), true, mine.cat); } }));
   clearTimeout(state.markUndoTimer);
   state.markUndoTimer = setTimeout(() => { if (state.markUndo === mine) { state.markUndo = null; bar.remove(); } }, 10000);
   return bar;
@@ -3562,12 +3577,78 @@ function catFilter(marks) {
   return { list, bar, sub: subBar, name: !cat ? '' : cat.name + (sub ? ' › ' + sub.name : state.favSub === 'self' ? ' › 상세 없음' : '') };
 }
 const markLine = (kind, f) => el('div', { class: 'vfav', text: (kind === 'done' ? '✓ ' : '★ ') + [byName(f.by), f.at && when(f.at)].filter(Boolean).join(' · ') + (kind === 'done' ? ' 완료' : ' 추가') });
+// 표시한 영상 찾기: 주소 → 영상. 「기준 미달 영상도 보기」에서 방금 표시한 영상도 (다음 수집부터는 시트에도 들어옴)
+function videoIndex(tabs) {
+  const by = new Map(), put = (t) => (v) => { const u = normUrl(v.url); if (!by.has(u)) by.set(u, Object.assign({ tab: t }, v)); };
+  tabs.forEach((t) => allVids(t).forEach(put(t)));
+  tabs.forEach((t) => ((state.more || {})[t.pid] || { list: [] }).list.forEach(put(t)));
+  return by;
+}
+// 표시(marks)를 카드로 그릴 줄로. 지금 시트에 없는 영상은 숫자가 없으므로 숫자순에서는 맨 뒤
+function markRows(marks, by, sortKey) {
+  const have = [], gone = [], byAt = (a, b) => String(b.mark.at).localeCompare(String(a.mark.at));
+  for (const f of marks) { const v = by.get(normUrl(f.url)); if (v) have.push(Object.assign({}, v, { mark: f })); else gone.push({ mark: f }); }
+  return sortKey === 'at' ? have.concat(gone).sort(byAt) : sortVideos(have, sortKey).concat(gone.sort(byAt));
+}
+const MARK_SORT = (first) => [['at', first], ...CONTENT_SORT];
+// 피드백 완료를 완료한 날짜(한국 시간)로. '' = 날짜를 모름
+const kstDay = (iso) => { const d = new Date(iso || NaN); return isNaN(d) ? '' : d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }); };
+const doneDay = (f) => kstDay(f.at);
+function dayName(day) {
+  if (!day) return '날짜를 알 수 없음';
+  const [y, m, d] = day.split('-').map(Number), week = '일월화수목금토'[new Date(day + 'T00:00:00Z').getUTCDay()];
+  return (day.slice(0, 4) !== kstDay(new Date()).slice(0, 4) ? y + '년 ' : '') + m + '월 ' + d + '일 (' + week + ')';
+}
+const dayNear = (day) => (!day ? '' : day === kstDay(new Date()) ? '오늘' : day === kstDay(Date.now() - 86400000) ? '어제' : '');
+// 날짜 고르는 칸. 고른 날짜(state.doneDay)에 영상이 없으면 모든 날짜로 되돌림
+function doneDayPick(marks) {
+  const n = new Map();
+  marks.forEach((f) => n.set(doneDay(f), (n.get(doneDay(f)) || 0) + 1));
+  const days = [...n.keys()].sort().reverse(), key = (d) => d || 'none';
+  if (state.doneDay && !days.some((d) => key(d) === state.doneDay)) state.doneDay = '';
+  if (!days.length) return null;
+  const go = (v, focus) => { state.doneDay = v; state.memoFocus = focus; drawContent(); };
+  const sel = el('select', { class: 'prod-sel', id: 'done-day', 'aria-label': '피드백 완료한 날짜 고르기' }, el('option', { value: '', text: '모든 날짜 (' + marks.length + ')' }),
+    days.map((d) => el('option', { value: key(d), text: (dayNear(d) ? dayNear(d) + ' · ' : '') + dayName(d) + ' (' + n.get(d) + ')' })));
+  sel.value = state.doneDay || '';
+  sel.addEventListener('change', () => go(sel.value, 'done-day'));
+  const at = days.findIndex((d) => key(d) === state.doneDay);   // 없으면 -1: ‹ 를 누르면 가장 최근 날짜로
+  const step = (to, id, label) => {
+    const c = svgChevron(), off = to < 0 || to >= days.length; if (id === 'done-prev') c.style.transform = 'scaleX(-1)';
+    return el('button', { class: 'mnav-btn', type: 'button', id, disabled: off || null, 'aria-label': label + (off ? '' : ' (' + dayName(days[to]) + ')'), onclick: () => {
+      const last = id === 'done-prev' ? to === days.length - 1 : to === 0; go(key(days[to]), last ? 'done-day' : id); } }, c);
+  };
+  return el('div', { class: 'day-pick', role: 'group', 'aria-label': '완료한 날짜' }, step(at + 1, 'done-prev', '이전 날짜'), sel, step(at < 0 ? -1 : at - 1, 'done-next', '다음 날짜'));
+}
+const onDoneDay = (marks) => (state.doneDay ? marks.filter((f) => (doneDay(f) || 'none') === state.doneDay) : marks);
+// 날짜마다 한 묶음 (최근 날짜부터). 한 번에 60개쯤까지 그리고, 나머지 날짜는 「이전 날짜 더 보기」
+function doneByDay(rows, make, shown) {
+  const by = new Map(), DAY_MAX = 24, out = [];
+  rows.forEach((x) => { const d = doneDay(x.mark); if (!by.has(d)) by.set(d, []); by.get(d).push(x); });
+  const days = [...by.keys()].sort().reverse();
+  state.markOpen = state.markOpen || {};
+  let cards = 0, i = 0;
+  for (; i < days.length && (i === 0 || cards < 60 * (state.doneMore || 1)); i++) {
+    const d = days[i], list = by.get(d), open = state.markOpen['day' + d] || state.doneDay || list.length <= DAY_MAX, vis = open ? list : list.slice(0, DAY_MAX);
+    cards += vis.length; shown.push(...vis.filter((x) => x.tab));
+    out.push(el('section', { class: 'fgroup', 'aria-label': dayName(d) + ' 피드백 완료' },
+      el('div', { class: 'fgroup-head' }, el('h2', {}, dayNear(d) ? el('span', { class: 'chip', text: dayNear(d) }) : null, dayName(d), el('span', { class: 'n', text: list.length + '개' }))),
+      el('div', { class: 'vgrid' }, vis.map(make)),
+      open ? null : el('div', { class: 'gal-more' }, el('button', { class: 'ghost', type: 'button', text: dayName(d) + ' ' + (list.length - DAY_MAX) + '개 더 보기', onclick: () => { state.markOpen['day' + d] = true; drawContent(); } }))));
+  }
+  if (i < days.length) {
+    const left = days.slice(i);
+    out.push(el('div', { class: 'gal-more' }, el('button', { class: 'ghost', type: 'button', text: '이전 날짜 더 보기 (' + left.length + '일 · ' + left.reduce((n, d) => n + by.get(d).length, 0) + '개)', onclick: () => { state.doneMore = (state.doneMore || 1) + 1; drawContent(); } })));
+  }
+  return out;
+}
 // 표시해 두었지만 지금 콘텐츠 시트에 없는 영상 (기준 미달로 빠짐 등): 링크만
-function goneCard(kind, f) {
+function goneCard(kind, f, opt = {}) {
   const who = (normUrl(f.url).match(/tiktok\.com\/@([^\/?#]+)/) || [])[1];
   const card = el('a', { class: 'vcard gone', href: f.url, target: '_blank', rel: 'noopener', 'aria-label': (who ? '@' + who : '영상') + ' — 지금 콘텐츠 시트에 없는 영상, 새 창에서 열기' },
     el('div', { class: 'bimg' }),
     el('div', { class: 'vbody' },
+      opt.product && f.tab ? el('div', { class: 'vprod' }, f.country ? el('span', { class: 'chip', text: f.country }) : null, el('span', { text: f.tab })) : null,
       el('div', { class: 'vby' }, el('span', { class: 'who', text: who ? '@' + who : '크리에이터 —' })),
       el('div', { class: 'vfav', text: '지금 시트에 없는 영상 (숫자 없음)' }), markLine(kind, f)));
   return vwrap(card, cardMarks(f.url, { pid: f.pid, tab: f.tab, country: f.country }, who ? '@' + who : '영상'), { url: normUrl(f.url), memo: '', tab: { pid: f.pid, key: f.tab, country: f.country } }, who ? '@' + who : '영상');
@@ -3588,9 +3669,9 @@ function setMark(kind, url, info, on, cat) {
       id = same ? same.id : 'new:' + up + ':' + cat.newCat;
       if (!same) n.cats = favCats().concat(Object.assign({ id, name: cat.newCat }, up ? { parent: up } : {}));
     }
-    n[M.list].push(Object.assign({ url: u, pid: info.pid || '', tab: info.tab || '', country: info.country || '', by: n.me || '', at: new Date().toISOString() }, old || {}, kind === 'fav' ? { cat: id } : {}));
+    n[M.list].push(Object.assign({ url: u, pid: info.pid || '', tab: info.tab || '', country: info.country || '', by: n.me || '', at: new Date().toISOString() }, old || info.was || {}, kind === 'fav' ? { cat: id } : {}));
   }
-  state.markUndo = !on && (state.contentPage === kind || (state.contentTab && state.contentMark === kind)) ? { kind, url: u, info, cat: old && old.cat ? { cat: old.cat } : undefined } : null;
+  state.markUndo = !on && (state.contentPage === kind || (state.contentTab && state.contentMark === kind)) ? { kind, url: u, info, cat: old && old.cat ? { cat: old.cat } : undefined, was: old ? { by: old.by, at: old.at } : undefined } : null;   // 되돌리면 처음 표시한 사람·날짜 그대로
   state.favErr = null;
   state.favPending = (state.favPending || 0) + 1;
   drawContent();
@@ -3835,6 +3916,44 @@ function chatReact(id, kind) {
     run: () => call('setChatReaction', id, kind),
     fail: (x) => chatErr('공감을 저장하지 못했습니다: ' + errText(x)) });
 }
+// 누가 공감했는지: 이모티콘에 마우스를 올리거나(키보드로 옮기거나, 휴대폰은 꾹 누르면) 이모티콘 줄 오른쪽에 세로 목록으로 보임. 이름은 버튼의 aria-label 에도 있음
+const FACE_ICON = ['M12 4.2a4.3 4.3 0 1 0 0 8.6 4.3 4.3 0 0 0 0-8.6z', 'M3.2 25c0-6.2 3.8-10.2 8.8-10.2s8.8 4 8.8 10.2z'];
+const WHO_MAX = 12;
+function whoOpen(btn) {
+  const [id, k] = btn.dataset.rk.split('|'), m = state.cnotes && state.cnotes.memos.find((v) => v.id === id), r = m && (m.reacts || []).find((x) => x.k === k);
+  whoClose();
+  if (!r || chat.menu) return;
+  const me = state.cnotes.me, by = r.by.includes(me) ? [me].concat(r.by.filter((b) => b !== me)) : r.by;   // 나를 맨 위에
+  const box = el('div', { class: 'rxwho', 'aria-hidden': 'true' }, el('div', { class: 'cnt', text: by.length + '명' }),
+    el('ul', {}, by.slice(0, WHO_MAX).map((b) => el('li', {}, el('span', { class: 'face' }, svgIcon(FACE_ICON)), b === me ? el('span', { class: 'me', text: '나' }) : null, el('span', { class: 'nm', text: byName(b) || '이름 없음' })))),
+    by.length > WHO_MAX ? el('div', { class: 'etc', text: '외 ' + (by.length - WHO_MAX) + '명' }) : null);
+  document.body.append(box);
+  // 줄 오른쪽에 자리가 없으면(화면 오른쪽 끝의 내 글) 줄 왼쪽에
+  const row = (btn.closest('.rxs') || btn).getBoundingClientRect(), b = btn.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, W = document.documentElement.clientWidth;
+  const left = row.right + 6 + w <= W - 8 ? row.right + 6 : row.left - 6 - w;
+  box.style.left = Math.max(8, Math.min(left, W - w - 8)) + 'px';
+  box.style.top = Math.max(8, Math.min(b.top + b.height / 2 - h / 2, innerHeight - h - 8)) + 'px';
+  chat.who = { el: box, key: btn.dataset.rk, at: Date.now() };
+}
+function whoClose() { if (chat.who) { chat.who.el.remove(); chat.who = null; } }
+function whoEvents(L) {
+  let hold = 0, held = false;
+  const rx = (e) => (e.target.closest ? e.target.closest('.rx') : null);
+  L.addEventListener('pointerover', (e) => { const b = rx(e); if (b && e.pointerType !== 'touch' && !(chat.who && chat.who.key === b.dataset.rk)) whoOpen(b); });
+  L.addEventListener('pointerout', (e) => { const b = rx(e); if (b && e.pointerType !== 'touch' && !b.contains(e.relatedTarget)) whoClose(); });
+  L.addEventListener('focusin', (e) => { const b = rx(e); if (b && b.matches(':focus-visible')) whoOpen(b); });
+  L.addEventListener('focusout', whoClose);
+  L.addEventListener('scroll', () => { clearTimeout(hold); if (chat.who && Date.now() - chat.who.at > 200) whoClose(); }, { passive: true });   // 방금 다시 그리며 맞춘 자리는 빼고
+  // 휴대폰: 꾹 누르면 목록만 보이고 공감은 바뀌지 않음
+  L.addEventListener('pointerdown', (e) => { const b = rx(e); held = false; clearTimeout(hold); if (b && e.pointerType === 'touch') hold = setTimeout(() => { held = true; whoOpen(b); }, 450); });
+  for (const ev of ['pointerup', 'pointercancel']) L.addEventListener(ev, () => clearTimeout(hold));
+  L.addEventListener('click', (e) => { if (held && rx(e)) { e.preventDefault(); e.stopPropagation(); } held = false; }, true);
+  L.addEventListener('contextmenu', (e) => { if (rx(e) && (held || e.pointerType === 'touch')) { e.preventDefault(); e.stopPropagation(); } else whoClose(); }, true);
+  document.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') whoClose(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') whoClose(); }, true);
+  window.addEventListener('resize', whoClose);
+  window.addEventListener('blur', whoClose);
+}
 function reactMenu(id, opener) {
   const m = state.cnotes && state.cnotes.memos.find((v) => v.id === id);
   if (!m || m.pending) return;
@@ -3969,6 +4088,7 @@ function syncChatBtn() {
 function chatPanel() {
   if (chat.el) return chat.el;
   const list = el('ol', { class: 'chat-list', 'aria-label': '채팅 대화' });
+  whoEvents(list);
   const ta = el('textarea', { id: 'chat-input', rows: '1', maxlength: '2000', placeholder: '메시지 입력', 'aria-label': '채팅 쓰기 (Enter 보내기 · Shift+Enter 줄바꿈)' });
   const send = el('button', { class: 'chat-send', type: 'submit', 'aria-label': '보내기', disabled: true }, svgIcon(SEND_ICON));
   const msg = el('div', { class: 'msg', 'aria-live': 'polite' });
@@ -4055,7 +4175,7 @@ function placeChat() {
   chat.el.style.setProperty('--chat-top', Math.round(Math.max(16, head + 12)) + 'px');
 }
 function setChatOpen(on) {
-  chat.open = on;
+  chat.open = on; whoClose();
   try { localStorage.setItem('bteam.chatOpen', on ? '1' : '0'); } catch (e) { /* 이번 화면에서만 */ }
   syncChat();
   if (on) { chat.ta.focus({ preventScroll: true }); pollChat(true); }
@@ -4126,7 +4246,7 @@ function drawChat(toBottom) {
     const rxs = rs.length ? el('div', { class: 'rxs', role: 'group', 'aria-label': '공감' }, rs.map((r) => {
       const name = (REACTS.find((x) => x[0] === r.k) || [])[2], who = r.by.map(byName).join(', ');
       if (!name) return null;
-      return el('button', { type: 'button', class: 'rx', 'data-rk': m.id + '|' + r.k, 'aria-pressed': String(own === r.k), 'aria-label': name + ' ' + r.by.length + '명: ' + who, title: name + ' · ' + who,
+      return el('button', { type: 'button', class: 'rx', 'data-rk': m.id + '|' + r.k, 'aria-pressed': String(own === r.k), 'aria-label': name + ' ' + r.by.length + '명: ' + who,
         onclick: () => chatReact(m.id, own === r.k ? '' : r.k) }, rxFace(r.k), el('span', { text: String(r.by.length) }));
     }), add) : null;
     const acts = el('span', { class: 'acts' }, ...(mine ? [more, rxs ? null : add] : [rxs ? null : add, more]));
@@ -4156,12 +4276,16 @@ function drawChat(toBottom) {
     kids.push(li);
   });
   const fk = L.contains(document.activeElement) ? document.activeElement.dataset.rk : '';   // 공감을 누른 뒤에도 키보드 자리를 지킴
+  const wk = chat.who && chat.who.key;   // 목록을 보는 중에 새 글이 오거나 공감이 바뀌면 그 자리에서 새로 그림
+  whoClose();
   L.replaceChildren(...kids);
   if (fk) {
     const b = [...L.querySelectorAll('[data-rk]')], at = b.find((x) => x.dataset.rk === fk) || b.find((x) => x.dataset.rk === fk.split('|')[0] + '|add');
     if (at) at.focus({ preventScroll: true });
   }
   if (toBottom || atEnd) { L.scrollTop = L.scrollHeight; chat.stick = true; } else L.scrollTop = keepTop;
+  const wb = wk && [...L.querySelectorAll('.rx')].find((x) => x.dataset.rk === wk);
+  if (wb) whoOpen(wb);
 }
 // 새 글 확인: 창이 열려 있으면 15초마다, 닫혀 있으면 30초마다(아이콘의 안 읽은 수), 이 탭으로 돌아오면 바로 (관리자 화면 빼고 · 이 탭을 보고 있을 때만)
 function pollChat(now) {
@@ -4308,24 +4432,17 @@ function drawContentBody() {
     // ── 즐겨찾기 · 피드백 완료 페이지: 제품별로 나눔 (즐겨찾기는 카테고리로 거를 수 있음). 기간과 관계없이 모두
     const kind = state.contentPage, isDone = kind === 'done';
     const sortKey = (isDone ? state.doneSort : state.favSort) || 'at';
-    const byUrl = new Map();
-    tabs.filter((t) => !t.error).forEach((t) => allVids(t).forEach((v) => { const u = normUrl(v.url); if (!byUrl.has(u)) byUrl.set(u, Object.assign({ tab: t }, v)); }));
-    // 「기준 미달 영상도 보기」에서 방금 표시한 영상 (다음 수집부터는 시트에도 들어옴)
-    for (const t of tabs) for (const v of ((state.more || {})[t.pid] || { list: [] }).list) { const u = normUrl(v.url); if (!byUrl.has(u)) byUrl.set(u, Object.assign({ tab: t }, v)); }
+    const byUrl = videoIndex(tabs.filter((t) => !t.error));
     const marks = (state.cnotes && state.cnotes[MARKS[kind].list]) || [];
-    const build = (list) => {
-      const have = [], gone = [];
-      for (const f of list) { const v = byUrl.get(normUrl(f.url)); if (v) have.push(Object.assign({}, v, { mark: f })); else gone.push({ mark: f }); }
-      const byAt = (a, b) => String(b.mark.at).localeCompare(String(a.mark.at));
-      if (sortKey === 'at') return have.concat(gone).sort(byAt);
-      return sortVideos(have, sortKey).concat(gone.sort(byAt));
-    };
-    const make = (x) => (x.tab ? vidCard(x, 0, sortKey, { by: markLine(kind, x.mark) }) : goneCard(kind, x.mark));
-    const sortBar = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' }, [['at', isDone ? '완료순' : '추가순'], ...CONTENT_SORT].map(([k, label]) =>
+    // 피드백 완료는 완료한 날짜별(기본) 또는 제품별로 묶음
+    const byDay = isDone && state.doneGroup !== 'prod';
+    const make = (x) => (x.tab ? vidCard(x, 0, sortKey, { by: markLine(kind, x.mark), product: byDay }) : goneCard(kind, x.mark, { product: byDay }));
+    const sortBar = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' }, MARK_SORT(isDone ? '완료순' : '추가순').map(([k, label]) =>
       radio('msort', k, sortKey === k, label, () => { if (isDone) state.doneSort = k; else state.favSort = k; drawContent(); })));
     const undo = undoBar();
     // 카테고리로 거르기 (즐겨찾기만)
-    const cf = isDone ? null : catFilter(marks), list = cf ? cf.list : marks;
+    const cf = isDone ? null : catFilter(marks);
+    const list = cf ? cf.list : marks;
     // 제품별로 나눔: 콘텐츠 화면의 제품 순서대로. 시트에서 빠진 영상은 저장해 둔 PID·탭 이름으로 제품을 찾음
     const okTabs = tabs.filter((t) => !t.error), prods = new Map(okTabs.map((t) => [t.key, { key: t.key, tab: t, country: t.country, name: prodName(t), list: [] }]));
     for (const f of list) {
@@ -4340,12 +4457,18 @@ function drawContentBody() {
       all.map((g) => el('option', { value: g.key, text: (g.country ? g.country + ' · ' : '') + g.name + ' (' + g.list.length + ')' })));
     prodSel.value = state.markProd;
     prodSel.addEventListener('change', () => { state.markProd = prodSel.value; state.memoFocus = 'mark-prod'; drawContent(); });
-    const tools = el('div', { class: 'ctools' }, cf ? cf.bar : null, el('div', { class: 'ctools-r' }, prodSel, sortBar));
+    const inProd = all.filter((x) => !state.markProd || x.key === state.markProd);
+    const dayPick = isDone ? doneDayPick(inProd.flatMap((g) => g.list)) : null;   // 고른 제품 안에서 날짜를 고름
+    if (isDone) inProd.forEach((g) => { g.list = onDoneDay(g.list); });
+    const groupSeg = isDone ? el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '묶어 보기' }, [['day', '날짜별'], ['prod', '제품별']].map(([k, label]) =>
+      radio('dgroup', k, byDay === (k === 'day'), label, () => { state.doneGroup = k; drawContent(); }))) : null;
+    const tools = el('div', { class: 'ctools' }, cf ? cf.bar : groupSeg, el('div', { class: 'ctools-r' }, dayPick, prodSel, sortBar));
     const body = [];
     const MORE = 12;   // 제품마다 처음 12개. 「더 보기」로 모두
     state.markOpen = state.markOpen || {};
-    for (const g of all.filter((x) => !state.markProd || x.key === state.markProd)) {
-      const rowsG = build(g.list), open = state.markOpen[kind + g.key] || state.markProd || rowsG.length <= MORE, vis = open ? rowsG : rowsG.slice(0, MORE);
+    if (byDay) body.push(...doneByDay(markRows(inProd.flatMap((g) => g.list), byUrl, sortKey), make, shown));
+    else for (const g of inProd.filter((x) => x.list.length)) {
+      const rowsG = markRows(g.list, byUrl, sortKey), open = state.markOpen[kind + g.key] || state.markProd || rowsG.length <= MORE, vis = open ? rowsG : rowsG.slice(0, MORE);
       shown.push(...vis.filter((x) => x.tab));
       body.push(el('section', { class: 'fgroup', 'aria-label': g.name + ' ' + MARKS[kind].what },
         el('div', { class: 'fgroup-head' }, g.tab && g.tab.image ? el('img', { src: g.tab.image, alt: '', referrerpolicy: 'no-referrer' }) : null,
@@ -4358,7 +4481,7 @@ function drawContentBody() {
     view.replaceChildren(...[
       backTo('콘텐츠 대시보드', () => { state.contentPage = ''; }),
       el('div', { class: 'title-row' }, el('h2', { class: 'page-title', text: MARKS[kind].what }), actions('')),
-      el('p', { class: 'page-sub', text: state.cnotes ? '팀이 함께 보는 목록 · 제품별로 나눠 기간과 관계없이 모두 보여 줍니다'
+      el('p', { class: 'page-sub', text: state.cnotes ? '팀이 함께 보는 목록 · ' + (byDay ? '피드백을 완료한 날짜별로 나눠' : '제품별로 나눠') + ' 기간과 관계없이 모두 보여 줍니다'
         : state.cnotesErr ? MARKS[kind].what + ' 목록을 불러오지 못했습니다: ' + state.cnotesErr : '불러오는 중…' }),
       favErr, undo, tools, cf ? cf.sub : null, ...body].filter(Boolean));
     loadThumbs(shown);
@@ -4367,12 +4490,17 @@ function drawContentBody() {
 
   if (selTab) {
     // ── 상세보기: 그 제품의 영상 갤러리 (특이사항까지)
-    const sortKey = state.contentSort || 'gmv';
+    const isDone = state.contentMark === 'done', sortKey = isDone ? state.doneSort || 'at' : state.contentSort || 'gmv';
     const favRows = rowsOf([selTab], (v) => isFav(v.url), true);
-    const doneRows = rowsOf([selTab], (v) => Boolean(doneOf(v.url)), true);
+    // 피드백 완료: 이 제품의 영상 + 이 제품으로 표시했지만 지금은 어느 시트에도 없는 영상 (전체 피드백 완료 페이지와 같은 개수)
+    const own = videoIndex([selTab]);
+    let anyTab = null;
+    const elsewhere = (u) => (anyTab = anyTab || videoIndex(tabs.filter((t) => !t.error))).has(u);
+    const doneRows = ((state.cnotes && state.cnotes.done) || []).filter((f) => { const u = normUrl(f.url); return own.has(u) || ((f.pid ? f.pid === selTab.pid : f.tab === selTab.key) && !elsewhere(u)); });
     const cf = state.contentMark === 'fav' && state.cnotes ? catFilter(favRows.map((v) => favOf(v.url))) : null;   // 즐겨찾기 페이지와 같은 카테고리 분류
     const mark = state.contentMark || '';   // '' 전체 영상 · 'fav' 즐겨찾기 · 'done' 피드백 완료 (둘은 기간과 관계없이 모두)
-    if (mark) rows.splice(0, rows.length, ...(mark === 'fav' ? (cf ? ((pick) => favRows.filter((v) => pick.has(favOf(v.url))))(new Set(cf.list)) : favRows) : doneRows));
+    const dayPick = isDone ? doneDayPick(doneRows) : null, doneNow = isDone ? onDoneDay(doneRows) : [];
+    if (mark) rows.splice(0, rows.length, ...(mark === 'fav' ? (cf ? ((pick) => favRows.filter((v) => pick.has(favOf(v.url))))(new Set(cf.list)) : favRows) : []));
     warmMore(selTab.pid);
     // 콘텐츠 기준에 못 미친 영상도 보기 (즐겨찾기 · 피드백 완료는 원래 모두 보임)
     const below = Boolean(state.below && !mark && selTab.pid), extra = below ? moreRows(selTab, rows, inCur) : [];
@@ -4383,8 +4511,9 @@ function drawContentBody() {
     const belowNote = !below ? null : el('div', { class: 'notice soft', role: 'status', text: state.more && state.more[selTab.pid] ? '콘텐츠 기준에 못 미친 영상 ' + fmtInt.format(extra.length) + '개를 같이 보여 줍니다 (판매 1개 이상 또는 조회수 1,000 이상).'
       : (state.moreErr || {})[selTab.pid] ? '기준 미달 영상: ' + state.moreErr[selTab.pid] : '기준 미달 영상을 불러오는 중…' });
     sortVideos(rows, sortKey);
-    const g = gallery([selTab.key, mark || cr.text, sortKey, extra.length ? 'below' : '', cf ? state.favCat + '/' + state.favSub : ''].join('|'), rows, (x, i) => vidCard(x, i + 1, sortKey, { by: mark ? markLine(mark, mark === 'fav' ? favOf(x.url) : doneOf(x.url)) : null }));
+    const g = gallery([selTab.key, mark || cr.text, sortKey, extra.length ? 'below' : '', cf ? state.favCat + '/' + state.favSub : ''].join('|'), rows, (x, i) => vidCard(x, i + 1, sortKey, { by: mark ? markLine(mark, favOf(x.url)) : null }));
     shown.push(...g.shown);
+    const dayNodes = isDone ? doneByDay(markRows(doneNow, own, sortKey), (x) => (x.tab ? vidCard(x, 0, sortKey, { by: markLine('done', x.mark) }) : goneCard('done', x.mark)), shown) : [];
     const favSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '보기' },
       [['', '전체 영상'], ['done', '✓ 피드백 완료 ' + doneRows.length], ['fav', '★ 즐겨찾기 ' + favRows.length]].map(([k, label]) =>
         radio('cfav', k || 'all', mark === k, label, () => { state.contentMark = k; state.markUndo = null; drawContent(); })));
@@ -4400,11 +4529,12 @@ function drawContentBody() {
       state.contentErr ? el('div', { class: 'error', text: '새로 읽지 못했습니다: ' + state.contentErr }) : null,
       favErr, undoBar(), mark ? null : recentNote, mark || below ? null : oldNote, belowNote,
       el('div', { class: 'ctools' },
-        el('div', { class: 'cperiod' }, state.cnotes ? favSeg : null, mark ? null : mNav,
-          el('span', { class: 'meta', text: mark ? (mark === 'fav' ? '즐겨찾기는' : '피드백 완료는') + ' 기간과 관계없이 모두 · 영상 ' + rows.length + '개' : (cr.by && cr.by[selTab.country || ''] && cr.by[selTab.country || ''].end ? cr.label + ' · ' + cr.span(cr.by[selTab.country || '']) : periodText) + ' · 영상 ' + fmtInt.format(rows.length) + '개' }), belowBtn),
-        sortSeg('csort', sortKey, (k) => { state.contentSort = k; drawContent(); })),
+        el('div', { class: 'cperiod' }, state.cnotes ? favSeg : null, mark ? null : mNav, dayPick,
+          el('span', { class: 'meta', text: mark ? (isDone && state.doneDay ? '고른 날짜에 완료한 영상 ' + doneNow.length + '개' : (isDone ? '피드백 완료는 기간과 관계없이 모두 · 영상 ' + doneNow.length : '즐겨찾기는 기간과 관계없이 모두 · 영상 ' + rows.length) + '개') : (cr.by && cr.by[selTab.country || ''] && cr.by[selTab.country || ''].end ? cr.label + ' · ' + cr.span(cr.by[selTab.country || '']) : periodText) + ' · 영상 ' + fmtInt.format(rows.length) + '개' }), belowBtn),
+        isDone ? el('div', { class: 'seg', role: 'radiogroup', 'aria-label': '정렬' }, MARK_SORT('완료순').map(([k, label]) => radio('csort', k, sortKey === k, label, () => { state.doneSort = k; drawContent(); })))
+          : sortSeg('csort', sortKey, (k) => { state.contentSort = k; drawContent(); })),
       cf ? cf.bar : null, cf ? cf.sub : null,
-      ...(rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: cf && cf.name && favRows.length ? '이 제품의 「' + cf.name + '」 카테고리에는 아직 영상이 없습니다.' : mark === 'done' ? '이 제품에는 아직 피드백을 완료한 영상이 없습니다. 「전체 영상」에서 카드의 ✓를 누르세요.' : mark ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드의 ☆를 누르세요.'
+      ...(dayNodes.length ? dayNodes : rows.length ? g.nodes : [el('div', { class: 'empty', style: 'margin-top:8px', text: cf && cf.name && favRows.length ? '이 제품의 「' + cf.name + '」 카테고리에는 아직 영상이 없습니다.' : mark === 'done' ? '이 제품에는 아직 피드백을 완료한 영상이 없습니다. 「전체 영상」에서 카드의 ✓를 누르세요.' : mark ? '이 제품에는 아직 즐겨찾기한 영상이 없습니다. 「전체 영상」에서 카드의 ☆를 누르세요.'
           : allVids(selTab).length ? emptyText : '이 탭에는 아직 영상이 없습니다.' })])].filter(Boolean));
     loadThumbs(shown);
     return;
