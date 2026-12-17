@@ -1,4 +1,4 @@
-// Weekly invitation run (started by auto-run.mjs on the dashboard schedule, 관리자 「자동화 일정」: now Sundays 18:30):
+// Weekly invitation run (started by the dashboard's 자동화 일정 「초대/수락 수 자동화」 through auto-run.mjs):
 //   1. updates every product's invitation tab with collector/invitations.mjs --sync (only what changed:
 //      gone rows deleted, changed cells and 수락여부 fixed, new invitations added; team columns kept), and
 //   2. writes each product's totals into the weekly tracking tab (제품주간트래킹):
@@ -12,7 +12,7 @@
 //
 //   node collector/invitations-weekly.mjs [--jobs collector/invitation-jobs.json] [--only "<job name>"]
 //                                         [--no-collect] (use each job's last summary) [--no-tracking]
-//                                         [--week YYYY-MM-DD] (Monday row to write; default this week's Monday, KST)
+//                                         [--week YYYY-MM-DD] (Monday row to write; default this week's Monday, KST; on a Sunday the next day's Monday)
 //                                         [--add-rows-until YYYY-MM-DD] (only add missing Monday rows up to that week; writes no numbers)
 import fs from "node:fs";
 import path from "node:path";
@@ -51,7 +51,10 @@ const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0
 const addDays = (ymd, n) => new Date(Date.parse(ymd + "T00:00:00Z") + n * 86400_000).toISOString().slice(0, 10);
 const mondayOf = (ymd) => addDays(ymd, -((new Date(ymd + "T00:00:00Z").getUTCDay() + 6) % 7));
 const ADD_UNTIL = opt("add-rows-until") ? mondayOf(opt("add-rows-until")) : null;
-const WEEK = ADD_UNTIL || mondayOf(opt("week") || kstToday());
+// A row covers Sunday M-8 … Saturday M-2, so on a Sunday the week that ended yesterday belongs to tomorrow's row
+const isSunday = (ymd) => new Date(ymd + "T00:00:00Z").getUTCDay() === 0;
+const defaultWeek = (today) => mondayOf(isSunday(today) ? addDays(today, 1) : today);
+const WEEK = ADD_UNTIL || (opt("week") ? mondayOf(opt("week")) : defaultWeek(kstToday()));
 const slug = (s) => s.replace(/[^\p{L}\p{N}]+/gu, "_");
 const summaryFile = (job) => path.join(SUM_DIR, `summary-${slug(job.name)}.json`);
 
