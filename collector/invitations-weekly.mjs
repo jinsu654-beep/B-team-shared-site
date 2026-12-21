@@ -1,7 +1,8 @@
 // Weekly invitation run (started by the dashboard's 자동화 일정 「초대/수락 수 자동화」 through auto-run.mjs):
 //   1. updates every product's invitation tab with collector/invitations.mjs --sync (only what changed:
-//      changed cells and 수락여부 fixed, new invitations added, rows of invitations gone from TikTok deleted; a creator
-//      with a new nickname or a deleted account keeps its row; team columns kept), and
+//      new nicknames and 수락여부 fixed, creators or invitations gone from TikTok marked in 특이사항; rows are never added
+//      or deleted because the team types each invitation in themselves; a creator with a new nickname or a deleted account
+//      keeps its row; team columns kept), and
 //   2. writes each product's totals into the weekly tracking tab (제품주간트래킹):
 //      B 총 초대수(누적) and C 수락수(누적) on this week's Monday row of the product's block, counted from the
 //      invitation tab up to that row's Saturday (Monday - 2), the same as the dashboard's Monday fill.

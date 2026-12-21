@@ -45,8 +45,9 @@ const GID = opt("gid");
 const PUSH = !flag("no-push");
 const APPEND = flag("append");
 const REPLACE = flag("replace");
-// --sync: keep the tab and change only what differs (rows matched by collector/invite-match.mjs): fix A~F, update
-// 수락여부 (I), add new invitations' rows at the bottom, delete rows of this keyword's invitations that are gone from TikTok.
+// --sync: keep the tab and change only what differs (rows matched by collector/invite-match.mjs). The team types each new
+// invitation's row themselves, so the sync never adds or deletes rows and never touches A~E: it fixes 크리에이터명 (F) for a
+// new nickname and 수락여부 (I), marks 특이사항 (J) for a creator or invitation gone from TikTok, and lists TikTok invitations not in the sheet yet.
 // A creator who changed the nickname or whose account is gone keeps its row: the name is changed there / 특이사항 gets a note at its end.
 // The team's own columns (G GMV, H 등급, K~, and the team's text in J 특이사항) are never touched.
 const SYNC = flag("sync");
@@ -422,9 +423,13 @@ async function syncSheet(rows) {
     const fix = plan.filter((x) => [0, 1, 2, 3, 4, 5].some((k) => cell(x.c, k) !== (x.to[k] || "").trim()));
     const acc = plan.filter((x) => cell(x.c, 8) !== x.acc), notes = plan.filter((x) => cell(x.c, 9) !== x.note);
     const renamed = plan.filter((x) => x.kind === "renamed"), lost = notes.filter((x) => x.kind === "gone" || x.kind === "missing");
-    log(`'${tabName}' 탭: 이 초대장 행 ${mine}개 중 삭제 ${del.length} · 내용 수정 ${fix.length} (닉네임 변경 ${renamed.length}) · 계정 삭제/목록에 없음 표시 ${lost.length} · 수락여부 변경 ${acc.length} · 새로 추가 ${add.length}`);
+    log(`'${tabName}' 탭: 이 초대장 행 ${mine}개 중 닉네임 변경 ${renamed.length} · 계정 삭제/목록에 없음 표시 ${lost.length} · 수락여부 변경 ${acc.length} · 시트에 없는 초대 ${add.length} (팀 기입 대기, 추가하지 않음)`);
     for (const x of renamed) log(`  ${x.row}행 닉네임 변경: ${cell(x.c, 5) || "(이름 없음)"} → ${x.to[5]}`);
     for (const x of lost) log(`  ${x.row}행 ${cell(x.c, 5)}: ${x.kind === "gone" ? GONE : NOT_LISTED}`);
+    // invitations on TikTok that nobody has typed into the sheet yet: the team adds those rows, the sync only says so
+    const extra = Object.entries(add.reduce((o, w) => { const k = `${cell(w, 3) || "(캠페인 명 없음)"} · 요청일 ${cell(w, 1) || "?"}`; o[k] = (o[k] || 0) + 1; return o; }, {}));
+    for (const [k, n] of extra.slice(0, 30)) log(`  시트에 없음: ${k} — ${n}명`);
+    if (extra.length > 30) log(`  … 그 밖에 캠페인 ${extra.length - 30}개`);
     // a wrong guess must not wipe the tab: many deletions at once need a person to look first
     if (del.length > Math.max(50, Math.floor(mine * 0.2)) && !flag("allow-many-deletes"))
       throw new Error(`지울 행이 ${del.length}개로 너무 많아 멈췄습니다 (이 초대장 행 ${mine}개). 확인 후 --allow-many-deletes 로 다시 실행하세요.`);
@@ -438,8 +443,8 @@ async function syncSheet(rows) {
         if (d !== (x.c[3] || "").trim()) throw new Error(`시트 ${x.row}행이 읽은 내용과 달라 멈췄습니다 (D: '${d}' / 예상 '${(x.c[3] || "").trim()}') — 잠시 뒤 다시 실행하세요`);
       }
     }
-    // 1) fix A~F, I and our note in J in place, 2) add new rows below the last row, 3) delete rows from the bottom up
-    for (const run of runsOf(fix)) await paste(`A${run[0].row}`, run.map((x) => x.to.join("\t")));
+    // fix F (new nickname), I (수락여부) and our note in J in place. A~E are the team's and rows are never added or deleted
+    for (const run of runsOf(fix)) await paste(`F${run[0].row}`, run.map((x) => x.to[5]));
     for (const run of runsOf(acc)) {
       // an empty paste changes nothing: clear blank 수락여부 with Delete, paste the Y's
       for (const part of run.reduce((o, x) => { const l = o.at(-1); if (l && !!l[0].acc === !!x.acc) l.push(x); else o.push([x]); return o; }, [])) {
@@ -454,17 +459,12 @@ async function syncSheet(rows) {
       if (x.note) await paste(`J${x.row}`, [x.note]);
       else { await goTo(`J${x.row}`); await page.keyboard.press("Delete"); await page.waitForTimeout(800); }
     }
-    if (add.length) await paste(`A${lastRow + 1}`, add.map((w) => w.join("\t")));
-    for (const run of runsOf(del).reverse()) {
-      await goTo(`${run[0].row}:${run.at(-1).row}`);
-      await page.keyboard.press("Control+Alt+Minus"); // 행 삭제
-      await page.waitForTimeout(1500);
-    }
+    if (del.length) throw new Error(`지울 행 ${del.length}개 — 동기화는 행을 지우지 않습니다`); // matchCreators never returns any
 
     // read back: this keyword's rows must now be exactly these (same creators, same 수락여부, same note of ours in 특이사항)
     const ours = (j) => String((j || "").trim() !== withNote(j, ""));
     const want = new Map(), keyOf = (d, f, i, j) => [d, f, i, ours(j)].map((v) => (v || "").trim()).join("\t");
-    const goal = [...plan.map((x) => keyOf(x.to[3], x.to[5], x.acc, x.note)), ...add.map((w) => keyOf(w[3], w[5], w[8], w[9]))];
+    const goal = plan.map((x) => keyOf(x.to[3], x.to[5], x.acc, x.note));
     for (const k of goal) want.set(k, (want.get(k) || 0) + 1);
     let bad = -1, count = 0;
     for (let i = 0; i < 30 && bad !== 0; i++) {
@@ -482,7 +482,7 @@ async function syncSheet(rows) {
     if (bad !== 0) throw new Error(`시트 확인 실패: 이 초대장 행 ${count}/${goal.length}개, 맞지 않는 행 ${bad}개 — 시트를 확인하세요`);
     log(`시트 확인 완료: 이 초대장 행 ${goal.length}개 모두 일치`);
     saveIds(ids, [...learned, ...rows.map((w) => [w.id, (w[5] || "").trim()])]);
-    return { tabName, deleted: del.length, fixed: fix.length, accepted: acc.length, added: add.length, renamed: renamed.length, lost: lost.length };
+    return { tabName, deleted: 0, fixed: fix.length, accepted: acc.length, added: 0, notInSheet: add.length, renamed: renamed.length, lost: lost.length };
   } finally {
     await context.close().catch(() => {});
   }
@@ -503,7 +503,7 @@ try {
   if (PUSH) {
     if (SYNC) {
       res = await syncSheet(rows);
-      log(`✔ 완료: '${res.tabName}' 탭 — 삭제 ${res.deleted} · 수정 ${res.fixed} (닉네임 변경 ${res.renamed}) · 계정 삭제 표시 ${res.lost} · 수락여부 ${res.accepted} · 추가 ${res.added}`);
+      log(`✔ 완료: '${res.tabName}' 탭 — 닉네임 변경 ${res.renamed} · 계정 삭제/목록에 없음 표시 ${res.lost} · 수락여부 ${res.accepted} · 시트에 없는 초대 ${res.notInSheet} (추가하지 않음)`);
     } else {
       res = await pushToSheet(rows);
       log(`✔ 완료: '${res.tabName}' 탭 A${res.startRow}:J${res.startRow + rows.length - 1}`);

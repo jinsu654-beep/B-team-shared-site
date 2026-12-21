@@ -1,4 +1,7 @@
 // Which sheet row is which invited creator? (used by invitations.mjs --sync)
+// The team types every invitation into the sheet themselves (담당자 · 요청일 · 마감일 · 캠페인 명 · 제품 구분 · 크리에이터명 · 수락여부),
+// so the sync never adds or deletes rows and never rewrites A~E: it only fixes 크리에이터명 (F) for a new nickname,
+// 수락여부 (I), and our note in 특이사항 (J) for an account that is gone or a creator no longer in TikTok's list.
 // A creator who changed the nickname or whose account is gone keeps the row it has: the team's own cells (GMV, 등급, 특이사항, K~) stay.
 // TikTok's list tells them apart in two ways:
 //   - the creator number (creator_oec_id) never changes, also without a name. data\invitations\creators-<나라>.json keeps every name seen for it
@@ -28,8 +31,9 @@ export function withNote(text, note) {
 
 /**
  * sheet: [{ row, c }] this keyword's rows from top to bottom · rows: TikTok's rows · ids: { number: [names seen, latest last] }
- * → { plan: [{ row, c, to: A~F, acc, note, kind }], add: [TikTok rows], del: [{ row, c }], learned: [[number, name]] }
- *   kind: same | renamed | gone | missing (not in TikTok's list any more)
+ * → { plan: [{ row, c, to: A~F, acc, note, kind }], add: [TikTok rows not in the sheet: reported, never written], del: [] (always empty), learned: [[number, name]] }
+ *   kind: same | renamed | gone | missing (not in TikTok's list any more, or the whole invitation is gone: the row stays, marked)
+ *   to: A~E are the sheet's own cells (the team's), F is TikTok's current name
  */
 export function matchCreators(sheet, rows, ids = {}) {
   const pair = new Map(), used = new Set(); // sheet item → TikTok row
@@ -39,10 +43,9 @@ export function matchCreators(sheet, rows, ids = {}) {
   for (const s of sheet) group(t(s.c[3])).s.push(s);
   for (const w of rows) group(t(w[3])).w.push(w);
   const del = [], missing = [];
-  const teamCells = (c) => c.some((v, i) => (i === 6 || i === 7 || i > 9 ? t(v) : i === 9 ? withNote(v, "") : ""));
 
   for (const g of groups.values()) {
-    if (!g.w.length) { g.s.forEach((s) => del.push(s)); continue; } // the whole invitation is gone from TikTok
+    if (!g.w.length) { g.s.forEach((s) => missing.push(s)); continue; } // the whole invitation is gone from TikTok: rows stay, marked
     const name = (s) => t(s.c[5]);
     // 1) the same name
     const byName = new Map(g.w.filter((w) => t(w[5])).map((w) => [t(w[5]), w]));
@@ -53,7 +56,7 @@ export function matchCreators(sheet, rows, ids = {}) {
       if (!used.has(w)) take(s, w);
       else double.add(s);
     }
-    for (const s of double) { if (teamCells(s.c)) { pair.set(s, byName.get(name(s))); } else del.push(s); } // the same row twice
+    for (const s of double) pair.set(s, byName.get(name(s))); // the same creator twice (the team's rows): both follow the same 수락여부
     const open = () => g.s.filter((s) => !pair.has(s) && !double.has(s) && name(s)), free = () => g.w.filter((w) => !used.has(w));
     // 2) the creator number seen with this name before
     for (const s of open()) {
@@ -104,14 +107,14 @@ export function matchCreators(sheet, rows, ids = {}) {
   for (const s of sheet) {
     if (gone.has(s)) continue;
     const w = pair.get(s), was = t(s.c[5]);
-    if (!w) { // not in the list any more: the row stays, with the invitation's current dates when they are the same for everybody
-      const g = groups.get(t(s.c[3])).w, one = g.every((x) => x[1] === g[0][1] && x[2] === g[0][2]);
-      plan.push({ ...s, to: [...(one ? g[0].slice(0, 5) : s.c.slice(0, 5)), was], acc: t(s.c[8]), note: was ? withNote(s.c[9], NOT_LISTED) : t(s.c[9]), kind: "missing" });
+    const own = s.c.slice(0, 5).map((v) => v || "");
+    if (!w) { // not in the list any more: the row stays as the team wrote it, marked in 특이사항
+      plan.push({ ...s, to: [...own, was], acc: t(s.c[8]), note: was ? withNote(s.c[9], NOT_LISTED) : t(s.c[9]), kind: "missing" });
       continue;
     }
     const now = t(w[5]);
     const kind = now && now !== was ? "renamed" : !now && was ? "gone" : "same";
-    plan.push({ ...s, to: [...w.slice(0, 5), now || was], acc: t(w[8]), kind,
+    plan.push({ ...s, to: [...own, now || was], acc: t(w[8]), kind,
       note: now ? withNote(s.c[9], "") : was ? withNote(s.c[9], GONE) : t(s.c[9]) });
     if (w.id && was) learned.push([w.id, was]);
     if (w.id && now && now !== was) learned.push([w.id, now]);
