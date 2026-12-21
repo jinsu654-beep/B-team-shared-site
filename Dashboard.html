@@ -2450,14 +2450,49 @@ function invTotals(pid, g) {
   const end = invAt(pid, endDay), before = invAt(pid, addDays(g.start, -1));
   const pEnd = invAt(pid, g.prevEnd), pBefore = invAt(pid, addDays(g.prevStart, -1));
   const diff = (a, b, k) => (a && b ? a[k] - b[k] : null);
+  const wk = invWeekly(pid, endDay);
+  const newInv = diff(end, before, 'total'), newAcc = diff(end, before, 'accepted');
+  // 기간 시작 전 집계 줄이 없으면 신규는 마지막 집계 줄의 1주치
+  const weeklyNew = newInv == null && wk.inv != null;
   return {
     week: end ? end.week : null,
     invites: end ? end.total : null, accepted: end ? end.accepted : null,
     prevInvites: pEnd ? pEnd.total : null, prevAccepted: pEnd ? pEnd.accepted : null,
-    newInv: diff(end, before, 'total'), newAcc: diff(end, before, 'accepted'),
+    newInv: weeklyNew ? wk.inv : newInv, newAcc: weeklyNew ? wk.acc : newAcc, weeklyNew,
     prevNewInv: diff(pEnd, pBefore, 'total'), prevNewAcc: diff(pEnd, pBefore, 'accepted'),
+    wk,
   };
 }
+// 지난주 대비: 날짜까지의 마지막 집계 줄 한 주 동안 늘어난 초대·수락(그 줄의 신규 칸, 없으면 바로 앞 주 줄과의 차이)과
+// 그 앞 주에 늘어난 수. 줄 날짜 w = w-8 ~ w-2 7일치
+function invWeekly(pid, day) {
+  const ws = (invOf(pid) || {}).weeks || [];
+  let i = -1;
+  for (let k = 0; k < ws.length; k++) if (ws[k].week <= day) i = k;
+  if (i < 0) return {};
+  const prevOf = (k) => (k > 0 && ws[k - 1].week === addDays(ws[k].week, -7) ? ws[k - 1] : null);
+  const grow = (k, key, nk) => {
+    if (k < 0) return null;
+    const x = ws[k], p = prevOf(k);
+    return x[nk] != null ? x[nk] : p ? x[key] - p[key] : null;
+  };
+  const w = ws[i], hasPrev = Boolean(prevOf(i));
+  const dated = /^\d{4}-\d{2}-\d{2}$/.test(w.week);
+  return {
+    inv: grow(i, 'total', 'newInv'), acc: grow(i, 'accepted', 'newAcc'),
+    prevInv: hasPrev ? grow(i - 1, 'total', 'newInv') : null, prevAcc: hasPrev ? grow(i - 1, 'accepted', 'newAcc') : null,
+    range: dated ? addDays(w.week, -8).slice(5).replace('-', '/') + '~' + addDays(w.week, -2).slice(5).replace('-', '/') : w.week,
+  };
+}
+// '지난주 대비 ▲ 207명' (n = 늘어난 수, 없으면 —)
+function wowEl(n) {
+  if (n == null) return el('div', { class: 'delta', text: '지난주 대비 —' });
+  const cls = n > 0 ? 'up' : n < 0 ? 'down' : '';
+  const word = n > 0 ? '▲ ' : n < 0 ? '▼ ' : '';
+  return el('div', { class: 'delta ' + cls, text: '지난주 대비 ' + word + fmtInt.format(Math.abs(n)) + '명',
+    'aria-label': '지난주 대비 ' + (n > 0 ? fmtInt.format(n) + '명 증가' : n < 0 ? fmtInt.format(-n) + '명 감소' : '변동 없음') });
+}
+const wowDiff = (a, b) => (a != null && b != null ? a - b : null);
 const CUR_LABEL = { USD: '미국', GBP: '영국', EUR: '독일' };
 const fmtMaybe = (v) => (v == null ? '—' : fmtInt.format(v));
 
@@ -2521,7 +2556,7 @@ function cardInvites(p, t) {
   if (it.missing) return el('div', { class: 'stats inv' },
     box('invites', '총 초대 수', '—', el('div', { class: 'delta', text: it.tab ? '아직 집계 없음' : '초대장 탭 미연결' })), box('accepted', '수락 수', '—', el('div', { class: 'delta rate', text: '수락률 —' })));
   return el('div', { class: 'stats inv' },
-    box('invites', '총 초대 수', fmtMaybe(it.invites), it.invites == null ? el('div', { class: 'delta', text: '이 기간 집계 없음' }) : deltaEl(it.invites, it.prevInvites, true)),
+    box('invites', '총 초대 수', fmtMaybe(it.invites), it.invites == null ? el('div', { class: 'delta', text: '이 기간 집계 없음' }) : wowEl(it.wk.inv)),
     box('accepted', '수락 수', fmtMaybe(it.accepted), el('div', { class: 'delta rate', text: '수락률 ' + pctText(it.accepted, it.invites) })));
 }
 
@@ -2624,12 +2659,13 @@ function invTiles(p, t) {
   const tile = (key, label, value, ...lines) => el('div', { class: 'card kpi' },
     el('div', { class: 'label' }, dot(key), label), el('div', { class: 'value', text: fmtMaybe(value) }), ...lines);
   const rate = (label, a, b) => el('div', { class: 'delta rate', text: label + ' ' + pctText(a, b) });
-  const d = (cur, prev) => (cur == null ? el('div', { class: 'delta', text: it.missing ? (it.tab ? '아직 집계 없음' : '초대장 탭 미연결') : '이 기간 집계 없음' }) : deltaEl(cur, prev));
+  const d = (cur, n) => (cur == null ? el('div', { class: 'delta', text: it.missing ? (it.tab ? '아직 집계 없음' : '초대장 탭 미연결') : '이 기간 집계 없음' }) : wowEl(n));
+  const wk = it.wk || {};
   return [
-    tile('invites', '총 초대 수', it.invites, d(it.invites, it.prevInvites)),
-    tile('accepted', '수락 수', it.accepted, rate('수락률', it.accepted, it.invites), d(it.accepted, it.prevAccepted)),
-    tile('newInv', '신규 초대', it.newInv, d(it.newInv, it.prevNewInv)),
-    tile('newAcc', '신규 수락', it.newAcc, rate('신규 수락률', it.newAcc, it.newInv), d(it.newAcc, it.prevNewAcc)),
+    tile('invites', '총 초대 수', it.invites, d(it.invites, wk.inv)),
+    tile('accepted', '수락 수', it.accepted, rate('수락률', it.accepted, it.invites), d(it.accepted, wk.acc)),
+    tile('newInv', '신규 초대', it.newInv, d(it.newInv, wowDiff(wk.inv, wk.prevInv))),
+    tile('newAcc', '신규 수락', it.newAcc, rate('신규 수락률', it.newAcc, it.newInv), d(it.newAcc, wowDiff(wk.acc, wk.prevAcc))),
   ];
 }
 function invNote(p, t) {
@@ -2640,7 +2676,8 @@ function invNote(p, t) {
   const inv = invOf(p.pid);
   const last = (inv.weeks || []).at(-1);
   return el('p', { class: 'meta inv-note', text: '초대·수락: 주간 트래킹 누적 집계 기준' + (it.week ? ' (' + it.week + ' 집계)' : '') +
-    ' · 신규 = 기간 시작 전 마지막 집계와의 차이' + (last ? ' · 최근 집계 ' + last.week : '') });
+    (it.weeklyNew ? ' · 신규 = 기간 시작 전 집계가 없어 최근 1주(' + it.wk.range + ') 기준' : ' · 신규 = 기간 시작 전 마지막 집계와의 차이') +
+    (it.wk && it.wk.range ? ' · 지난주 대비 = ' + it.wk.range + ' 한 주와 그 전 주 비교' : '') + (last ? ' · 최근 집계 ' + last.week : '') });
 }
 
 // ===== 초대장 추이 (제품 초대장 탭, 캠페인별) =====
