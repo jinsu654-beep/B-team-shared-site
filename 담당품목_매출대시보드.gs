@@ -610,9 +610,9 @@ function isUpdateBusy_(req) {
   return Date.now() - since < UPDATE_STALE_MIN * 60000;
 }
 
-// 버튼: 회사 계정이면 누구나. 이미 진행 중이면 새로 만들지 않고 지금 상태를 돌려줌
+// 버튼: 관리자만. 이미 진행 중이면 새로 만들지 않고 지금 상태를 돌려줌
 function requestUpdate() {
-  var me = requireCompany_();
+  var me = requireAdmin_();
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 눌러 주세요.');
   try {
@@ -691,9 +691,9 @@ function autoDue_(pc, can) {
   if (out.length) writeJsonProp_('AUTO_RUNS', runs);
   return out;
 }
-// 사이트의 「콘텐츠 업데이트」 버튼
+// 사이트의 「콘텐츠 업데이트」 버튼 (관리자만)
 function requestContentUpdate() {
-  var me = requireCompany_();
+  var me = requireAdmin_();
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 눌러 주세요.');
   try {

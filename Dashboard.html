@@ -1300,7 +1300,7 @@ function show(pid, view) {
     const b = document.getElementById('tab-' + k);
     if (tabOf === k) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
-  document.getElementById('admin-btn').hidden = !state.data.isAdmin || state.view === 'admin';
+  syncAdminBtns();
   clearTimeout(state.adminTimer);
   destroyCharts();
   if (state.view === 'admin') renderAdmin(); else if (state.view === 'content') renderContent(); else if (state.pid) renderProduct(); else renderList();
@@ -2275,20 +2275,25 @@ function loginProgressAlert(c, lr) {
     toAdmin ? el('div', { class: 'act' }, el('button', { type: 'button', text: lr.status === 'needCode' ? '인증번호 입력' : '관리자 페이지에서 보기', onclick: goAdmin })) : null);
 }
 
+// 관리자에게만 보이는 위쪽 버튼: 매출·콘텐츠 업데이트, 관리자 페이지 (서버도 관리자만 받아 줌)
+function syncAdminBtns() {
+  const admin = Boolean(state.data && state.data.isAdmin);
+  document.getElementById('update-btn').hidden = document.getElementById('content-btn').hidden = !admin;
+  document.getElementById('admin-btn').hidden = !admin || state.view === 'admin';
+}
 function renderStatus(u) {
   state.update = u || state.update || {};
   const box = document.getElementById('status-bar');
   const btn = document.getElementById('update-btn');
   const req = state.update.request;
   const busy = updateBusy(req);
-  btn.hidden = false;
+  syncAdminBtns();
   btn.disabled = busy;
   btn.classList.toggle('busy', busy);
   btn.querySelector('span').textContent = busy ? '매출 업데이트 중…' : '매출 업데이트';
   const cbtn = document.getElementById('content-btn');
   const creq = state.update.content;
   const cbusy = contentBusy(creq);
-  cbtn.hidden = false;
   cbtn.disabled = cbusy;
   cbtn.classList.toggle('busy', cbusy);
   cbtn.querySelector('span').textContent = cbusy ? '콘텐츠 업데이트 중…' : '콘텐츠 업데이트';
@@ -2348,7 +2353,7 @@ function renderStatus(u) {
       el('div', { class: 'act' }, login
         ? [isAdmin ? el('button', { type: 'button', text: '사이트에서 로그인', onclick: (e) => { requestLogin(c, e.currentTarget, 'auto', pc); if (state.view !== 'admin') goAdmin(); } }) : null,
            el('button', { type: 'button', text: '로그인 창 열기', onclick: (e) => requestLogin(c, e.currentTarget, 'window', pc) })]
-        : busy ? null : el('button', { type: 'button', text: '지금 업데이트', onclick: startUpdate }))));
+        : busy || !isAdmin ? null : el('button', { type: 'button', text: '지금 업데이트', onclick: startUpdate }))));
   }
   // 실패 알림이 없어도(관리자 페이지에서 미리 요청 등) 진행 중인 로그인은 보여 줌
   for (const k of Object.keys(logins)) {
@@ -4966,7 +4971,7 @@ function freshenData() {
 }
 // 보던 자리·누르던 버튼을 지키며 매출 화면만 다시 그림. 글을 쓰는 중이면 끝난 뒤에
 function redrawSales() {
-  if (state.view) { document.getElementById('admin-btn').hidden = !state.data.isAdmin || state.view === 'admin'; return; }
+  if (state.view) { syncAdminBtns(); return; }
   const a = document.activeElement;
   if (a && a.closest('#view') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { setTimeout(redrawSales, 2000); return; }
   const y = window.scrollY, id = a && a.id, inView = a && a.closest('#view');
