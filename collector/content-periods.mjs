@@ -138,10 +138,15 @@ async function collectRegion(key, jobs) {
           const pStart = Date.parse(d + "T00:00:00Z") / 1000 - tz;
           // the total counts a few videos the list never returns (deleted/private), so read every page
           // and re-read the day once if anything is missing
-          let total = 0, got = new Map();
-          for (let pass = 1; pass <= 2; pass++) {
+          let total = 0, got = new Map(), same = false;
+          const missing = (share) => got.size < total * (1 - share) - 2;
+          // pass 3 (only when too many are missing): sorted by views instead of GMV. The very same videos again = the rest
+          // are not in the list at all (a day of 32 videos with 3 deleted ones), so up to 10% is accepted then
+          for (let pass = 1; pass <= 3; pass++) {
+            if (pass === 3 && !missing(0.03)) break;
+            const before = got.size;
             for (let p = 1; p <= 100; p++) {
-              const seg = await readPage(page, { api, pid: job.product, mStart: start, mEnd: end, pStart, pEnd: pStart + 86400, tz, page: p, size: PAGE_SIZE }, { log: (t) => log(`[${job.name}] ${d} ${t}`) });
+              const seg = await readPage(page, { api, pid: job.product, mStart: start, mEnd: end, pStart, pEnd: pStart + 86400, tz, page: p, size: PAGE_SIZE, sort: pass === 3 ? 3 : 1 }, { log: (t) => log(`[${job.name}] ${d} ${t}`) });
               if (seg.error) throw new Error(`[${job.name}] 영상 목록 읽기 실패 (${d}, ${p}쪽): ${seg.error}`);
               total = Math.max(total, seg.total);
               seg.rows.forEach((v) => got.set(v.id, v));
@@ -149,8 +154,9 @@ async function collectRegion(key, jobs) {
               await page.waitForTimeout(250);
             }
             if (got.size >= total) break;
+            same = pass === 3 && got.size === before;
           }
-          if (got.size < total * 0.97 - 2) throw new Error(`[${job.name}] ${d} 영상 ${total}개 중 ${got.size}개만 읽었습니다. 다시 실행하세요.`);
+          if (missing(same ? 0.1 : 0.03)) throw new Error(`[${job.name}] ${d} 영상 ${total}개 중 ${got.size}개만 읽었습니다. 다시 실행하세요.`);
           hidden += Math.max(0, total - got.size);
           got.forEach((v, id) => byId.set(id, { ...v, day: d })); // day = the post date asked for (create_time is missing for some videos)
         }
