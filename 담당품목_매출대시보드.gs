@@ -1722,6 +1722,8 @@ var LOGIN_TOOLS = {
   tama:   { name: '다마고치 자동화', own: true }
 };
 var SITE_URL = 'https://script.google.com/a/macros/brand501.com/s/AKfycbxym37fgqMgIY51zP-x1r2Myijnf0jvC1VNWHh0sWKVBD5SAAcq348HfA7vmBucnNZw/exec';
+// 이 PC에서 풀린 로그인은 이 주소로 보냄 (여기 없는 PC는 ALERT_EMAILS)
+var LOGIN_MAIL_TO = { 'DESKTOP-56NG980': ['jinsu654@brand501.com'] };
 var TOOL_LOGIN_MIN = 60; // 이보다 오래된 요청은 끝난 것으로 봄 (꺼져 있던 PC가 나중에 갑자기 창을 띄우지 않게)
 
 function own_(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -1753,7 +1755,7 @@ function loginAlert_(pc, b) {
   var countries = (b.countries || []).map(String).filter(function (c, i, a) { return own_(COUNTRY_INFO, c) && a.indexOf(c) === i; });
   if (!countries.length) throw new Error('나라가 없습니다.');
   var mail = loginAlertMail_(tool, countries, pc);
-  mail.to = alertRecipients_().join(',');
+  mail.to = (own_(LOGIN_MAIL_TO, pc) ? LOGIN_MAIL_TO[pc] : alertRecipients_()).join(',');
   MailApp.sendEmail(mail);
   log_('경고', '로그인', mail.subject + ' — 메일을 보냈습니다 (' + pc + ')');
   return { ok: true, sent: true };
