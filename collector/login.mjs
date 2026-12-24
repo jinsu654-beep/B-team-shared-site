@@ -13,6 +13,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { ROOT, REGIONS, openProfile, openAnalytics, signedIn, startUrl, loginMarker, profileInUse, readAccount, rememberAccountId } from "./regions.mjs";
 import { egoLogin } from "./ego.mjs";
+import { markSignedIn, saveSignin } from "./login-alerts.mjs";
 
 const args = process.argv.slice(2);
 const key = (args[0] || "").toUpperCase();
@@ -283,6 +284,8 @@ if (!ok) {
   await report("failed", `${r.label} 로그인이 확인되지 않았습니다 (창을 닫았거나 20분이 지남). 다시 눌러 주세요.`);
   process.exit(1);
 }
+saveSignin(key, true);
+markSignedIn(["dash", "btama"], key); // B팀 다마고치 uses the same browser profiles
 console.log(`✔ ${r.label}(${r.browserName}) 로그인 확인 완료. 매일 오후 3시 자동 수집에 사용됩니다.`);
 
 if (REQUEST_ID) {

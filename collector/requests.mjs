@@ -11,6 +11,8 @@
 //      · an hour before a scheduled run → auto-run.mjs check (are the sign-ins still good? shown on the admin page)
 //   3. the site's '로그인 창 열기' button → open that country's sign-in window on this PC (collector/login.mjs);
 //      after the sign-in, login.mjs updates that country and tells the site
+//      · the 「로그인하기」 button of a sign-out mail, for the other automations → collector/tool-login.mjs
+//      · the sign-out mails themselves (all five automations of this PC) → collector/login-alerts.mjs
 //   4. video thumbnails the content dashboard is missing → collector/thumbs.mjs reads each TikTok video page's cover image and sends it
 //      (TikTok does not give covers to Google's servers, so this PC fetches them)
 // With nothing to do it exits at once and prints nothing.
@@ -19,9 +21,10 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { ROOT, REGIONS, PROFILE_ROOT } from "./regions.mjs";
 import { canStart } from "./thumbs.mjs";
+import { alertSignOuts } from "./login-alerts.mjs";
 import { DATA, LATEST, VERSION, log, toast, callWebApp, sendRows, collectRegion, withLock, LoginNeeded } from "./common.mjs";
 
-let pending, days, update, logins, thumbs, auto, contentReq, invitesReq, resend, scheduleOn, handover, checkSignin;
+let pending, days, update, logins, thumbs, auto, contentReq, invitesReq, resend, scheduleOn, handover, checkSignin, toolLogins, canAlert;
 // jobs this PC can run: sales and content always; invites only with its job list and the Google sign-in it writes with
 // takeover: this PC knows how to take over a country from another PC, and to hand one over
 const CAN = ["sales", "content", "resend", "takeover"];
@@ -40,6 +43,8 @@ try {
   resend = res.resend ?? [];
   handover = res.handover ?? [];
   checkSignin = res.checkSignin === true;
+  toolLogins = res.toolLogins ?? [];
+  canAlert = res.loginAlerts === true; // the dashboard can send the mails (from this version on)
   scheduleOn = Array.isArray(res.auto); // the dashboard runs the schedule (관리자 「자동화 일정」)
 } catch (err) {
   // The PC may be offline for a moment; the next run (2 minutes later) tries again.
@@ -61,6 +66,14 @@ if (resend.length) {
   const out = fs.openSync(path.join(DATA, "content-run.log"), "a");
   spawn(process.execPath, ["--no-deprecation", path.join(ROOT, "collector", "content-periods.mjs"), "--dashboard", "--saved", "--pids", resend.join(",")], { cwd: ROOT, detached: true, stdio: ["ignore", out, out], windowsHide: true }).unref();
 }
+for (const t of toolLogins) {
+  log(`sign-in window requested by ${t.by} → ${t.tool} ${t.country}`);
+  // reported first: a request the site still shows as new would be opened again 2 minutes later
+  try { await callWebApp({ action: "toolLogin", id: t.id, status: "waiting", note: "" }, { tries: 3 }); } catch { continue; }
+  const out = fs.openSync(path.join(DATA, "tool-login.log"), "a");
+  spawn(process.execPath, ["--no-deprecation", path.join(ROOT, "collector", "tool-login.mjs"), t.tool, t.country, t.id], { cwd: ROOT, detached: true, stdio: ["ignore", out, out], windowsHide: true }).unref();
+}
+if (canAlert) await alertSignOuts(callWebApp, log).catch((err) => log(`sign-in mails: ${err.message}`));
 if (!pending.length && !update && !logins.length && !thumbs.length) process.exit(0);
 
 // ---- 3. sign-in windows asked for on the site (opened first: someone may be waiting at the PC) ----

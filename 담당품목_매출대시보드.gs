@@ -61,7 +61,7 @@ var COLLECT_HOUR  = 15;
 var CHECK_HANDLER = 'collectionCheck';
 var CHECK_HOUR    = 16;
 // 알림 받을 메일 주소. 비워 두면 최초 설정을 한 계정(스크립트 주인)에게 보냄. 예: ['a@brand501.com', 'b@brand501.com']
-var ALERT_EMAILS  = [];
+var ALERT_EMAILS  = ['lsr20538@brand501.com'];
 var COUNTRY_INFO  = {
   US: { label: '미국', browser: 'Chrome' },
   UK: { label: '영국', browser: 'Chrome' },
@@ -227,10 +227,13 @@ function resetToken() {
 // 대시보드 사이트: 웹 앱 주소를 열면 Dashboard.html 화면이 보임.
 // 회사(시트 주인과 같은 도메인) 계정으로 로그인한 사람에게만 화면을 보여 줌.
 // 데이터 받는 배포('모든 사용자')로 로그인 없이 열면 안내 문구만 나옴.
-function doGet() {
+function doGet(e) {
+  var login = e && e.parameter && e.parameter.login; // 로그인 풀림 메일의 「로그인하기」 버튼
   if (!sameDomain_(viewerEmail_())) {
+    if (login) return HtmlService.createHtmlOutput('<p style="font:16px sans-serif;padding:24px">회사 구글 계정으로 로그인한 브라우저에서 버튼을 다시 눌러 주세요.</p>').addMetaTag('viewport', 'width=device-width, initial-scale=1');
     return json_({ ok: true, message: '담당품목 매출 대시보드 수집 주소입니다. 데이터는 POST로 보내야 합니다.' });
   }
+  if (login) return loginPage_(e.parameter);
   return HtmlService.createHtmlOutputFromFile('Dashboard')
     .setTitle('담당품목 매출 대시보드')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
@@ -876,6 +879,12 @@ function doPost(e) {
       try { return json_(autoLogin_(pc, body)); } finally { lockL2.releaseLock(); }
     }
     if (body.action === 'appStatus') return json_(appAction_(pc, body));
+    if (body.action === 'loginAlert') return json_(loginAlert_(pc, body));
+    if (body.action === 'toolLogin') {
+      var lockTl = LockService.getScriptLock();
+      if (!lockTl.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
+      try { return json_(toolLoginReport_(body)); } finally { lockTl.releaseLock(); }
+    }
     if (body.action === 'appMain' || body.action === 'appRun') {
       var lockApp = LockService.getScriptLock();
       if (!lockApp.tryLock(LOCK_WAIT_MS)) return json_({ ok: false, retry: true, error: '다른 저장이 진행 중입니다.' });
@@ -934,7 +943,7 @@ function doPost(e) {
             sweepHandovers_(); over = claimHandover_(pc, can); check = signinCheckDue_(pc, can); } finally { lockA.releaseLock(); }
         }
       }
-      return json_({ ok: true, days: NEW_PRODUCT_DAYS, update: offer, logins: logins, thumbs: thumbWant, auto: auto, content: contentReq, invites: invitesReq, resend: resend, handover: over, checkSignin: check, pending: allProducts_().filter(function (p) { return p.status === STATUS.PENDING && productFor_(pc, p.country); })
+      return json_({ ok: true, days: NEW_PRODUCT_DAYS, update: offer, logins: logins, toolLogins: toolLoginsFor_(pc), loginAlerts: true, thumbs: thumbWant, auto: auto, content: contentReq, invites: invitesReq, resend: resend, handover: over, checkSignin: check, pending: allProducts_().filter(function (p) { return p.status === STATUS.PENDING && productFor_(pc, p.country); })
         .map(function (p) { return { pid: p.pid, country: p.country, name: p.name }; }) });
     }
     if (body.action === 'videoMore') {
@@ -1687,7 +1696,7 @@ function sendCollectionAlert_(failed, last, tz) {
   });
   MailApp.sendEmail({
     to: to.join(','),
-    subject: '[매출 대시보드] 자동 수집 안 됨 — ' + names,
+    subject: 'B팀 관리제품 ' + names + ' 업데이트 안 됨',
     body: '오늘 ' + COLLECT_HOUR + '시 자동 수집 뒤 ' + CHECK_HOUR + '시까지 아래 나라의 데이터가 시트에 들어오지 않았습니다.\n\n' +
       lines.join('\n') + '\n\n' +
       '확인할 것\n' +
@@ -1699,6 +1708,130 @@ function sendCollectionAlert_(failed, last, tz) {
       '시트: ' + ss_().getUrl()
   });
   log_('경고', '알림', '수집 실패 메일을 보냈습니다 (' + names + '): ' + to.join(', '));
+}
+
+// ===== 로그인 풀림 메일 + 「로그인하기」 버튼 ======================
+// 수집 PC가 자동화 5개의 로그인 상태를 보고(collector/login-alerts.mjs) 새로 풀린 나라가 있으면 loginAlert 로 알림 → 메일 한 통.
+// 메일의 버튼 = 사이트 주소 + ?login=<자동화>&country=<나라>&pc=<PC 이름> → loginPage_ 가 그 PC에 로그인 창을 요청.
+// B팀 관리제품·B팀 다마고치는 같은 브라우저를 써서 '로그인 창 열기'(requestLogin)로, 나머지는 TOOL_LOGINS 로 보냄 (tool-login.mjs).
+var LOGIN_TOOLS = {
+  dash:   { name: 'B팀 관리제품' },
+  invite: { name: 'B팀 초대 자동화', own: true },
+  btama:  { name: 'B팀 다마고치' },
+  crm:    { name: 'Melaxin-creator-crm', own: true },
+  tama:   { name: '다마고치 자동화', own: true }
+};
+var SITE_URL = 'https://script.google.com/a/macros/brand501.com/s/AKfycbxym37fgqMgIY51zP-x1r2Myijnf0jvC1VNWHh0sWKVBD5SAAcq348HfA7vmBucnNZw/exec';
+var TOOL_LOGIN_MIN = 60; // 이보다 오래된 요청은 끝난 것으로 봄 (꺼져 있던 PC가 나중에 갑자기 창을 띄우지 않게)
+
+function own_(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+function escHtml_(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+
+function loginAlertMail_(tool, countries, pc) {
+  var name = LOGIN_TOOLS[tool].name;
+  var title = name + ' ' + countries.map(function (c) { return COUNTRY_INFO[c].label; }).join(', ') + ' 로그인 필요';
+  var links = countries.map(function (c) {
+    return { label: countries.length > 1 ? COUNTRY_INFO[c].label + ' 로그인하기' : '로그인하기',
+             url: SITE_URL + '?login=' + tool + '&country=' + c + '&pc=' + encodeURIComponent(pc) };
+  });
+  var how = '버튼을 누르면 ' + (pc || '수집 PC') + ' 화면에 로그인 창이 뜹니다 (최대 2분). 그 PC에서 로그인해 주세요.';
+  return {
+    subject: title,
+    body: title + '\n\n틱톡샵 셀러센터 로그인이 풀렸습니다.\n\n' + links.map(function (l) { return l.label + ': ' + l.url; }).join('\n') + '\n\n' + how,
+    htmlBody: '<div style="font-family:\'Malgun Gothic\',sans-serif;max-width:480px;color:#191f28">' +
+      '<h2 style="font-size:20px;margin:0 0 8px">' + escHtml_(title) + '</h2>' +
+      '<p style="font-size:15px;line-height:1.6;margin:0 0 20px">틱톡샵 셀러센터 로그인이 풀렸습니다.</p>' +
+      links.map(function (l) {
+        return '<p style="margin:0 0 12px"><a href="' + escHtml_(l.url) + '" style="display:inline-block;padding:13px 26px;background:#1b64da;color:#ffffff;text-decoration:none;border-radius:10px;font-size:16px;font-weight:bold">' + escHtml_(l.label) + '</a></p>';
+      }).join('') +
+      '<p style="font-size:13px;line-height:1.6;color:#4e5968;margin:20px 0 0">' + escHtml_(how) + '</p></div>'
+  };
+}
+function loginAlert_(pc, b) {
+  var tool = String(b.tool || '');
+  if (!own_(LOGIN_TOOLS, tool)) throw new Error('자동화를 알 수 없습니다: ' + tool);
+  var countries = (b.countries || []).map(String).filter(function (c, i, a) { return own_(COUNTRY_INFO, c) && a.indexOf(c) === i; });
+  if (!countries.length) throw new Error('나라가 없습니다.');
+  var mail = loginAlertMail_(tool, countries, pc);
+  mail.to = alertRecipients_().join(',');
+  MailApp.sendEmail(mail);
+  log_('경고', '로그인', mail.subject + ' — 메일을 보냈습니다 (' + pc + ')');
+  return { ok: true, sent: true };
+}
+
+function toolLoginLive_(x) { return Boolean(x) && /^(requested|waiting|opened)$/.test(x.status) && minutesSince_(x.at) < TOOL_LOGIN_MIN; }
+// 메일 버튼으로 연 화면이 부름: 그 PC에 로그인 창을 띄워 달라고 함
+function openToolLogin(tool, country, pc) {
+  var me = requireCompany_();
+  tool = String(tool || ''); country = String(country || ''); pc = pcName_(pc);
+  if (!own_(LOGIN_TOOLS, tool) || !own_(COUNTRY_INFO, country)) throw new Error('주소가 올바르지 않습니다. 메일의 버튼을 다시 눌러 주세요.');
+  if (!pc || !own_(readJsonProp_('PCS') || {}, pc)) throw new Error('수집 PC 「' + pc + '」를 찾지 못했습니다.');
+  if (!LOGIN_TOOLS[tool].own) { requestLogin(country, 'window', pc); return toolLoginStatus(tool, country, pc); }
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('다른 작업이 진행 중입니다. 잠시 후 다시 눌러 주세요.');
+  try {
+    var all = readJsonProp_('TOOL_LOGINS') || {}, key = pc + '|' + tool + '|' + country;
+    if (!toolLoginLive_(all[key])) {
+      Object.keys(all).forEach(function (k) { if (minutesSince_(all[k].at) > 7 * 1440) delete all[k]; });
+      all[key] = { id: Utilities.getUuid(), at: new Date().toISOString(), by: me, status: 'requested', tool: tool, country: country, pc: pc };
+      writeJsonProp_('TOOL_LOGINS', all);
+      log_('정보', '로그인', me + ' — ' + pc + ' · ' + LOGIN_TOOLS[tool].name + ' ' + COUNTRY_INFO[country].label + ' 로그인 창 열기 요청 (메일)');
+    }
+  } finally { lock.releaseLock(); }
+  return toolLoginStatus(tool, country, pc);
+}
+function toolLoginStatus(tool, country, pc) {
+  requireCompany_();
+  pc = pcName_(pc);
+  var x = own_(LOGIN_TOOLS, tool) && LOGIN_TOOLS[tool].own ? (readJsonProp_('TOOL_LOGINS') || {})[pc + '|' + tool + '|' + country]
+                                                            : (readJsonProp_('LOGIN_REQUESTS') || {})[loginKey_(pc, country)];
+  var seen = ((readJsonProp_('PCS') || {})[pc] || {}).lastPoll;
+  return { status: x ? x.status : '', note: x ? x.note || x.error || '' : '', off: minutesSince_(seen) > PC_ON_MIN };
+}
+function toolLoginsFor_(pc) {
+  var all = readJsonProp_('TOOL_LOGINS') || {};
+  return Object.keys(all).map(function (k) { return all[k]; })
+    .filter(function (x) { return x.status === 'requested' && x.pc === pc && toolLoginLive_(x); })
+    .map(function (x) { return { id: x.id, tool: x.tool, country: x.country, by: x.by }; });
+}
+function toolLoginReport_(b) {
+  var all = readJsonProp_('TOOL_LOGINS') || {};
+  Object.keys(all).forEach(function (k) {
+    if (all[k].id !== b.id || !/^(waiting|opened|done|failed)$/.test(b.status)) return;
+    all[k].status = b.status; all[k].note = String(b.note || '').slice(0, 200);
+    writeJsonProp_('TOOL_LOGINS', all);
+    if (b.status === 'done' || b.status === 'failed') log_(b.status === 'done' ? '정보' : '경고', '로그인', LOGIN_TOOLS[all[k].tool].name + ' ' + COUNTRY_INFO[all[k].country].label + ' 로그인 ' + (b.status === 'done' ? '완료' : '실패: ' + all[k].note));
+  });
+  return { ok: true };
+}
+
+// 「로그인하기」를 누르면 열리는 작은 화면
+function loginPage_(p) {
+  var tool = String(p.login || ''), country = String(p.country || ''), pc = pcName_(p.pc);
+  var known = own_(LOGIN_TOOLS, tool) && own_(COUNTRY_INFO, country);
+  var title = known ? LOGIN_TOOLS[tool].name + ' ' + COUNTRY_INFO[country].label + ' 로그인' : '로그인';
+  var arg = JSON.stringify([tool, country, pc]).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, '');
+  return HtmlService.createHtmlOutput('<!doctype html><html lang="ko"><head><base target="_top"><style>' +
+    'body{margin:0;font-family:Pretendard,"Malgun Gothic",sans-serif;background:#f2f4f6;color:#191f28;display:grid;place-items:center;min-height:100vh}' +
+    'main{background:#fff;border-radius:20px;padding:32px 28px;margin:16px;max-width:420px;box-sizing:border-box}' +
+    'h1{font-size:20px;margin:0 0 12px}p{font-size:16px;line-height:1.6;margin:0}#n{font-size:14px;color:#4e5968;margin-top:10px}' +
+    'button{margin-top:20px;padding:13px 24px;border:0;border-radius:10px;background:#1b64da;color:#fff;font:inherit;font-weight:700;cursor:pointer}[hidden]{display:none}' +
+    '</style></head><body><main><h1>' + escHtml_(title) + '</h1><p id="m" role="status">로그인 창을 요청하는 중입니다…</p><p id="n"></p><button id="b" hidden>로그인 창 다시 열기</button></main><script>' +
+    'var a=' + arg + ',m=document.getElementById("m"),n=document.getElementById("n"),b=document.getElementById("b"),pc=a[2]||"수집 PC",t;' +
+    'function end(x,y){m.textContent=x;n.textContent=y||"";b.hidden=false}' +
+    'function show(s){var k=s.status;b.hidden=true;' +
+    'if(k==="failed")return end("로그인하지 못했습니다.",s.note);' +
+    'if(k==="done"||k==="updating"){m.textContent="로그인이 완료됐습니다.";n.textContent="이 화면은 닫아도 됩니다.";return}' +
+    'if(k==="requested"&&s.off){m.textContent=pc+" 가 꺼져 있거나 인터넷이 끊겨 있습니다.";n.textContent="PC를 켜면 로그인 창이 뜹니다."}' +
+    'else if(k==="requested"){m.textContent="잠시 뒤 "+pc+" 화면에 로그인 창이 뜹니다.";n.textContent="최대 2분 걸립니다."}' +
+    'else if(k==="waiting"){m.textContent=pc+" 에서 로그인 창을 여는 중입니다.";n.textContent=s.note}' +
+    'else{m.textContent=pc+" 화면에 로그인 창이 떴습니다. 그 PC에서 로그인해 주세요.";n.textContent="로그인하면 창이 저절로 닫힙니다."}' +
+    't=setTimeout(poll,5000)}' +
+    'function bad(e){end("로그인 창을 요청하지 못했습니다.",e.message)}' +
+    'function poll(){google.script.run.withSuccessHandler(show).withFailureHandler(function(){t=setTimeout(poll,10000)}).toolLoginStatus(a[0],a[1],a[2])}' +
+    'function go(){clearTimeout(t);b.hidden=true;m.textContent="로그인 창을 요청하는 중입니다…";n.textContent="";google.script.run.withSuccessHandler(show).withFailureHandler(bad).openToolLogin(a[0],a[1],a[2])}' +
+    'b.onclick=go;go();</script></body></html>')
+    .setTitle(title).addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 // ===== 사이트 접속자 · 관리자 ====================================

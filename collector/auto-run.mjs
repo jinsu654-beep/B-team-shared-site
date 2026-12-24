@@ -17,6 +17,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
+import { saveSignin } from "./login-alerts.mjs";
 import { ROOT, REGIONS, GOOGLE_PROFILE, googleSignedIn, openProfile, signedIn, startUrl, profileInUse } from "./regions.mjs";
 import { DATA, log, callWebApp, withLock } from "./common.mjs";
 
@@ -103,13 +104,15 @@ async function signedOut(list) {
     }
   }, { waitMs: 30 * 60_000 });
   if (res?.busy) log("다른 수집이 30분 넘게 브라우저를 쓰고 있어 로그인 확인을 건너뜀");
+  // for the sign-out mail (login-alerts.mjs). Before a run the saved password is tried first: signed out is written down only when that failed
+  for (const c of Object.keys(known)) if (known[c] || KIND === "check") saveSignin(c, known[c]);
   // shown on the admin page (수집 PC 로그인)
   if (Object.keys(known).length) await callWebApp({ action: "signinReport", regions: known }, { tries: 2 }).catch(() => {});
   return out;
 }
 // Sign in with the saved password. quick = another PC can do this country: do not wait for a code or a person
 async function signIn(c, quick) {
-  if (quick && HAND_BY - Date.now() < 15_000) { log(`${c}: 5분 안에 로그인되지 않아 다른 PC에 넘김`); return { ok: false, quick }; }
+  if (quick && HAND_BY - Date.now() < 15_000) { saveSignin(c, false); log(`${c}: 5분 안에 로그인되지 않아 다른 PC에 넘김`); return { ok: false, quick }; }
   const res = await callWebApp({ action: "autoLogin", country: c, kind: KIND, handover: TAKEN }, { tries: 3 }).catch((e) => ({ error: e.message }));
   quick = quick && res.backup?.length > 0;
   if (!res.id) { log(`${c}: 자동 로그인 요청 못 함 (${res.busy ? "다른 로그인 진행 중" : res.error})`); return { ok: false, quick }; }
@@ -119,6 +122,7 @@ async function signIn(c, quick) {
     cwd: ROOT, stdio: ["ignore", out, out], windowsHide: false, timeout: quick ? Math.max(0, HAND_BY - Date.now()) + 60_000 : 25 * 60_000,
   });
   fs.closeSync(out);
+  if (lr.status !== 0) saveSignin(c, false);
   return { ok: lr.status === 0, quick };
 }
 // Leave these countries to another PC. → the PCs that can take them, or null when there is none
