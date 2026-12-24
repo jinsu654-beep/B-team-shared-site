@@ -9,11 +9,14 @@
 // 같은 로그아웃으로는 한 번만 보냄. 다시 로그인된 뒤 또 풀리면 새로 보냄 (data\login-alerts.json).
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { ROOT } from "./regions.mjs";
 
 const DATA = path.join(ROOT, "data");
 const WORK = path.dirname(path.dirname(ROOT));                 // …\회사업무
 const LOCAL = process.env.LOCALAPPDATA || "";
+// 이 PC들은 적힌 자동화의 메일만 보냄 (여기 없는 PC는 5개 모두)
+const MAIL_ONLY = { "DESKTOP-56NG980": ["dash"] };
 export const COUNTRIES = ["US", "UK", "DE"];
 const STATE = path.join(DATA, "login-alerts.json");
 const SIGNIN = path.join(DATA, "signin-state.json");
@@ -97,7 +100,9 @@ export function signedOutNow(dirs = { ...DIRS, invite: inviteDir(), signin: SIGN
 }
 
 /** Sends a mail for each tool with newly ended sign-ins. send = callWebApp */
-export async function alertSignOuts(send, log, { found = signedOutNow(), stateFile = STATE } = {}) {
+export async function alertSignOuts(send, log, { found = signedOutNow(), stateFile = STATE, host = os.hostname() } = {}) {
+  const only = MAIL_ONLY[host.toUpperCase()];
+  if (only) found = found.filter((x) => only.includes(x.tool));
   const st = readJson(stateFile) ?? {};
   const ok = st.ok ?? {}, sent = st.sent ?? {};
   const need = found.filter((x) => x.at > (ok[`${x.tool}|${x.country}`] ?? 0));

@@ -309,4 +309,5 @@ Affiliate Center의 All videos에서 제품 ID로 검색하고, 게시일을 최
 
 - 이 PC에서 도는 자동화 5개(B팀 관리제품 · B팀 초대 자동화 · B팀 다마고치 · Melaxin-creator-crm · 다마고치 자동화)의 틱톡샵 로그인이 풀리면 「자동화 이름 나라 로그인 필요」 메일을 한 번 보냄 (`collector/login-alerts.mjs`, 2분마다 확인).
 - 받는 사람: `담당품목_매출대시보드.gs` 의 `ALERT_EMAILS`.
+- DESKTOP-56NG980 은 B팀 관리제품 메일만 보냄 (`login-alerts.mjs` 의 `MAIL_ONLY`).
 - 메일의 「로그인하기」 → 그 PC에 해당 나라 로그인 창이 뜸 (최대 2분, `collector/tool-login.mjs` · `login.mjs`). 로그인은 사람이 직접 함.
