@@ -1729,7 +1729,7 @@ var TOOL_LOGIN_MIN = 60; // 이보다 오래된 요청은 끝난 것으로 봄 (
 function own_(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 function escHtml_(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
-function loginAlertMail_(tool, countries, pc) {
+function loginAlertMail_(tool, countries, pc, to) {
   var name = LOGIN_TOOLS[tool].name;
   var title = name + ' ' + countries.map(function (c) { return COUNTRY_INFO[c].label; }).join(', ') + ' 로그인 필요';
   var links = countries.map(function (c) {
@@ -1737,12 +1737,17 @@ function loginAlertMail_(tool, countries, pc) {
              url: SITE_URL + '?login=' + tool + '&country=' + c + '&pc=' + encodeURIComponent(pc) };
   });
   var how = '버튼을 누르면 ' + (pc || '수집 PC') + ' 화면에 로그인 창이 뜹니다 (최대 2분). 그 PC에서 로그인해 주세요.';
+  var info = [['PC', pc || '수집 PC'], ['이메일', to]];
   return {
+    to: to,
     subject: title,
-    body: title + '\n\n틱톡샵 셀러센터 로그인이 풀렸습니다.\n\n' + links.map(function (l) { return l.label + ': ' + l.url; }).join('\n') + '\n\n' + how,
+    body: title + '\n\n틱톡샵 셀러센터 로그인이 풀렸습니다.\n\n' + info.map(function (x) { return x[0] + ': ' + x[1]; }).join('\n') + '\n\n' + links.map(function (l) { return l.label + ': ' + l.url; }).join('\n') + '\n\n' + how,
     htmlBody: '<div style="font-family:\'Malgun Gothic\',sans-serif;max-width:480px;color:#191f28">' +
       '<h2 style="font-size:20px;margin:0 0 8px">' + escHtml_(title) + '</h2>' +
-      '<p style="font-size:15px;line-height:1.6;margin:0 0 20px">틱톡샵 셀러센터 로그인이 풀렸습니다.</p>' +
+      '<p style="font-size:15px;line-height:1.6;margin:0 0 12px">틱톡샵 셀러센터 로그인이 풀렸습니다.</p>' +
+      '<table style="border-collapse:collapse;margin:0 0 20px;font-size:15px;line-height:1.6">' + info.map(function (x) {
+        return '<tr><td style="padding:2px 16px 2px 0;color:#4e5968">' + x[0] + '</td><td style="padding:2px 0;font-weight:bold">' + escHtml_(x[1]) + '</td></tr>';
+      }).join('') + '</table>' +
       links.map(function (l) {
         return '<p style="margin:0 0 12px"><a href="' + escHtml_(l.url) + '" style="display:inline-block;padding:13px 26px;background:#1b64da;color:#ffffff;text-decoration:none;border-radius:10px;font-size:16px;font-weight:bold">' + escHtml_(l.label) + '</a></p>';
       }).join('') +
@@ -1754,8 +1759,7 @@ function loginAlert_(pc, b) {
   if (!own_(LOGIN_TOOLS, tool)) throw new Error('자동화를 알 수 없습니다: ' + tool);
   var countries = (b.countries || []).map(String).filter(function (c, i, a) { return own_(COUNTRY_INFO, c) && a.indexOf(c) === i; });
   if (!countries.length) throw new Error('나라가 없습니다.');
-  var mail = loginAlertMail_(tool, countries, pc);
-  mail.to = (own_(LOGIN_MAIL_TO, pc) ? LOGIN_MAIL_TO[pc] : alertRecipients_()).join(',');
+  var mail = loginAlertMail_(tool, countries, pc, (own_(LOGIN_MAIL_TO, pc) ? LOGIN_MAIL_TO[pc] : alertRecipients_()).join(', '));
   MailApp.sendEmail(mail);
   log_('경고', '로그인', mail.subject + ' — 메일을 보냈습니다 (' + pc + ')');
   return { ok: true, sent: true };
